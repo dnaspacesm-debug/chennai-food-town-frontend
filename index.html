@@ -54,7 +54,7 @@
         <span class="demo-label">Quick Demo Sign-In:</span>
         <div class="demo-pills">
           <button type="button" class="demo-pill" data-demo-email="owner@chennaifoodtown.com"
-            data-demo-pw="Owner@123">Owner</button>
+            data-demo-pw="Owner@123">MD</button>
           <button type="button" class="demo-pill" data-demo-email="manager@chennaifoodtown.com"
             data-demo-pw="Manager@123">Manager</button>
           <button type="button" class="demo-pill" data-demo-email="finance@chennaifoodtown.com"
@@ -86,7 +86,7 @@
                 <select id="preview-role-select" class="preview-role-select hidden" title="Preview UI as role"
                   aria-label="Preview as role">
                   <option value="">Preview: Actual Role</option>
-                  <option value="Owner">Preview: Owner</option>
+                  <option value="Owner">Preview: MD</option>
                   <option value="Manager">Preview: Manager</option>
                   <option value="Finance Team">Preview: Finance Team</option>
                   <option value="Store Manager">Preview: Store Manager</option>
@@ -421,6 +421,36 @@
             </div>
           </details>
         </div>
+
+        <!-- AUDIT LOG: OVERVIEW -->
+        <div id="audit-card-overview" class="card audit-log-card hidden" data-audit-module="overview" style="margin-top: 18px;">
+          <div class="card-header">
+            <div class="title-with-badge">
+              <h2>Audit Log</h2>
+              <span class="audit-readonly-badge">Read-only</span>
+            </div>
+            <p class="muted">Immutable history of Excel imports, merges, and maintenance quick entries.</p>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Date &amp; Time</th>
+                  <th>Action</th>
+                  <th>Details</th>
+                  <th>Performed By</th>
+                </tr>
+              </thead>
+              <tbody id="audit-tbody-overview">
+                <tr><td colspan="4" class="empty-cell">No audit logs yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="audit-pagination-overview" class="report-pagination hidden">
+            <span id="audit-page-info-overview" class="muted"></span>
+            <div id="audit-page-btns-overview" class="report-page-buttons"></div>
+          </div>
+        </div>
       </section>
 
       <!-- TAB 2: SHOPS MASTER -->
@@ -459,6 +489,36 @@
             <p class="muted">Loading shops...</p>
           </div>
         </div>
+
+        <!-- AUDIT LOG: SHOPS -->
+        <div id="audit-card-shops" class="card audit-log-card hidden" data-audit-module="shops" style="margin-top: 18px;">
+          <div class="card-header">
+            <div class="title-with-badge">
+              <h2>Audit Log</h2>
+              <span class="audit-readonly-badge">Read-only</span>
+            </div>
+            <p class="muted">Immutable history of shop additions, edits, and deletions.</p>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Date &amp; Time</th>
+                  <th>Action</th>
+                  <th>Details</th>
+                  <th>Performed By</th>
+                </tr>
+              </thead>
+              <tbody id="audit-tbody-shops">
+                <tr><td colspan="4" class="empty-cell">No audit logs yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="audit-pagination-shops" class="report-pagination hidden">
+            <span id="audit-page-info-shops" class="muted"></span>
+            <div id="audit-page-btns-shops" class="report-page-buttons"></div>
+          </div>
+        </div>
       </section>
 
       <!-- TAB 3: EB & SUB-METERS -->
@@ -475,6 +535,7 @@
             </div>
             <div class="toolbar">
               <select id="eb-shop-select" aria-label="Select shop for EB readings"></select>
+              <button type="button" id="btn-date-wise-eb" class="btn btn-secondary">Date-Wise EB</button>
               <button type="button" id="btn-upsert-main-eb" class="btn btn-secondary">Set Main Meter Reading</button>
               <button type="button" id="btn-add-submeter" class="btn btn-primary">+ Add Sub-meter</button>
             </div>
@@ -564,6 +625,36 @@
                 </tr>
               </tbody>
             </table>
+          </div>
+        </div>
+
+        <!-- AUDIT LOG: EB -->
+        <div id="audit-card-eb" class="card audit-log-card hidden" data-audit-module="eb" style="margin-top: 18px;">
+          <div class="card-header">
+            <div class="title-with-badge">
+              <h2>Audit Log</h2>
+              <span class="audit-readonly-badge">Read-only</span>
+            </div>
+            <p class="muted">Immutable history of EB readings and sub-meter updates.</p>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Date &amp; Time</th>
+                  <th>Action</th>
+                  <th>Details</th>
+                  <th>Performed By</th>
+                </tr>
+              </thead>
+              <tbody id="audit-tbody-eb">
+                <tr><td colspan="4" class="empty-cell">No audit logs yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="audit-pagination-eb" class="report-pagination hidden">
+            <span id="audit-page-info-eb" class="muted"></span>
+            <div id="audit-page-btns-eb" class="report-page-buttons"></div>
           </div>
         </div>
       </section>
@@ -848,6 +939,36 @@
             </div>
           </div>
         </div>
+
+        <!-- AUDIT LOG: BILLING -->
+        <div id="audit-card-billing" class="card audit-log-card hidden" data-audit-module="billing" style="margin-top: 18px;">
+          <div class="card-header">
+            <div class="title-with-badge">
+              <h2>Audit Log</h2>
+              <span class="audit-readonly-badge">Read-only</span>
+            </div>
+            <p class="muted">Immutable history of bill generation, ledger edits, and invoice emails.</p>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Date &amp; Time</th>
+                  <th>Action</th>
+                  <th>Details</th>
+                  <th>Performed By</th>
+                </tr>
+              </thead>
+              <tbody id="audit-tbody-billing">
+                <tr><td colspan="4" class="empty-cell">No audit logs yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="audit-pagination-billing" class="report-pagination hidden">
+            <span id="audit-page-info-billing" class="muted"></span>
+            <div id="audit-page-btns-billing" class="report-page-buttons"></div>
+          </div>
+        </div>
       </section>
 
       <!-- TAB 5: ACCESS & USERS -->
@@ -873,7 +994,7 @@
               <option value="Finance Team">Finance Team</option>
               <option value="Store Manager">Store Manager</option>
               <option value="Store Incharge">Store Incharge</option>
-              <option value="Owner">Owner</option>
+              <option value="Owner">MD</option>
             </select>
             <input type="text" id="new-user-shops" placeholder="Assigned Shops (optional, comma-sep)" />
             <button type="submit" id="btn-create-user" class="btn btn-primary btn-sm">+ Add User</button>
@@ -904,7 +1025,7 @@
             <div>
               <h2>Role Permissions Matrix</h2>
               <p id="rbac-matrix-subtitle" class="muted">Configure module access levels (None, View, Write) per role.
-                Owner permissions remain locked; Manager permissions can only be modified by the Owner.</p>
+                MD permissions remain locked; Manager permissions can only be modified by the MD.</p>
             </div>
             <button type="button" id="btn-save-rbac-matrix" class="btn btn-primary">Save Permissions</button>
           </div>
@@ -913,7 +1034,7 @@
               <thead>
                 <tr>
                   <th>Module</th>
-                  <th>Owner</th>
+                  <th>MD</th>
                   <th>Manager</th>
                   <th>Finance Team</th>
                   <th>Store Manager</th>
@@ -926,6 +1047,36 @@
                 </tr>
               </tbody>
             </table>
+          </div>
+        </div>
+
+        <!-- AUDIT LOG: ACCESS -->
+        <div id="audit-card-access" class="card audit-log-card hidden" data-audit-module="access" style="margin-top: 18px;">
+          <div class="card-header">
+            <div class="title-with-badge">
+              <h2>Audit Log</h2>
+              <span class="audit-readonly-badge">Read-only</span>
+            </div>
+            <p class="muted">Immutable history of user management, role changes, and permissions.</p>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Date &amp; Time</th>
+                  <th>Action</th>
+                  <th>Details</th>
+                  <th>Performed By</th>
+                </tr>
+              </thead>
+              <tbody id="audit-tbody-access">
+                <tr><td colspan="4" class="empty-cell">No audit logs yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="audit-pagination-access" class="report-pagination hidden">
+            <span id="audit-page-info-access" class="muted"></span>
+            <div id="audit-page-btns-access" class="report-page-buttons"></div>
           </div>
         </div>
       </section>
@@ -1058,6 +1209,74 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" data-close-modal="submeter-modal">Cancel</button>
           <button type="submit" class="btn btn-primary">Add Sub-meter</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: DATE-WISE EB READING -->
+  <div id="date-wise-eb-modal" class="modal hidden" role="dialog" aria-modal="true"
+    aria-labelledby="date-wise-eb-modal-title">
+    <div class="modal-backdrop" data-close-modal="date-wise-eb-modal"></div>
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <div>
+          <h3 id="date-wise-eb-modal-title">Date-Wise EB Reading</h3>
+          <p id="date-wise-eb-shop-label" class="muted" style="font-size: 12px; margin-top: 2px;">-</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="date-wise-eb-modal">&times;</button>
+      </div>
+      <form id="date-wise-eb-form" class="modal-body form-stack">
+        <label class="field" id="date-wise-eb-meter-wrap">
+          <span>Meter</span>
+          <select id="date-wise-eb-meter"></select>
+        </label>
+        <div class="date-wise-date-grid">
+          <label class="field">
+            <span>From Date *</span>
+            <input type="date" id="date-wise-eb-from" required />
+          </label>
+          <label class="field">
+            <span>To Date *</span>
+            <input type="date" id="date-wise-eb-to" required />
+          </label>
+        </div>
+        <div class="date-wise-days-row">
+          <span class="muted">No. of Days:</span>
+          <span id="date-wise-eb-days-badge" class="date-wise-days-badge">0 Days</span>
+        </div>
+        <label class="field">
+          <span>Previous Reading *</span>
+          <input type="number" id="date-wise-eb-prev" step="0.01" min="0" placeholder="Enter previous reading" required />
+          <span id="date-wise-eb-prev-hint" class="date-wise-hint">Checking previous reading...</span>
+        </label>
+        <div class="date-wise-date-grid">
+          <label class="field">
+            <span>Current Reading *</span>
+            <input type="number" id="date-wise-eb-curr" step="0.01" min="0" placeholder="0.00" required />
+          </label>
+          <label class="field">
+            <span>Unit Rate (₹) *</span>
+            <input type="number" id="date-wise-eb-rate" step="0.01" min="0.01" value="14.5" required />
+          </label>
+        </div>
+        <div class="date-wise-preview-box">
+          <div class="date-wise-preview-row">
+            <span>Consumed Units</span>
+            <strong id="date-wise-eb-preview-units" class="num">0.00</strong>
+          </div>
+          <div class="date-wise-preview-row">
+            <span>Billing Period</span>
+            <strong id="date-wise-eb-preview-period">-</strong>
+          </div>
+          <div class="date-wise-preview-row date-wise-preview-total">
+            <span>Total EB Amount (₹)</span>
+            <strong id="date-wise-eb-preview-amount" class="num">₹0.00</strong>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="date-wise-eb-modal">Cancel</button>
+          <button type="submit" id="btn-save-date-wise-eb" class="btn btn-primary">Save Date-Wise EB</button>
         </div>
       </form>
     </div>
@@ -1198,7 +1417,7 @@
             <option value="Finance Team">Finance Team</option>
             <option value="Store Manager">Store Manager</option>
             <option value="Store Incharge">Store Incharge</option>
-            <option value="Owner">Owner</option>
+            <option value="Owner">MD</option>
           </select>
         </label>
         <label class="field">

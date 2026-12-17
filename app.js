@@ -101,8 +101,11 @@
 
     const fetchOptions = { ...options };
     if (state.authToken) {
+      const previewHdr =
+        !isGet && state.previewRole ? { "X-Preview-Role": state.previewRole } : {};
       fetchOptions.headers = {
         Authorization: `Bearer ${state.authToken}`,
+        ...previewHdr,
         ...(fetchOptions.headers || {}),
       };
     }
@@ -592,6 +595,7 @@
           await loadBills();
           renderOverview();
           maybeOpenMaintenanceModal();
+          loadAuditLogs("overview", 1);
         } catch (err) {
           showToast(err.message, "error");
         }
@@ -677,6 +681,7 @@
 
         showToast("Full workbook imported successfully.");
         await loadAllData(true);
+        loadAuditLogs("overview", 1);
       } catch (err) {
         showToast(err.message, "error");
       } finally {
@@ -796,6 +801,7 @@
           .classList.remove("hidden");
         showToast("Extra shop / sales data merged successfully.");
         await loadAllData(true);
+        loadAuditLogs("overview", 1);
       } catch (err) {
         showToast(err.message, "error");
       } finally {
@@ -1245,6 +1251,7 @@
               `Deleted ${result.deleted_count ?? result.deleted_shops} shop(s), ${result.deleted_eb ?? result.deleted_eb_records} EB record(s), and ${result.deleted_bills} bill(s).`
             );
             await loadAllData(false);
+            loadAuditLogs("shops", 1);
           } finally {
             syncShopSelectionUI();
           }
@@ -1291,6 +1298,7 @@
           closeModal("shop-modal");
           showToast("Shop and linked EB/billing records deleted.");
           await loadAllData(false);
+          loadAuditLogs("shops", 1);
         });
       });
 
@@ -1366,6 +1374,7 @@
             showToast("Shop created.");
           }
           await loadAllData(false);
+          loadAuditLogs("shops", 1);
           const refreshed =
             state.shops.find((s) => s.id === savedShop.id) || savedShop;
           openShopViewModal(refreshed);
@@ -1447,11 +1456,17 @@
             rec.agreement_start_month
           )}</span>`
           : `<span class="muted">Not set</span>`;
+        const dateRangeHtml =
+          rec.from_date && rec.to_date
+            ? `<div class="muted" style="font-size: 11px; margin-top: 3px;">${escapeHtml(
+                formatDateRangeLabel(rec.from_date, rec.to_date, rec.days_count)
+              )}</div>`
+            : "";
 
         return `
         <tr data-shop-id="${escapeHtml(rec.shop_id)}">
           <td><span class="shop-badge">${escapeHtml(shopInfo.label)}</span></td>
-          <td><strong>${escapeHtml(rec.shop_name)}</strong></td>
+          <td><strong>${escapeHtml(rec.shop_name)}</strong>${dateRangeHtml}</td>
           <td>${startBadge}</td>
           <td>${meters.length}</td>
           <td class="num">${prevSum.toFixed(2)}</td>
@@ -1531,11 +1546,17 @@
     const startBadgeEl = document.getElementById("eb-agreement-start-badge");
     const mainBtn = document.getElementById("btn-upsert-main-eb");
     const subBtn = document.getElementById("btn-add-submeter");
+    const dateWiseBtn = document.getElementById("btn-date-wise-eb");
+    const canWriteEb = getEffectivePermissions().eb === "write";
 
     const startMonth = rec?.agreement_start_month || null;
     startBadgeEl.textContent = startMonth
       ? `EB Active from: ${startMonth}`
       : "Not set";
+
+    if (dateWiseBtn) {
+      dateWiseBtn.classList.toggle("hidden", !canWriteEb);
+    }
 
     if (rec && rec.eb_active === false) {
       document.getElementById("eb-total-units").textContent = "0.00";
@@ -1545,6 +1566,7 @@
       preBanner.classList.remove("hidden");
       mainBtn.disabled = true;
       subBtn.disabled = true;
+      if (dateWiseBtn) dateWiseBtn.disabled = true;
       tbody.innerHTML = `<tr><td colspan="8" class="empty-cell">Pre-agreement month (${escapeHtml(
         rec.billing_month
       )}). EB billing starts from ${escapeHtml(
@@ -1554,8 +1576,9 @@
     }
 
     preBanner.classList.add("hidden");
-    mainBtn.disabled = false;
-    subBtn.disabled = false;
+    mainBtn.disabled = !canWriteEb;
+    subBtn.disabled = !canWriteEb;
+    if (dateWiseBtn) dateWiseBtn.disabled = !canWriteEb;
 
     if (!rec || !rec.meters || rec.meters.length === 0) {
       document.getElementById("eb-total-units").textContent = "0.00";
@@ -1644,6 +1667,7 @@
           renderEbTable();
           await Promise.all([loadAllEbSummary(), loadBills()]);
           renderOverview();
+          loadAuditLogs("eb", 1);
         } catch (err) {
           showToast(err.message, "error");
         }
@@ -1674,6 +1698,7 @@
           renderEbTable();
           await Promise.all([loadAllEbSummary(), loadBills()]);
           renderOverview();
+          loadAuditLogs("eb", 1);
         } catch (err) {
           showToast(err.message, "error");
         }
@@ -1681,7 +1706,238 @@
     });
   }
 
+  function formatShortIsoDate(isoStr) {
+    if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) return isoStr || "-";
+    const [y, m, d] = isoStr.split("-");
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const mName = months[parseInt(m, 10) - 1] || m;
+    return `${d} ${mName}`;
+  }
+
+  function formatFullIsoDate(isoStr) {
+    if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) return isoStr || "-";
+    const [y, m, d] = isoStr.split("-");
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const mName = months[parseInt(m, 10) - 1] || m;
+    return `${d}-${mName}-${y}`;
+  }
+
+  function formatDateRangeLabel(fromDate, toDate, daysCount) {
+    if (!fromDate || !toDate) return "-";
+    const daysText = daysCount ? ` (${daysCount} ${daysCount === 1 ? "day" : "days"})` : "";
+    return `${formatShortIsoDate(fromDate)} – ${formatShortIsoDate(toDate)}${daysText}`;
+  }
+
+  function computeDaysInclusive(fromDate, toDate) {
+    if (!fromDate || !toDate) return 0;
+    const fromDt = new Date(`${fromDate}T00:00:00Z`);
+    const toDt = new Date(`${toDate}T00:00:00Z`);
+    if (Number.isNaN(fromDt.getTime()) || Number.isNaN(toDt.getTime()) || toDt < fromDt) {
+      return 0;
+    }
+    return Math.round((toDt - fromDt) / 86400000) + 1;
+  }
+
+  function updateDateWiseEbPreview() {
+    const fromVal = document.getElementById("date-wise-eb-from")?.value || "";
+    const toVal = document.getElementById("date-wise-eb-to")?.value || "";
+    const prevVal = parseFloat(document.getElementById("date-wise-eb-prev")?.value || "0");
+    const currVal = parseFloat(document.getElementById("date-wise-eb-curr")?.value || "0");
+    const rateVal = parseFloat(document.getElementById("date-wise-eb-rate")?.value || "14.5");
+
+    const days = computeDaysInclusive(fromVal, toVal);
+    const daysBadge = document.getElementById("date-wise-eb-days-badge");
+    if (daysBadge) {
+      daysBadge.textContent = days > 0 ? `${days} ${days === 1 ? "Day" : "Days"}` : "Invalid Range";
+    }
+
+    const units =
+      !Number.isNaN(prevVal) && !Number.isNaN(currVal)
+        ? Math.max(0, currVal - prevVal)
+        : 0;
+    const rate = !Number.isNaN(rateVal) && rateVal > 0 ? rateVal : 0;
+    const amount = round2(units * rate);
+
+    const unitsEl = document.getElementById("date-wise-eb-preview-units");
+    const periodEl = document.getElementById("date-wise-eb-preview-period");
+    const amountEl = document.getElementById("date-wise-eb-preview-amount");
+    if (unitsEl) unitsEl.textContent = units.toFixed(2);
+    if (periodEl) {
+      periodEl.textContent =
+        days > 0
+          ? `${formatShortIsoDate(fromVal)} to ${formatShortIsoDate(toVal)} (${days} ${days === 1 ? "day" : "days"})`
+          : "-";
+    }
+    if (amountEl) amountEl.textContent = formatCurrency(amount);
+  }
+
+  async function fetchPreviousReadingForDateWise() {
+    const shopId = state.selectedEbShopId;
+    const fromVal = document.getElementById("date-wise-eb-from")?.value || "";
+    const meterId = document.getElementById("date-wise-eb-meter")?.value || "main_1";
+    const prevInput = document.getElementById("date-wise-eb-prev");
+    const hintEl = document.getElementById("date-wise-eb-prev-hint");
+    if (!shopId || !fromVal || !prevInput || !hintEl) return;
+
+    hintEl.className = "date-wise-hint";
+    hintEl.textContent = "Checking previous reading...";
+    try {
+      const res = await apiRequest(
+        `${API_BASE}/eb/previous-reading?shop_id=${encodeURIComponent(shopId)}&meter_id=${encodeURIComponent(meterId)}&from_date=${encodeURIComponent(fromVal)}`
+      );
+      if (res && res.found && res.previous_reading !== null && res.previous_reading !== undefined) {
+        prevInput.value = Number(res.previous_reading).toFixed(2);
+        hintEl.className = "date-wise-hint date-wise-hint--found";
+        hintEl.textContent = `Auto-filled from last reading on ${formatFullIsoDate(res.last_reading_date)}`;
+      } else {
+        prevInput.value = "";
+        hintEl.className = "date-wise-hint";
+        hintEl.textContent = "No previous reading found — enter manually";
+      }
+    } catch (_err) {
+      hintEl.className = "date-wise-hint";
+      hintEl.textContent = "No previous reading found — enter manually";
+    }
+    updateDateWiseEbPreview();
+  }
+
+  async function openDateWiseEbModal() {
+    if (!state.selectedEbShopId) {
+      showToast("Select a shop first.", "error");
+      return;
+    }
+    const shop = (state.shops || []).find((s) => s.id === state.selectedEbShopId);
+    const shopNums = (shop?.shop_numbers || []).join(", ");
+    const shopTitle = shop
+      ? `${shop.shop_name}${shopNums ? ` (${shopNums})` : ""}`
+      : "Selected Shop";
+    const labelEl = document.getElementById("date-wise-eb-shop-label");
+    if (labelEl) labelEl.textContent = shopTitle;
+
+    const meters = state.ebRecord?.meters || [];
+    const meterSel = document.getElementById("date-wise-eb-meter");
+    const meterWrap = document.getElementById("date-wise-eb-meter-wrap");
+    if (meterSel) {
+      if (meters.length > 0) {
+        meterSel.innerHTML = meters
+          .map(
+            (m) =>
+              `<option value="${escapeHtml(m.meter_id)}">${escapeHtml(m.meter_name)}</option>`
+          )
+          .join("");
+      } else {
+        meterSel.innerHTML = `<option value="main_1">Main Meter Reading - 1</option>`;
+      }
+      if (meterWrap) meterWrap.classList.toggle("hidden", meters.length <= 1);
+    }
+
+    const activeMonth = state.billingMonth || new Date().toISOString().slice(0, 7);
+    const totalDays = getDaysInMonth(activeMonth);
+    const defaultFrom = `${activeMonth}-01`;
+    const defaultTo = `${activeMonth}-${String(totalDays).padStart(2, "0")}`;
+
+    const selectedMeter = meters[0] || null;
+    document.getElementById("date-wise-eb-from").value = selectedMeter?.from_date || defaultFrom;
+    document.getElementById("date-wise-eb-to").value = selectedMeter?.to_date || defaultTo;
+    document.getElementById("date-wise-eb-curr").value =
+      selectedMeter?.current_reading !== undefined ? selectedMeter.current_reading : "";
+    document.getElementById("date-wise-eb-rate").value =
+      selectedMeter?.unit_rate ?? state.ebRecord?.unit_rate ?? 14.5;
+
+    openModal("date-wise-eb-modal");
+    await fetchPreviousReadingForDateWise();
+  }
+
   function initEbControls() {
+    const dateWiseBtn = document.getElementById("btn-date-wise-eb");
+    if (dateWiseBtn) {
+      dateWiseBtn.addEventListener("click", () => openDateWiseEbModal());
+    }
+    const dwFrom = document.getElementById("date-wise-eb-from");
+    const dwTo = document.getElementById("date-wise-eb-to");
+    const dwMeter = document.getElementById("date-wise-eb-meter");
+    const dwPrev = document.getElementById("date-wise-eb-prev");
+    const dwCurr = document.getElementById("date-wise-eb-curr");
+    const dwRate = document.getElementById("date-wise-eb-rate");
+    if (dwFrom) dwFrom.addEventListener("change", () => fetchPreviousReadingForDateWise());
+    if (dwMeter) {
+      dwMeter.addEventListener("change", () => {
+        const meters = state.ebRecord?.meters || [];
+        const chosen = meters.find((m) => m.meter_id === dwMeter.value);
+        if (chosen && dwRate) {
+          dwRate.value = chosen.unit_rate ?? 14.5;
+        }
+        if (chosen && dwCurr) {
+          dwCurr.value = chosen.current_reading ?? "";
+        }
+        fetchPreviousReadingForDateWise();
+      });
+    }
+    [dwTo, dwPrev, dwCurr, dwRate].forEach((el) => {
+      if (el) el.addEventListener("input", () => updateDateWiseEbPreview());
+    });
+    if (dwTo) dwTo.addEventListener("change", () => updateDateWiseEbPreview());
+
+    const dwForm = document.getElementById("date-wise-eb-form");
+    if (dwForm) {
+      dwForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const fromDate = dwFrom.value;
+        const toDate = dwTo.value;
+        const days = computeDaysInclusive(fromDate, toDate);
+        if (days <= 0) {
+          showToast("To Date must be on or after From Date.", "error");
+          return;
+        }
+        const prevVal = parseFloat(dwPrev.value);
+        const currVal = parseFloat(dwCurr.value);
+        const rateVal = parseFloat(dwRate.value || "14.5");
+        if (Number.isNaN(prevVal) || Number.isNaN(currVal) || currVal < prevVal) {
+          showToast("Current Reading must be greater than or equal to Previous Reading.", "error");
+          return;
+        }
+        const ebShop = state.shops.find((s) => s.id === state.selectedEbShopId);
+        const ebShopName = ebShop?.shop_name || "this shop";
+        const ok = await confirmAction(
+          `Are you sure you want to save date-wise EB reading (${formatShortIsoDate(fromDate)} to ${formatShortIsoDate(toDate)}, ${days} days) for "${ebShopName}"?`,
+          "Confirm Save Date-Wise EB",
+          "Confirm"
+        );
+        if (!ok) return;
+
+        const meterId = dwMeter?.value || "main_1";
+        const meterName = dwMeter?.options?.[dwMeter.selectedIndex]?.text || "Main Meter Reading - 1";
+        try {
+          const res = await apiRequest(`${API_BASE}/eb/date-wise`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              shop_id: state.selectedEbShopId,
+              meter_id: meterId,
+              meter_name: meterName,
+              month: state.billingMonth,
+              from_date: fromDate,
+              to_date: toDate,
+              previous_reading: prevVal,
+              current_reading: currVal,
+              unit_rate: rateVal,
+            }),
+          });
+          if (res?.record) {
+            state.ebRecord = res.record;
+          }
+          closeModal("date-wise-eb-modal");
+          showToast("Date-wise EB reading saved and bill synced.");
+          renderEbTable();
+          await Promise.all([loadAllEbSummary(), loadBills()]);
+          renderOverview();
+          loadAuditLogs("eb", 1);
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      });
+    }
+
     document
       .getElementById("eb-shop-select")
       .addEventListener("change", (e) => {
@@ -1743,6 +1999,7 @@
           renderEbTable();
           await Promise.all([loadAllEbSummary(), loadBills()]);
           renderOverview();
+          loadAuditLogs("eb", 1);
         } catch (err) {
           showToast(err.message, "error");
         }
@@ -1814,6 +2071,7 @@
           renderEbTable();
           await Promise.all([loadAllEbSummary(), loadBills()]);
           renderOverview();
+          loadAuditLogs("eb", 1);
         } catch (err) {
           showToast(err.message, "error");
         }
@@ -2903,6 +3161,7 @@
           state.selectedMailShopIds.clear();
           document.getElementById("send-mail-toolbar").classList.add("hidden");
           renderBillingCardsGrid();
+          loadAuditLogs("billing", 1);
         } catch (err) {
           showToast(err.message, "error");
         } finally {
@@ -2938,6 +3197,7 @@
           if (res.alerts && res.alerts.length > 0) {
             maybeOpenMaintenanceModal();
           }
+          loadAuditLogs("billing", 1);
         } catch (err) {
           showToast(err.message, "error");
         }
@@ -2969,6 +3229,7 @@
           if (res.alerts && res.alerts.length > 0) {
             maybeOpenMaintenanceModal();
           }
+          loadAuditLogs("billing", 1);
         } catch (err) {
           showToast(err.message, "error");
         }
@@ -3045,6 +3306,7 @@
             `Updated to ${updated.billed_days}/${updated.total_days_in_month} billed days.`,
             "success"
           );
+          loadAuditLogs("billing", 1);
         } catch (err) {
           showToast(err.message || "Failed to update billed days.", "error");
         }
@@ -3116,6 +3378,7 @@
           renderOverview();
           await openShopBillingDashboard(updated.shop_id);
           showToast(`Saved bill and refreshed charts for ${updated.shop_name}.`);
+          loadAuditLogs("billing", 1);
         } catch (err) {
           showToast(err.message, "error");
         }
@@ -3597,12 +3860,27 @@
     }
   }
 
+  function formatRoleLabel(role) {
+    return role === "Owner" ? "MD" : (role || "-");
+  }
+
+  function formatActorDisplayName(name, role) {
+    if (role === "Owner" && (!name || name === "MD / Owner" || name === "Owner")) {
+      return "MD";
+    }
+    return name || "-";
+  }
+
   function logoutUser(msg = "") {
     state.authToken = "";
     state.currentUser = null;
     state.permissions = {};
     state.allRolesPermissions = {};
     state.previewRole = "";
+    state.auditPages = {};
+    state.usersList = [];
+    const previewSelect = document.getElementById("preview-role-select");
+    if (previewSelect) previewSelect.value = "";
     apiCache.clear();
     localStorage.removeItem("pms_auth_token");
     showLoginView(msg);
@@ -3612,10 +3890,11 @@
     const user = state.currentUser;
     if (!user) return;
 
-    document.getElementById("session-user-name").textContent = user.name || "-";
+    document.getElementById("session-user-name").textContent =
+      formatActorDisplayName(user.name, user.role);
     document.getElementById("session-role-badge").textContent = state.previewRole
-      ? `${user.role} -> ${state.previewRole}`
-      : user.role;
+      ? `${formatRoleLabel(user.role)} -> ${formatRoleLabel(state.previewRole)}`
+      : formatRoleLabel(user.role);
 
     const previewSelect = document.getElementById("preview-role-select");
     if (user.role === "Owner" || user.role === "Manager") {
@@ -3700,6 +3979,126 @@
     renderUsersTable();
     renderShopsCards();
     renderBillingCardsGrid();
+    syncAuditLogVisibility();
+  }
+
+  const AUDIT_MODULES = ["overview", "shops", "eb", "billing", "access"];
+  const AUDIT_PAGE_SIZE = 5;
+
+  function canViewAuditLogs() {
+    const effectiveRole = state.previewRole || state.currentUser?.role || "";
+    return effectiveRole === "Owner" || effectiveRole === "Manager";
+  }
+
+  function formatAuditDateTimeIST(isoStr) {
+    if (!isoStr) return "-";
+    try {
+      const dt = new Date(isoStr);
+      if (Number.isNaN(dt.getTime())) return String(isoStr);
+      return dt.toLocaleString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      });
+    } catch (_err) {
+      return String(isoStr);
+    }
+  }
+
+  function syncAuditLogVisibility() {
+    const allowed = canViewAuditLogs();
+    AUDIT_MODULES.forEach((mod) => {
+      const card = document.getElementById(`audit-card-${mod}`);
+      if (card) card.classList.toggle("hidden", !allowed);
+      if (!allowed) {
+        const tbody = document.getElementById(`audit-tbody-${mod}`);
+        if (tbody) tbody.innerHTML = "";
+        const pag = document.getElementById(`audit-pagination-${mod}`);
+        if (pag) pag.classList.add("hidden");
+      } else {
+        const currentPage = state.auditPages?.[mod] || 1;
+        loadAuditLogs(mod, currentPage);
+      }
+    });
+  }
+
+  async function loadAuditLogs(mod, page = 1) {
+    if (!canViewAuditLogs()) return;
+    if (!state.auditPages) state.auditPages = {};
+    state.auditPages[mod] = page;
+    try {
+      const res = await apiRequest(
+        `/api/audit-logs?module=${encodeURIComponent(mod)}&page=${page}&limit=${AUDIT_PAGE_SIZE}`
+      );
+      renderAuditLogTable(mod, res);
+    } catch (_err) {
+      // Ignore if preview role or auth state rejects
+    }
+  }
+
+  function renderAuditLogTable(mod, res) {
+    const tbody = document.getElementById(`audit-tbody-${mod}`);
+    const pagEl = document.getElementById(`audit-pagination-${mod}`);
+    const infoEl = document.getElementById(`audit-page-info-${mod}`);
+    const btnsEl = document.getElementById(`audit-page-btns-${mod}`);
+    if (!tbody) return;
+
+    const items = res?.items || [];
+    const total = Number(res?.total || 0);
+    const currentPage = Number(res?.page || 1);
+    const totalPages = Math.max(1, Math.ceil(total / AUDIT_PAGE_SIZE));
+
+    if (items.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="4" class="empty-cell">No audit logs recorded yet.</td></tr>`;
+      if (pagEl) pagEl.classList.add("hidden");
+      return;
+    }
+
+    tbody.innerHTML = items
+      .map(
+        (item) => {
+          const actorName = formatActorDisplayName(item.actor_name, item.actor_role);
+          const roleLabel = formatRoleLabel(item.actor_role);
+          const performedByHtml =
+            actorName === roleLabel
+              ? `${escapeHtml(actorName)}`
+              : `${escapeHtml(actorName)} <span class="muted">(${escapeHtml(roleLabel)})</span>`;
+          return `
+      <tr>
+        <td>${escapeHtml(formatAuditDateTimeIST(item.created_at))}</td>
+        <td><span class="audit-action-badge">${escapeHtml(item.action || "-")}</span></td>
+        <td>${escapeHtml(item.description || "-")}</td>
+        <td>${performedByHtml}</td>
+      </tr>`;
+        }
+      )
+      .join("");
+
+    if (!pagEl || !infoEl || !btnsEl) return;
+    pagEl.classList.remove("hidden");
+    const startIdx = (currentPage - 1) * AUDIT_PAGE_SIZE + 1;
+    const endIdx = Math.min(startIdx + items.length - 1, total);
+    infoEl.textContent = `Showing ${startIdx}–${endIdx} of ${total} ${total === 1 ? "entry" : "entries"}`;
+
+    btnsEl.innerHTML = `
+      <button type="button" class="btn btn-secondary btn-sm" data-audit-nav="prev" ${currentPage <= 1 ? "disabled" : ""}>Previous</button>
+      <span class="muted" style="font-weight: 600; padding: 0 4px;">Page ${currentPage} of ${totalPages}</span>
+      <button type="button" class="btn btn-secondary btn-sm" data-audit-nav="next" ${currentPage >= totalPages ? "disabled" : ""}>Next</button>
+    `;
+
+    btnsEl.querySelectorAll("[data-audit-nav]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const dir = btn.dataset.auditNav;
+        const targetPage = dir === "prev" ? currentPage - 1 : currentPage + 1;
+        if (targetPage >= 1 && targetPage <= totalPages) {
+          loadAuditLogs(mod, targetPage);
+        }
+      });
+    });
   }
 
   async function loadAccessControlData() {
@@ -3744,7 +4143,7 @@
     const subtitleEl = document.getElementById("rbac-matrix-subtitle");
     if (subtitleEl) {
       subtitleEl.textContent =
-        "Configure module access levels (None, View, Write) per role. Owner permissions remain locked; Manager permissions can only be modified by the Owner.";
+        "Configure module access levels (None, View, Write) per role. MD permissions remain locked; Manager permissions can only be modified by the MD.";
     }
 
     tbody.innerHTML = RBAC_MODULES.map(([modKey, modLabel]) => {
@@ -3807,7 +4206,7 @@
       "Owner",
     ].filter((r) => !(ownerExists && r === "Owner"));
     newRoleSel.innerHTML = orderedRoles
-      .map((r) => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`)
+      .map((r) => `<option value="${escapeHtml(r)}">${escapeHtml(formatRoleLabel(r))}</option>`)
       .join("");
     if (orderedRoles.includes(prevVal)) {
       newRoleSel.value = prevVal;
@@ -3869,11 +4268,11 @@
         const roleOpts = availableRoles
           .map(
             (r) =>
-              `<option value="${escapeHtml(r)}" ${u.role === r ? "selected" : ""}>${escapeHtml(r)}</option>`
+              `<option value="${escapeHtml(r)}" ${u.role === r ? "selected" : ""}>${escapeHtml(formatRoleLabel(r))}</option>`
           )
           .join("");
         const roleCellHtml = isOwnerRow
-          ? `<span class="badge">Owner</span>`
+          ? `<span class="badge">MD</span>`
           : `<select class="rbac-select user-role-select" data-prev-role="${escapeHtml(u.role)}" ${locked ? "disabled" : ""}>
               ${roleOpts}
             </select>`;
@@ -3887,7 +4286,7 @@
              <button type="button" class="btn btn-secondary btn-sm btn-disable-user" ${locked || !u.is_active ? "disabled" : ""}>Disable</button>`;
         return `
         <tr data-user-id="${escapeHtml(u.id)}">
-          <td><strong>${escapeHtml(u.name)}</strong></td>
+          <td><strong>${escapeHtml(formatActorDisplayName(u.name, u.role))}</strong></td>
           <td>${escapeHtml(u.email)}</td>
           <td>
             ${roleCellHtml}
@@ -4043,6 +4442,9 @@
         state.permissions = res.permissions || {};
         state.allRolesPermissions = res.all_roles_permissions || {};
         state.previewRole = "";
+        state.auditPages = {};
+        const previewSelect = document.getElementById("preview-role-select");
+        if (previewSelect) previewSelect.value = "";
         localStorage.setItem("pms_auth_token", res.token);
         await showAuthenticatedApp();
       } catch (err) {
@@ -4082,6 +4484,7 @@
           closeModal("role-change-confirm-modal");
           showToast("User role updated.");
           await loadAccessControlData();
+          loadAuditLogs("access", 1);
         } catch (err) {
           if (selectEl) selectEl.value = oldRole;
           pendingRoleChange = null;
@@ -4111,6 +4514,7 @@
           closeModal("user-status-confirm-modal");
           showToast(`User ${targetActive ? "enabled" : "disabled"}.`);
           await loadAccessControlData();
+          loadAuditLogs("access", 1);
         } catch (err) {
           pendingUserStatusChange = null;
           closeModal("user-status-confirm-modal");
@@ -4185,6 +4589,7 @@
           closeModal("edit-user-modal");
           showToast("Staff account updated.");
           await loadAccessControlData();
+          loadAuditLogs("access", 1);
         } catch (err) {
           showToast(err.message, "error");
         }
@@ -4264,6 +4669,7 @@
           }
           applyRolePermissionsToUI();
           showToast("Role permissions saved to MongoDB.");
+          loadAuditLogs("access", 1);
         } catch (err) {
           showToast(err.message, "error");
         }
@@ -4305,6 +4711,7 @@
           e.target.reset();
           showToast("User account created.");
           await loadAccessControlData();
+          loadAuditLogs("access", 1);
         } catch (err) {
           showToast(err.message, "error");
         }

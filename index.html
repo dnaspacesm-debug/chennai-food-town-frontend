@@ -334,21 +334,24 @@
             </div>
 
             <div id="report-charts-grid" class="charts-grid hidden">
-              <div class="chart-card">
+              <div class="chart-card chart-card--full">
                 <div class="chart-card-header">
                   <h3>Revenue Component Breakdown</h3>
                   <span class="muted">RS Fee, GST (18%), Maintenance &amp; EB</span>
                 </div>
-                <div class="chart-canvas-wrap">
-                  <canvas id="overview-pie-canvas"></canvas>
+                <div class="donut-split-wrap">
+                  <div class="chart-canvas-wrap donut-canvas-wrap">
+                    <canvas id="overview-pie-canvas"></canvas>
+                  </div>
+                  <div id="overview-pie-legend" class="donut-legend-card"></div>
                 </div>
               </div>
-              <div class="chart-card">
+              <div class="chart-card chart-card--full">
                 <div class="chart-card-header">
                   <h3 id="overview-bar-title">Collection Status</h3>
                   <span class="muted">Total Billed vs Paid vs Pending Balance</span>
                 </div>
-                <div class="chart-canvas-wrap">
+                <div class="chart-canvas-wrap chart-canvas-wrap--tall">
                   <canvas id="overview-bar-canvas"></canvas>
                 </div>
               </div>
@@ -374,6 +377,10 @@
                 </thead>
                 <tbody id="report-tbody"></tbody>
               </table>
+            </div>
+            <div id="report-pagination" class="report-pagination hidden">
+              <span id="report-page-info" class="muted"></span>
+              <div id="report-page-buttons" class="report-page-buttons"></div>
             </div>
           </div>
         </div>
@@ -539,6 +546,7 @@
             <table class="data-table">
               <thead>
                 <tr>
+                  <th>Shop No.</th>
                   <th>Shop Name</th>
                   <th>Agreement Start</th>
                   <th>Meters</th>
@@ -552,7 +560,7 @@
               </thead>
               <tbody id="eb-all-tbody">
                 <tr>
-                  <td colspan="9" class="empty-cell">Loading EB summary...</td>
+                  <td colspan="10" class="empty-cell">Loading EB summary...</td>
                 </tr>
               </tbody>
             </table>
@@ -896,7 +904,7 @@
             <div>
               <h2>Role Permissions Matrix</h2>
               <p id="rbac-matrix-subtitle" class="muted">Configure module access levels (None, View, Write) per role.
-                Owner permissions remain locked.</p>
+                Owner permissions remain locked; Manager permissions can only be modified by the Owner.</p>
             </div>
             <button type="button" id="btn-save-rbac-matrix" class="btn btn-primary">Save Permissions</button>
           </div>
@@ -1205,8 +1213,91 @@
     </div>
   </div>
 
+  <!-- MODAL: CONFIRM ROLE CHANGE -->
+  <div id="role-change-confirm-modal" class="modal hidden" role="dialog" aria-modal="true"
+    aria-labelledby="role-change-confirm-title">
+    <div class="modal-backdrop" data-close-role-modal="true"></div>
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3 id="role-change-confirm-title">Confirm Role Change</h3>
+        <button type="button" class="modal-close" data-close-role-modal="true">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="role-change-confirm-message" style="margin: 0;"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-cancel-role-change" class="btn btn-secondary"
+          data-close-role-modal="true">Cancel</button>
+        <button type="button" id="btn-confirm-role-change" class="btn btn-primary">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRM USER ENABLE / DISABLE -->
+  <div id="user-status-confirm-modal" class="modal hidden" role="dialog" aria-modal="true"
+    aria-labelledby="user-status-confirm-title">
+    <div class="modal-backdrop" data-close-modal="user-status-confirm-modal"></div>
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3 id="user-status-confirm-title">Confirm User Status Change</h3>
+        <button type="button" class="modal-close" data-close-modal="user-status-confirm-modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="user-status-confirm-message" style="margin: 0;"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-cancel-user-status" class="btn btn-secondary"
+          data-close-modal="user-status-confirm-modal">Cancel</button>
+        <button type="button" id="btn-confirm-user-status" class="btn btn-primary">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRM ROLE PERMISSION CHANGE -->
+  <div id="rbac-perm-confirm-modal" class="modal hidden" role="dialog" aria-modal="true"
+    aria-labelledby="rbac-perm-confirm-title">
+    <div class="modal-backdrop" data-close-rbac-perm-modal="true"></div>
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3 id="rbac-perm-confirm-title">Confirm Permission Change</h3>
+        <button type="button" class="modal-close" data-close-rbac-perm-modal="true">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="rbac-perm-confirm-message" style="margin: 0;"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-cancel-rbac-perm" class="btn btn-secondary"
+          data-close-rbac-perm-modal="true">Cancel</button>
+        <button type="button" id="btn-confirm-rbac-perm" class="btn btn-primary">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: GLOBAL CONFIRM ACTION -->
+  <div id="global-confirm-modal" class="modal hidden" role="dialog" aria-modal="true"
+    aria-labelledby="global-confirm-title">
+    <div class="modal-backdrop" id="global-confirm-backdrop"></div>
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3 id="global-confirm-title">Confirm Action</h3>
+        <button type="button" id="global-confirm-close" class="modal-close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="global-confirm-message" style="margin: 0;"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-global-confirm-cancel" class="btn btn-secondary">Cancel</button>
+        <button type="button" id="btn-global-confirm-ok" class="btn btn-primary">Confirm</button>
+      </div>
+    </div>
+  </div>
+
   <script>
-    window.API_BASE_URL = "https://chennai-food-town-backend.vercel.app";
+    window.API_BASE_URL =
+      window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1"
+        ? "http://127.0.0.1:8000"
+        : "https://chennai-food-town-backend.vercel.app";
   </script>
   <script src="./app.js?v=20261215split"></script>
 </body>

@@ -155,6 +155,45 @@
     document.getElementById(id).classList.add("hidden");
   }
 
+  let _pendingGlobalConfirmResolve = null;
+
+  function confirmAction(message, title = "Confirm Action", confirmText = "Confirm") {
+    if (_pendingGlobalConfirmResolve) {
+      _pendingGlobalConfirmResolve(false);
+      _pendingGlobalConfirmResolve = null;
+    }
+    const titleEl = document.getElementById("global-confirm-title");
+    const msgEl = document.getElementById("global-confirm-message");
+    const okBtn = document.getElementById("btn-global-confirm-ok");
+    if (titleEl) titleEl.textContent = title;
+    if (msgEl) msgEl.textContent = message;
+    if (okBtn) okBtn.textContent = confirmText;
+
+    openModal("global-confirm-modal");
+    return new Promise((resolve) => {
+      _pendingGlobalConfirmResolve = resolve;
+    });
+  }
+
+  function initGlobalConfirmModal() {
+    const finish = (result) => {
+      closeModal("global-confirm-modal");
+      if (_pendingGlobalConfirmResolve) {
+        const res = _pendingGlobalConfirmResolve;
+        _pendingGlobalConfirmResolve = null;
+        res(result);
+      }
+    };
+    const okBtn = document.getElementById("btn-global-confirm-ok");
+    const cancelBtn = document.getElementById("btn-global-confirm-cancel");
+    const closeBtn = document.getElementById("global-confirm-close");
+    const backdrop = document.getElementById("global-confirm-backdrop");
+    if (okBtn) okBtn.addEventListener("click", () => finish(true));
+    if (cancelBtn) cancelBtn.addEventListener("click", () => finish(false));
+    if (closeBtn) closeBtn.addEventListener("click", () => finish(false));
+    if (backdrop) backdrop.addEventListener("click", () => finish(false));
+  }
+
   function syncMonthBadges() {
     document.getElementById("global-billing-month").value = state.billingMonth;
     document.querySelectorAll("[data-month-badge]").forEach((el) => {
@@ -536,6 +575,13 @@
           showToast("Please enter a positive maintenance amount.", "error");
           return;
         }
+        const shopName = row.querySelector("strong")?.textContent?.trim() || "this shop";
+        const ok = await confirmAction(
+          `Are you sure you want to save maintenance amount for "${shopName}"?`,
+          "Confirm Maintenance Save",
+          "Confirm"
+        );
+        if (!ok) return;
         try {
           await apiRequest(`${API_BASE}/bills/${encodeURIComponent(billId)}`, {
             method: "PATCH",
@@ -598,6 +644,12 @@
         showToast("Please select an .xlsx Excel file first.", "error");
         return;
       }
+      const ok = await confirmAction(
+        "Are you sure you want to import this Excel workbook? Existing matching records may be updated.",
+        "Confirm Workbook Import",
+        "Confirm"
+      );
+      if (!ok) return;
 
       const formData = new FormData();
       formData.append("file", state.selectedFile);
@@ -676,6 +728,12 @@
         showToast("Please select an extra .xlsx file first.", "error");
         return;
       }
+      const ok = await confirmAction(
+        "Are you sure you want to merge this extra shop/sales Excel file?",
+        "Confirm Extra Excel Merge",
+        "Confirm"
+      );
+      if (!ok) return;
 
       const formData = new FormData();
       formData.append("file", state.selectedExtraFile);
@@ -1280,6 +1338,13 @@
           default_maintenance: maintVal !== "" ? parseFloat(maintVal) : null,
         };
 
+        const ok = await confirmAction(
+          `Are you sure you want to save shop details for "${payload.shop_name}"?`,
+          "Confirm Save Shop",
+          "Confirm"
+        );
+        if (!ok) return;
+
         try {
           let savedShop;
           if (shopId) {
@@ -1311,15 +1376,54 @@
   }
 
   // --- EB & Dynamic Sub-Meters ---
+  function getEbShopNumberInfo(rec) {
+    const shop = (state.shops || []).find((s) => s.id === rec.shop_id);
+    const nums =
+      (rec.shop_numbers && rec.shop_numbers.length ? rec.shop_numbers : null) ||
+      (shop && shop.shop_numbers && shop.shop_numbers.length ? shop.shop_numbers : null);
+    let raw =
+      rec.shop_number ||
+      rec.shop_no ||
+      rec.unit_no ||
+      (shop && (shop.shop_number || shop.shop_no || shop.unit_no)) ||
+      (nums ? nums.join(", ") : "") ||
+      rec.shop_numbers_raw ||
+      (shop && shop.shop_numbers_raw) ||
+      "";
+    raw = String(raw).trim();
+    const numMatch = raw.match(/\d+/);
+    const sortKey = numMatch ? parseInt(numMatch[0], 10) : Number.MAX_SAFE_INTEGER;
+    let label = "-";
+    if (raw) {
+      if (/^shop\s*-\s*/i.test(raw)) {
+        label = raw.replace(/^shop\s*-\s*/i, "Shop-");
+      } else if (/^shop\s+/i.test(raw)) {
+        label = raw.replace(/^shop\s+/i, "Shop-");
+      } else {
+        label = `Shop-${raw}`;
+      }
+    }
+    return { label, sortKey };
+  }
+
   function renderAllEbSummaryTable() {
     const tbody = document.getElementById("eb-all-tbody");
     if (!state.allEbRecords || state.allEbRecords.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="9" class="empty-cell">No shops registered yet.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="10" class="empty-cell">No shops registered yet.</td></tr>`;
       return;
     }
 
-    tbody.innerHTML = state.allEbRecords
-      .map((rec) => {
+    const sortedRecords = [...state.allEbRecords]
+      .map((rec) => ({ rec, shopInfo: getEbShopNumberInfo(rec) }))
+      .sort((a, b) => {
+        if (a.shopInfo.sortKey !== b.shopInfo.sortKey) {
+          return a.shopInfo.sortKey - b.shopInfo.sortKey;
+        }
+        return String(a.rec.shop_name || "").localeCompare(String(b.rec.shop_name || ""));
+      });
+
+    tbody.innerHTML = sortedRecords
+      .map(({ rec, shopInfo }) => {
         const meters = rec.meters || [];
         const prevSum = meters.reduce(
           (acc, m) => acc + Number(m.previous_reading || 0),
@@ -1346,6 +1450,7 @@
 
         return `
         <tr data-shop-id="${escapeHtml(rec.shop_id)}">
+          <td><span class="shop-badge">${escapeHtml(shopInfo.label)}</span></td>
           <td><strong>${escapeHtml(rec.shop_name)}</strong></td>
           <td>${startBadge}</td>
           <td>${meters.length}</td>
@@ -1516,6 +1621,14 @@
             row.querySelector(".eb-rate-input").value || "14.5"
           ),
         };
+        const ebShop = state.shops.find((s) => s.id === state.selectedEbShopId);
+        const ebShopName = ebShop?.shop_name || "this shop";
+        const ok = await confirmAction(
+          `Are you sure you want to save the meter reading for "${ebShopName}"?`,
+          "Confirm Save Meter Reading",
+          "Confirm"
+        );
+        if (!ok) return;
         try {
           state.ebRecord = await apiRequest(
             `${API_BASE}/eb/${encodeURIComponent(
@@ -1540,7 +1653,14 @@
     tbody.querySelectorAll(".btn-del-meter").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const meterId = btn.closest("tr").dataset.meterId;
-        if (!confirm("Remove this meter reading?")) return;
+        const ebShop = state.shops.find((s) => s.id === state.selectedEbShopId);
+        const ebShopName = ebShop?.shop_name || "this shop";
+        const ok = await confirmAction(
+          `Are you sure you want to remove this meter reading for "${ebShopName}"?`,
+          "Confirm Remove Meter",
+          "Confirm"
+        );
+        if (!ok) return;
         try {
           state.ebRecord = await apiRequest(
             `${API_BASE}/eb/${encodeURIComponent(
@@ -1599,6 +1719,14 @@
             document.getElementById("submeter-rate").value || "14.5"
           ),
         };
+        const ebShop = state.shops.find((s) => s.id === state.selectedEbShopId);
+        const ebShopName = ebShop?.shop_name || "this shop";
+        const ok = await confirmAction(
+          `Are you sure you want to add sub-meter "${payload.meter_name}" for "${ebShopName}"?`,
+          "Confirm Add Sub-Meter",
+          "Confirm"
+        );
+        if (!ok) return;
         try {
           state.ebRecord = await apiRequest(
             `${API_BASE}/eb/${encodeURIComponent(
@@ -1662,6 +1790,14 @@
             },
           ],
         };
+        const ebShop = state.shops.find((s) => s.id === state.selectedEbShopId);
+        const ebShopName = ebShop?.shop_name || "this shop";
+        const ok = await confirmAction(
+          `Are you sure you want to save the meter reading for "${ebShopName}"?`,
+          "Confirm Save Meter Reading",
+          "Confirm"
+        );
+        if (!ok) return;
         try {
           state.ebRecord = await apiRequest(
             `${API_BASE}/eb/${encodeURIComponent(
@@ -1773,14 +1909,21 @@
         color: "#1e293b",
         font: { size: 12, weight: "600" },
         generateLabels(chart) {
-          const base =
-            Chart.defaults.plugins.legend.labels.generateLabels(chart);
-          const dataArr = chart.data?.datasets?.[0]?.data || [];
-          return base.map((item) => {
-            const val = Number(dataArr[item.index] || 0);
+          const labels = chart.data?.labels || [];
+          const dataset = chart.data?.datasets?.[0] || {};
+          const dataArr = dataset.data || [];
+          const bgArr = dataset.backgroundColor || [];
+          return labels.map((lbl, idx) => {
+            const val = Number(dataArr[idx] || 0);
+            const meta = chart.getDatasetMeta(0);
+            const hidden = meta?.data?.[idx]?.hidden || false;
             return {
-              ...item,
-              text: `${item.text}: ${formatRupeeLabel(val)}`,
+              text: `${lbl}: ${formatRupeeLabel(val)}`,
+              fillStyle: bgArr[idx] || "#64748b",
+              strokeStyle: bgArr[idx] || "#64748b",
+              lineWidth: 0,
+              hidden,
+              index: idx,
             };
           });
         },
@@ -1811,13 +1954,34 @@
     };
   }
 
+  function formatCompactInr(val) {
+    const num = Number(val || 0);
+    if (num === 0) return "₹0";
+    const abs = Math.abs(num);
+    const sign = num < 0 ? "-" : "";
+    if (abs >= 10000000) {
+      return `${sign}₹${parseFloat((abs / 10000000).toFixed(2))}Cr`;
+    }
+    if (abs >= 100000) {
+      return `${sign}₹${parseFloat((abs / 100000).toFixed(2))}L`;
+    }
+    if (abs >= 1000) {
+      return `${sign}₹${parseFloat((abs / 1000).toFixed(1))}k`;
+    }
+    return `${sign}₹${Math.round(abs).toLocaleString("en-IN")}`;
+  }
+
   function buildBarOptions(showLegend = true) {
     return {
       responsive: true,
       maintainAspectRatio: false,
       devicePixelRatio: getRetinaDpr(),
+      interaction: {
+        mode: "index",
+        intersect: false,
+      },
       layout: {
-        padding: { top: 20, right: 8, left: 4, bottom: 0 },
+        padding: { top: 12, right: 12, left: 4, bottom: 0 },
       },
       plugins: {
         legend: {
@@ -1833,17 +1997,7 @@
         },
         tooltip: { callbacks: buildCurrencyTooltipCallback(false) },
         datalabels: {
-          anchor: "end",
-          align: "top",
-          offset: 4,
-          color: "#1e293b",
-          font: { weight: "700", size: 11 },
-          display(ctx) {
-            return Number(ctx.dataset.data[ctx.dataIndex] || 0) > 0;
-          },
-          formatter(value) {
-            return formatRupeeLabel(value);
-          },
+          display: false,
         },
       },
       scales: {
@@ -1852,17 +2006,19 @@
           ticks: {
             color: "#1e293b",
             font: { size: 12, weight: "600" },
+            maxRotation: 20,
+            autoSkip: false,
           },
         },
         y: {
           beginAtZero: true,
-          grace: "15%",
+          grace: "10%",
           grid: { color: "rgba(148, 163, 184, 0.2)" },
           ticks: {
             color: "#475569",
             font: { size: 11, weight: "600" },
             callback(val) {
-              return "₹" + Number(val).toLocaleString("en-IN");
+              return formatCompactInr(val);
             },
           },
         },
@@ -2758,6 +2914,12 @@
     document
       .getElementById("btn-generate-bills")
       .addEventListener("click", async () => {
+        const ok = await confirmAction(
+          `Are you sure you want to generate monthly bills for "${state.billingMonth}"?`,
+          "Confirm Generate Bills",
+          "Confirm"
+        );
+        if (!ok) return;
         const shopId = document.getElementById("bill-shop-filter").value || null;
         try {
           const res = await apiRequest(`${API_BASE}/bills/generate`, {
@@ -2785,6 +2947,12 @@
       .getElementById("btn-sdb-generate-single")
       .addEventListener("click", async () => {
         if (!state.selectedBillingShopId) return;
+        const ok = await confirmAction(
+          `Are you sure you want to generate monthly bills for "${state.billingMonth}"?`,
+          "Confirm Generate Bills",
+          "Confirm"
+        );
+        if (!ok) return;
         try {
           const res = await apiRequest(`${API_BASE}/bills/generate`, {
             method: "POST",
@@ -2845,6 +3013,16 @@
         if (rsInput) delete rsInput.dataset.manualEdit;
         updateShopDashboardEditorAndValidate(false);
         if (getEffectivePermissions().billing !== "write") return;
+
+        const ok = await confirmAction(
+          `Are you sure you want to save billed days (${billedDays}/${totalDays}) for "${bill.shop_name || "this shop"}"?`,
+          "Confirm Save Billed Days",
+          "Confirm"
+        );
+        if (!ok) {
+          await openShopBillingDashboard(bill.shop_id);
+          return;
+        }
 
         const monthlySales = parseFloat(
           document.getElementById("sdb-f-sales")?.value || "0"
@@ -2918,6 +3096,13 @@
           );
         }
 
+        const ok = await confirmAction(
+          `Are you sure you want to save billing changes for "${bill.shop_name || "this shop"}"?`,
+          "Confirm Save Billing",
+          "Confirm"
+        );
+        if (!ok) return;
+
         try {
           const updated = await apiRequest(
             `${API_BASE}/bills/${encodeURIComponent(bill.id)}`,
@@ -2975,6 +3160,14 @@
     destroyOverviewCharts();
 
     // Chart 1: Revenue Component Breakdown Doughnut
+    const pieComponents = [
+      { label: "RS Fee", value: Number(report.total_rs_fee || 0), color: "#dc2626" },
+      { label: "GST (18%)", value: Number(report.total_gst || 0), color: "#f59e0b" },
+      { label: "Maintenance", value: Number(report.total_maintenance || 0), color: "#1e293b" },
+      { label: "EB Charges", value: Number(report.total_eb_charges || 0), color: "#10b981" },
+    ];
+    const pieTotal = pieComponents.reduce((acc, item) => acc + item.value, 0);
+
     const pieCtx = document
       .getElementById("overview-pie-canvas")
       .getContext("2d");
@@ -2982,16 +3175,11 @@
       type: "doughnut",
       plugins: [doughnutCenterTextPlugin],
       data: {
-        labels: ["RS / Licensing Fee", "GST (18%)", "Maintenance", "EB Charges"],
+        labels: pieComponents.map((c) => c.label),
         datasets: [
           {
-            data: [
-              Number(report.total_rs_fee || 0),
-              Number(report.total_gst || 0),
-              Number(report.total_maintenance || 0),
-              Number(report.total_eb_charges || 0),
-            ],
-            backgroundColor: ["#dc2626", "#f59e0b", "#1e293b", "#10b981"],
+            data: pieComponents.map((c) => c.value),
+            backgroundColor: pieComponents.map((c) => c.color),
             borderWidth: 2,
             borderColor: "#ffffff",
           },
@@ -3003,7 +3191,7 @@
         devicePixelRatio: getRetinaDpr(),
         cutout: "60%",
         plugins: {
-          legend: buildDoughnutLegendOptions(),
+          legend: { display: false },
           tooltip: { callbacks: buildCurrencyTooltipCallback(true) },
           datalabels: buildDoughnutDatalabelsOptions(),
           doughnutCenterText: {
@@ -3014,8 +3202,29 @@
       },
     });
 
+    const pieLegendEl = document.getElementById("overview-pie-legend");
+    if (pieLegendEl) {
+      pieLegendEl.innerHTML = pieComponents
+        .map((c) => {
+          const pct = pieTotal > 0 ? ((c.value / pieTotal) * 100).toFixed(1) : "0.0";
+          return `
+            <div class="donut-legend-item">
+              <div class="donut-legend-left">
+                <span class="donut-legend-dot" style="background:${escapeHtml(c.color)};"></span>
+                <span>${escapeHtml(c.label)}</span>
+              </div>
+              <div class="donut-legend-right">
+                <span>${formatCurrency(c.value)}</span>
+                <span class="donut-legend-pct">(${pct}%)</span>
+              </div>
+            </div>`;
+        })
+        .join("");
+    }
+
     // Chart 2: Bar Chart (Shop-wise for Monthly, Month-wise for Yearly / Range)
     let labels = [];
+    let tooltipTitles = [];
     let billedSeries = [];
     let paidSeries = [];
     let balanceSeries = [];
@@ -3023,7 +3232,17 @@
     if (report.mode === "monthly") {
       document.getElementById("overview-bar-title").textContent =
         "Shop-Wise Collection Status";
-      labels = report.rows.map((r) => r.shop_name);
+      labels = report.rows.map((r) => {
+        const shop = (state.shops || []).find((s) => s.id === r.shop_id);
+        const nums =
+          (r.shop_numbers && r.shop_numbers.length ? r.shop_numbers : null) ||
+          (shop && shop.shop_numbers && shop.shop_numbers.length ? shop.shop_numbers : null);
+        if (nums && nums.length > 0) {
+          return `Shop ${nums[0]}`;
+        }
+        return r.shop_name;
+      });
+      tooltipTitles = report.rows.map((r) => r.shop_name);
       billedSeries = report.rows.map((r) => Number(r.monthly_total || 0));
       paidSeries = report.rows.map((r) => Number(r.total_paid || 0));
       balanceSeries = report.rows.map((r) => Number(r.total_balance || 0));
@@ -3044,10 +3263,26 @@
       });
       const sortedMonths = Array.from(byMonth.keys()).sort();
       labels = sortedMonths.map((m) => formatMonthShort(m));
+      tooltipTitles = labels;
       billedSeries = sortedMonths.map((m) => round2(byMonth.get(m).billed));
       paidSeries = sortedMonths.map((m) => round2(byMonth.get(m).paid));
       balanceSeries = sortedMonths.map((m) => round2(byMonth.get(m).balance));
     }
+
+    const overviewBarOptions = buildBarOptions(true);
+    overviewBarOptions.plugins.tooltip = {
+      callbacks: {
+        title(items) {
+          if (!items || items.length === 0) return "";
+          const idx = items[0].dataIndex;
+          return tooltipTitles[idx] || items[0].label || "";
+        },
+        label(ctx) {
+          const val = Number(ctx.parsed?.y ?? ctx.raw ?? 0);
+          return `${ctx.dataset.label}: ${formatCurrency(val)}`;
+        },
+      },
+    };
 
     const barCtx = document
       .getElementById("overview-bar-canvas")
@@ -3060,27 +3295,30 @@
           {
             label: "Total Billed",
             data: billedSeries,
-            backgroundColor: "rgba(220, 38, 38, 0.88)",
+            backgroundColor: "#2563EB",
             borderRadius: 6,
-            maxBarThickness: 48,
+            categoryPercentage: 0.7,
+            barPercentage: 0.8,
           },
           {
             label: "Total Paid",
             data: paidSeries,
-            backgroundColor: "rgba(245, 158, 11, 0.88)",
+            backgroundColor: "#10B981",
             borderRadius: 6,
-            maxBarThickness: 48,
+            categoryPercentage: 0.7,
+            barPercentage: 0.8,
           },
           {
             label: "Pending Balance",
             data: balanceSeries,
-            backgroundColor: "rgba(220, 38, 38, 0.8)",
+            backgroundColor: "#EF4444",
             borderRadius: 6,
-            maxBarThickness: 48,
+            categoryPercentage: 0.7,
+            barPercentage: 0.8,
           },
         ],
       },
-      options: buildBarOptions(true),
+      options: overviewBarOptions,
     });
   }
 
@@ -3118,6 +3356,7 @@
     const emptyCard = document.getElementById("report-empty-card");
     const chartsGrid = document.getElementById("report-charts-grid");
     const tableWrap = document.getElementById("report-table-wrap");
+    const paginationEl = document.getElementById("report-pagination");
     const tbody = document.getElementById("report-tbody");
 
     if (!report.has_data || !report.rows || report.rows.length === 0) {
@@ -3125,7 +3364,10 @@
       chartsGrid.classList.add("hidden");
       emptyCard.classList.remove("hidden");
       tableWrap.classList.add("hidden");
+      if (paginationEl) paginationEl.classList.add("hidden");
       tbody.innerHTML = "";
+      state.reportRows = [];
+      state.reportPage = 1;
       return;
     }
 
@@ -3134,7 +3376,35 @@
     tableWrap.classList.remove("hidden");
     renderOverviewReportCharts(report);
 
-    tbody.innerHTML = report.rows
+    state.reportRows = report.rows;
+    state.reportPage = 1;
+    renderReportTablePage();
+  }
+
+  const REPORT_PAGE_SIZE = 5;
+
+  function renderReportTablePage() {
+    const tbody = document.getElementById("report-tbody");
+    const paginationEl = document.getElementById("report-pagination");
+    const infoEl = document.getElementById("report-page-info");
+    const btnsEl = document.getElementById("report-page-buttons");
+    const rows = state.reportRows || [];
+    const total = rows.length;
+    if (total === 0) {
+      tbody.innerHTML = "";
+      if (paginationEl) paginationEl.classList.add("hidden");
+      return;
+    }
+
+    const totalPages = Math.max(1, Math.ceil(total / REPORT_PAGE_SIZE));
+    const currentPage = Math.min(Math.max(1, state.reportPage || 1), totalPages);
+    state.reportPage = currentPage;
+
+    const startIdx = (currentPage - 1) * REPORT_PAGE_SIZE;
+    const endIdx = Math.min(startIdx + REPORT_PAGE_SIZE, total);
+    const pageRows = rows.slice(startIdx, endIdx);
+
+    tbody.innerHTML = pageRows
       .map(
         (r) => `
       <tr>
@@ -3153,6 +3423,34 @@
       </tr>`
       )
       .join("");
+
+    if (!paginationEl || !infoEl || !btnsEl) return;
+    paginationEl.classList.remove("hidden");
+    infoEl.textContent = `Showing ${startIdx + 1}–${endIdx} of ${total} ${total === 1 ? "entry" : "entries"}`;
+
+    const pageBtns = [];
+    pageBtns.push(
+      `<button type="button" class="btn btn-secondary btn-sm" data-report-page="${currentPage - 1}" ${currentPage <= 1 ? "disabled" : ""}>Previous</button>`
+    );
+    for (let p = 1; p <= totalPages; p += 1) {
+      pageBtns.push(
+        `<button type="button" class="btn ${p === currentPage ? "btn-primary" : "btn-secondary"} btn-sm" data-report-page="${p}">${p}</button>`
+      );
+    }
+    pageBtns.push(
+      `<button type="button" class="btn btn-secondary btn-sm" data-report-page="${currentPage + 1}" ${currentPage >= totalPages ? "disabled" : ""}>Next</button>`
+    );
+    btnsEl.innerHTML = pageBtns.join("");
+
+    btnsEl.querySelectorAll("[data-report-page]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextP = parseInt(btn.dataset.reportPage, 10);
+        if (!Number.isNaN(nextP) && nextP >= 1 && nextP <= totalPages && nextP !== state.reportPage) {
+          state.reportPage = nextP;
+          renderReportTablePage();
+        }
+      });
+    });
   }
 
   async function runOverviewReport() {
@@ -3398,6 +3696,7 @@
     if (saveMatrixBtn) saveMatrixBtn.classList.toggle("hidden", !canWriteAccess);
     const createUserForm = document.getElementById("create-user-form");
     if (createUserForm) createUserForm.classList.toggle("hidden", !canWriteAccess);
+    renderRbacMatrix();
     renderUsersTable();
     renderShopsCards();
     renderBillingCardsGrid();
@@ -3420,6 +3719,22 @@
     }
   }
 
+  let pendingRbacPermChange = null;
+
+  function formatPermLevel(level) {
+    if (level === "write") return "Write";
+    if (level === "view") return "View";
+    return "None";
+  }
+
+  function cancelPendingRbacPermChange() {
+    if (pendingRbacPermChange && pendingRbacPermChange.selectEl) {
+      pendingRbacPermChange.selectEl.value = pendingRbacPermChange.oldLevel;
+    }
+    pendingRbacPermChange = null;
+    closeModal("rbac-perm-confirm-modal");
+  }
+
   function renderRbacMatrix() {
     const tbody = document.getElementById("rbac-matrix-tbody");
     if (!tbody) return;
@@ -3429,9 +3744,7 @@
     const subtitleEl = document.getElementById("rbac-matrix-subtitle");
     if (subtitleEl) {
       subtitleEl.textContent =
-        effectiveRole === "Manager"
-          ? "Configure module access levels (None, View, Write) per role. Owner and Manager permissions remain locked."
-          : "Configure module access levels (None, View, Write) per role. Owner permissions remain locked.";
+        "Configure module access levels (None, View, Write) per role. Owner permissions remain locked; Manager permissions can only be modified by the Owner.";
     }
 
     tbody.innerHTML = RBAC_MODULES.map(([modKey, modLabel]) => {
@@ -3443,10 +3756,10 @@
         const isLocked =
           !canWrite ||
           roleName === "Owner" ||
-          (effectiveRole === "Manager" && roleName === "Manager");
+          (roleName === "Manager" && effectiveRole !== "Owner");
         return `
           <td>
-            <select class="rbac-select" data-role="${escapeHtml(roleName)}" data-module="${escapeHtml(modKey)}" ${isLocked ? "disabled" : ""
+            <select class="rbac-select" data-role="${escapeHtml(roleName)}" data-module="${escapeHtml(modKey)}" data-module-label="${escapeHtml(modLabel)}" data-prev-value="${escapeHtml(val)}" ${isLocked ? "disabled" : ""
           }>
               <option value="none" ${val === "none" ? "selected" : ""}>None</option>
               <option value="view" ${val === "view" ? "selected" : ""}>View</option>
@@ -3456,6 +3769,78 @@
       }).join("");
       return `<tr><td><strong>${escapeHtml(modLabel)}</strong></td>${cells}</tr>`;
     }).join("");
+
+    tbody.querySelectorAll(".rbac-select").forEach((sel) => {
+      sel.addEventListener("change", () => {
+        const roleName = sel.dataset.role || "";
+        const modKey = sel.dataset.module || "";
+        const modLabel = sel.dataset.moduleLabel || modKey;
+        const oldLevel = sel.dataset.prevValue || "none";
+        const newLevel = sel.value;
+        if (newLevel === oldLevel) return;
+        pendingRbacPermChange = {
+          selectEl: sel,
+          roleName,
+          modKey,
+          modLabel,
+          oldLevel,
+          newLevel,
+        };
+        const msgEl = document.getElementById("rbac-perm-confirm-message");
+        if (msgEl) {
+          msgEl.textContent = `Are you sure you want to change permission for "${roleName}" on "${modLabel}" from "${formatPermLevel(oldLevel)}" to "${formatPermLevel(newLevel)}"?`;
+        }
+        openModal("rbac-perm-confirm-modal");
+      });
+    });
+  }
+
+  function syncAddUserRoleOptions(ownerExists) {
+    const newRoleSel = document.getElementById("new-user-role");
+    if (!newRoleSel) return;
+    const prevVal = newRoleSel.value;
+    const orderedRoles = [
+      "Manager",
+      "Finance Team",
+      "Store Manager",
+      "Store Incharge",
+      "Owner",
+    ].filter((r) => !(ownerExists && r === "Owner"));
+    newRoleSel.innerHTML = orderedRoles
+      .map((r) => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`)
+      .join("");
+    if (orderedRoles.includes(prevVal)) {
+      newRoleSel.value = prevVal;
+    } else if (orderedRoles.length > 0) {
+      newRoleSel.value = orderedRoles[0];
+    }
+  }
+
+  let pendingRoleChange = null;
+
+  function cancelPendingRoleChange() {
+    if (pendingRoleChange && pendingRoleChange.selectEl) {
+      pendingRoleChange.selectEl.value = pendingRoleChange.oldRole;
+    }
+    pendingRoleChange = null;
+    closeModal("role-change-confirm-modal");
+  }
+
+  let pendingUserStatusChange = null;
+
+  function openUserStatusConfirmModal(uid, userName, targetActive) {
+    pendingUserStatusChange = { uid, targetActive };
+    const actionWord = targetActive ? "enable" : "disable";
+    const msgEl = document.getElementById("user-status-confirm-message");
+    if (msgEl) {
+      msgEl.textContent = `Are you sure you want to ${actionWord} ${userName}?`;
+    }
+    const okBtn = document.getElementById("btn-confirm-user-status");
+    if (okBtn) {
+      okBtn.disabled = false;
+      okBtn.textContent = "OK";
+    }
+    openModal("user-status-confirm-modal");
   }
 
   function renderUsersTable() {
@@ -3466,6 +3851,8 @@
       effectiveRole === "Owner" || effectiveRole === "Manager";
     const canWrite =
       isOwnerOrManager && getEffectivePermissions().access_control === "write";
+    const ownerExists = state.usersList.some((u) => u.role === "Owner");
+    syncAddUserRoleOptions(ownerExists);
 
     if (state.usersList.length === 0) {
       tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">No users found.</td></tr>`;
@@ -3475,23 +3862,35 @@
     tbody.innerHTML = state.usersList
       .map((u) => {
         const locked = !canWrite || (effectiveRole === "Manager" && u.role === "Owner");
-        const roleOpts = RBAC_ROLES.map(
-          (r) =>
-            `<option value="${escapeHtml(r)}" ${u.role === r ? "selected" : ""} ${effectiveRole === "Manager" && r === "Owner" ? "disabled" : ""
-            }>${escapeHtml(r)}</option>`
-        ).join("");
+        const isOwnerRow = u.role === "Owner";
+        const availableRoles = RBAC_ROLES.filter(
+          (r) => !(ownerExists && r === "Owner") && !(effectiveRole === "Manager" && r === "Owner")
+        );
+        const roleOpts = availableRoles
+          .map(
+            (r) =>
+              `<option value="${escapeHtml(r)}" ${u.role === r ? "selected" : ""}>${escapeHtml(r)}</option>`
+          )
+          .join("");
+        const roleCellHtml = isOwnerRow
+          ? `<span class="badge">Owner</span>`
+          : `<select class="rbac-select user-role-select" data-prev-role="${escapeHtml(u.role)}" ${locked ? "disabled" : ""}>
+              ${roleOpts}
+            </select>`;
         const editBtnHtml =
           isOwnerOrManager && !locked
             ? `<button type="button" class="btn btn-secondary btn-sm btn-edit-user">Edit</button>`
             : "";
+        const statusActionBtnsHtml = isOwnerRow
+          ? ""
+          : `<button type="button" class="btn btn-secondary btn-sm btn-enable-user" ${locked || u.is_active ? "disabled" : ""}>Enable</button>
+             <button type="button" class="btn btn-secondary btn-sm btn-disable-user" ${locked || !u.is_active ? "disabled" : ""}>Disable</button>`;
         return `
         <tr data-user-id="${escapeHtml(u.id)}">
           <td><strong>${escapeHtml(u.name)}</strong></td>
           <td>${escapeHtml(u.email)}</td>
           <td>
-            <select class="rbac-select user-role-select" ${locked ? "disabled" : ""}>
-              ${roleOpts}
-            </select>
+            ${roleCellHtml}
           </td>
           <td>${escapeHtml((u.assigned_shops || []).join(", ") || "All Shops")}</td>
           <td>
@@ -3502,10 +3901,7 @@
           <td>
             <div style="display:flex; gap:6px; align-items:center;">
               ${editBtnHtml}
-              <button type="button" class="btn btn-secondary btn-sm btn-toggle-user-active" data-active="${u.is_active ? "1" : "0"
-          }" ${locked ? "disabled" : ""}>
-                ${u.is_active ? "Disable" : "Enable"}
-              </button>
+              ${statusActionBtnsHtml}
             </div>
           </td>
         </tr>`;
@@ -3521,36 +3917,40 @@
     });
 
     tbody.querySelectorAll(".user-role-select").forEach((sel) => {
-      sel.addEventListener("change", async () => {
+      sel.addEventListener("change", () => {
         const uid = sel.closest("tr").dataset.userId;
-        try {
-          await apiRequest(`/api/users/${encodeURIComponent(uid)}`, {
-            method: "PUT",
-            body: JSON.stringify({ role: sel.value }),
-          });
-          showToast("User role updated.");
-          await loadAccessControlData();
-        } catch (err) {
-          showToast(err.message, "error");
-          await loadAccessControlData();
+        const oldRole = sel.dataset.prevRole || "";
+        const newRole = sel.value;
+        if (newRole === oldRole) return;
+        const user = state.usersList.find((u) => u.id === uid);
+        const userName = user?.name || "this user";
+        pendingRoleChange = { uid, selectEl: sel, oldRole, newRole };
+        const msgEl = document.getElementById("role-change-confirm-message");
+        if (msgEl) {
+          msgEl.textContent = `Are you sure you want to change ${userName}'s role from "${oldRole}" to "${newRole}"?`;
         }
+        const okBtn = document.getElementById("btn-confirm-role-change");
+        if (okBtn) {
+          okBtn.disabled = false;
+          okBtn.textContent = "OK";
+        }
+        openModal("role-change-confirm-modal");
       });
     });
 
-    tbody.querySelectorAll(".btn-toggle-user-active").forEach((btn) => {
-      btn.addEventListener("click", async () => {
+    tbody.querySelectorAll(".btn-enable-user").forEach((btn) => {
+      btn.addEventListener("click", () => {
         const uid = btn.closest("tr").dataset.userId;
-        const currentlyActive = btn.dataset.active === "1";
-        try {
-          await apiRequest(`/api/users/${encodeURIComponent(uid)}`, {
-            method: "PUT",
-            body: JSON.stringify({ is_active: !currentlyActive }),
-          });
-          showToast(`User ${!currentlyActive ? "enabled" : "disabled"}.`);
-          await loadAccessControlData();
-        } catch (err) {
-          showToast(err.message, "error");
-        }
+        const user = state.usersList.find((u) => u.id === uid);
+        openUserStatusConfirmModal(uid, user?.name || "this user", true);
+      });
+    });
+
+    tbody.querySelectorAll(".btn-disable-user").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const uid = btn.closest("tr").dataset.userId;
+        const user = state.usersList.find((u) => u.id === uid);
+        openUserStatusConfirmModal(uid, user?.name || "this user", false);
       });
     });
   }
@@ -3566,9 +3966,15 @@
     const roleSelect = document.getElementById("edit-user-role");
     roleSelect.value = user.role || "Store Incharge";
     const effectiveRole = state.previewRole || state.currentUser?.role || "";
+    const ownerExists = state.usersList.some((u) => u.role === "Owner");
+    roleSelect.disabled = user.role === "Owner";
     const ownerOpt = roleSelect.querySelector('option[value="Owner"]');
     if (ownerOpt) {
-      ownerOpt.disabled = effectiveRole === "Manager";
+      const hideOwner =
+        (ownerExists && user.role !== "Owner") ||
+        (effectiveRole === "Manager" && user.role !== "Owner");
+      ownerOpt.disabled = hideOwner;
+      ownerOpt.hidden = hideOwner;
     }
 
     document.getElementById("edit-user-shops").value = (
@@ -3657,6 +4063,86 @@
       });
     }
 
+    document.querySelectorAll("[data-close-role-modal]").forEach((el) => {
+      el.addEventListener("click", cancelPendingRoleChange);
+    });
+    const confirmRoleBtn = document.getElementById("btn-confirm-role-change");
+    if (confirmRoleBtn) {
+      confirmRoleBtn.addEventListener("click", async () => {
+        if (!pendingRoleChange) return;
+        const { uid, selectEl, oldRole, newRole } = pendingRoleChange;
+        confirmRoleBtn.disabled = true;
+        confirmRoleBtn.textContent = "Updating...";
+        try {
+          await apiRequest(`/api/users/${encodeURIComponent(uid)}`, {
+            method: "PUT",
+            body: JSON.stringify({ role: newRole }),
+          });
+          pendingRoleChange = null;
+          closeModal("role-change-confirm-modal");
+          showToast("User role updated.");
+          await loadAccessControlData();
+        } catch (err) {
+          if (selectEl) selectEl.value = oldRole;
+          pendingRoleChange = null;
+          closeModal("role-change-confirm-modal");
+          showToast(err.message, "error");
+          await loadAccessControlData();
+        } finally {
+          confirmRoleBtn.disabled = false;
+          confirmRoleBtn.textContent = "OK";
+        }
+      });
+    }
+
+    const confirmUserStatusBtn = document.getElementById("btn-confirm-user-status");
+    if (confirmUserStatusBtn) {
+      confirmUserStatusBtn.addEventListener("click", async () => {
+        if (!pendingUserStatusChange) return;
+        const { uid, targetActive } = pendingUserStatusChange;
+        confirmUserStatusBtn.disabled = true;
+        confirmUserStatusBtn.textContent = targetActive ? "Enabling..." : "Disabling...";
+        try {
+          await apiRequest(`/api/users/${encodeURIComponent(uid)}`, {
+            method: "PUT",
+            body: JSON.stringify({ is_active: targetActive }),
+          });
+          pendingUserStatusChange = null;
+          closeModal("user-status-confirm-modal");
+          showToast(`User ${targetActive ? "enabled" : "disabled"}.`);
+          await loadAccessControlData();
+        } catch (err) {
+          pendingUserStatusChange = null;
+          closeModal("user-status-confirm-modal");
+          showToast(err.message, "error");
+        } finally {
+          confirmUserStatusBtn.disabled = false;
+          confirmUserStatusBtn.textContent = "OK";
+        }
+      });
+    }
+
+    document.querySelectorAll("[data-close-rbac-perm-modal]").forEach((el) => {
+      el.addEventListener("click", cancelPendingRbacPermChange);
+    });
+    const confirmRbacPermBtn = document.getElementById("btn-confirm-rbac-perm");
+    if (confirmRbacPermBtn) {
+      confirmRbacPermBtn.addEventListener("click", () => {
+        if (!pendingRbacPermChange) return;
+        const { selectEl, roleName, modKey, newLevel } = pendingRbacPermChange;
+        if (!state.allRolesPermissions[roleName]) {
+          state.allRolesPermissions[roleName] = {};
+        }
+        state.allRolesPermissions[roleName][modKey] = newLevel;
+        if (selectEl) {
+          selectEl.dataset.prevValue = newLevel;
+          selectEl.value = newLevel;
+        }
+        pendingRbacPermChange = null;
+        closeModal("rbac-perm-confirm-modal");
+      });
+    }
+
     const editUserForm = document.getElementById("edit-user-form");
     if (editUserForm) {
       editUserForm.addEventListener("submit", async (e) => {
@@ -3676,6 +4162,12 @@
         if (pwVal) {
           payload.password = pwVal;
         }
+        const ok = await confirmAction(
+          `Are you sure you want to save changes for "${payload.name}"?`,
+          "Confirm Save User",
+          "Confirm"
+        );
+        if (!ok) return;
         try {
           const updated = await apiRequest(
             `/api/users/${encodeURIComponent(uid)}`,
@@ -3748,6 +4240,12 @@
     document
       .getElementById("btn-save-rbac-matrix")
       .addEventListener("click", async () => {
+        const ok = await confirmAction(
+          "Are you sure you want to save all role permission changes?",
+          "Confirm Save Permissions",
+          "Confirm"
+        );
+        if (!ok) return;
         const payload = {};
         document.querySelectorAll("#rbac-matrix-tbody .rbac-select").forEach((sel) => {
           const role = sel.dataset.role;
@@ -3775,6 +4273,20 @@
       .getElementById("create-user-form")
       .addEventListener("submit", async (e) => {
         e.preventDefault();
+        const name = document.getElementById("new-user-name").value.trim();
+        const email = document.getElementById("new-user-email").value.trim();
+        const password = document.getElementById("new-user-password").value;
+        const role = document.getElementById("new-user-role").value;
+        if (!name || !email || !password || password.length < 4 || !role) {
+          showToast("Please fill in Name, Email, Password (min 4 chars), and Role.", "error");
+          return;
+        }
+        const ok = await confirmAction(
+          `Are you sure you want to add user "${name}" (${email}) with role "${role}"?`,
+          "Confirm Add User",
+          "Confirm"
+        );
+        if (!ok) return;
         const shopsRaw = document.getElementById("new-user-shops").value.trim();
         const assigned = shopsRaw
           ? shopsRaw.split(",").map((s) => s.trim()).filter(Boolean)
@@ -3783,10 +4295,10 @@
           await apiRequest("/api/users", {
             method: "POST",
             body: JSON.stringify({
-              name: document.getElementById("new-user-name").value.trim(),
-              email: document.getElementById("new-user-email").value.trim(),
-              password: document.getElementById("new-user-password").value,
-              role: document.getElementById("new-user-role").value,
+              name,
+              email,
+              password,
+              role,
               assigned_shops: assigned,
             }),
           });
@@ -3805,6 +4317,7 @@
     initMonthControls();
     initTabs();
     initModals();
+    initGlobalConfirmModal();
     initExcelUpload();
     initExtraExcelUpload();
     initReportControls();

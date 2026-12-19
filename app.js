@@ -44,6 +44,7 @@
     ebMeterInitialSnapshot: null,
     submeterInitialSnapshot: null,
     collections: [],
+    payments: [],
     colDateFilter: "",
     colModeFilter: "all",
     colExtraFilter: "all",
@@ -64,20 +65,71 @@
   };
 
   // --- Helpers ---
+  function getBillPaidAmount(bill) {
+    if (!bill) return 0;
+    if (bill.paid_paise && typeof bill.paid_paise === "object") {
+      const pSum = Object.values(bill.paid_paise).reduce((a, v) => a + (Number(v) || 0), 0);
+      if (pSum > 0) return Math.round(pSum) / 100;
+    }
+    const bucketSum =
+      Number(bill.eb_paid_online || 0) +
+      Number(bill.paid_acc_and_cash || 0) +
+      Number(bill.paid_gst || 0);
+    return bucketSum > 0 ? Math.round(bucketSum * 100) / 100 : Number(bill.total_paid || 0);
+  }
+
+  function getBillPendingBalance(bill) {
+    if (!bill) return 0;
+    const totalBilled = Number(bill.monthly_total || 0);
+    const prevOut = Number(bill.previous_outstandings || 0);
+    const paid = getBillPaidAmount(bill);
+    const computed = Math.round((totalBilled + prevOut - paid) * 100) / 100;
+    if (bill.total_balance !== undefined && bill.total_balance !== null) {
+      return Math.min(Number(bill.total_balance), computed);
+    }
+    return computed;
+  }
+
+  function cleanMojibake(str) {
+    if (str === null || str === undefined) return "";
+    let s = String(str);
+    // Repair double-encoded UTF-8 (cp1252/latin-1) sequences back to clean Unicode (e.g. INR symbol)
+    const replacements = [
+      [/\u00c3\u00a2\u00e2\u201a\u00ac\u00c5\u00a1\u00c2\u00b9|\u00c3\u00a2\u00e2\u20ac\u00b9|\u00e2\u201a\u00b9/g, "\u20b9"],
+      [/\u00c3\u00a2\u00e2\u201a\u00ac\u00e2\u20ac\u009d|\u00e2\u20ac\u201d/g, "\u2014"],
+      [/\u00c3\u00a2\u00e2\u201a\u00ac\u00e2\u20ac\u009c|\u00e2\u20ac\u201c/g, "\u2013"],
+      [/\u00c3\u201a\u00c2\u00b7|\u00c2\u00b7/g, "\u00b7"],
+      [/\u00c3\u00a2\u00c5\u201c\u00e2\u20ac\u009c|\u00e2\u0153\u201c/g, "\u2713"],
+    ];
+    for (const [rx, rep] of replacements) {
+      s = s.replace(rx, rep);
+    }
+    if (/[\u00c2\u00c3\u00e2]/.test(s)) {
+      try {
+        const bytes = new Uint8Array(Array.from(s, (ch) => ch.charCodeAt(0) & 0xff));
+        const decoded = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        if (decoded) s = decoded;
+      } catch (_err) {
+        // Ignore non-UTF8 sequences
+      }
+    }
+    return s;
+  }
+
   function formatCurrency(val) {
     const num = Number(val || 0);
-    return (
-      "₹" +
-      num.toLocaleString("en-IN", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      })
+    return cleanMojibake(
+      "\u20b9" +
+        num.toLocaleString("en-IN", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })
     );
   }
 
   function escapeHtml(text) {
     if (text === null || text === undefined) return "";
-    return String(text)
+    return cleanMojibake(String(text))
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
@@ -395,7 +447,9 @@
           }
         }
         if (target === "collections") {
-          renderCollectionsPage();
+          loadPaymentsFromApi(state.colDateFilter || getTodayLocalDateStr()).then(() => {
+            renderCollectionsPage();
+          });
         }
       });
     });
@@ -455,6 +509,10 @@
     } else {
       state.ebRecord = null;
       renderEbTable();
+    }
+    if (getEffectivePermissions().billing !== "none") {
+      await loadPaymentsFromApi(state.colDateFilter || getTodayLocalDateStr());
+      renderCollectionsPage();
     }
   }
 
@@ -598,15 +656,15 @@
       0
     );
     const totalPaid = state.bills.reduce(
-      (acc, b) => acc + Number(b.total_paid || 0),
+      (acc, b) => acc + getBillPaidAmount(b),
       0
     );
     const totalBalance = state.bills.reduce(
-      (acc, b) => acc + Number(b.total_balance || 0),
+      (acc, b) => acc + getBillPendingBalance(b),
       0
     );
     const pendingShops = state.bills.filter(
-      (b) => Number(b.total_balance || 0) > 0
+      (b) => getBillPendingBalance(b) > 0.01
     ).length;
     const collectedPct =
       totalBilled > 0 ? Math.round((totalPaid / totalBilled) * 100) : 0;
@@ -654,7 +712,7 @@
       const gstAmt = Number(b.gst_18_percent || b.gst_amount || 0);
       const ebAmt = Number(b.eb_charges || b.eb_total || 0);
       const bTotal = Number(b.monthly_total || b.total_amount || 0);
-      const bPaid = Number(b.total_paid || b.paid_amount || 0);
+      const bPaid = getBillPaidAmount(b) || Number(b.paid_amount || 0);
       const ratio = bTotal > 0 ? Math.min(1, Math.max(0, bPaid / bTotal)) : 0;
 
       totalRsFee += rsAmt;
@@ -1014,9 +1072,9 @@
 
     const activeFilter = state.quickShopFilter || "all";
     const filteredBills = state.bills.filter((bill) => {
-      const balance = Number(bill.total_balance || 0);
-      const paid = Number(bill.total_paid || 0);
-      if (activeFilter === "paid") return balance <= 0.01;
+      const balance = getBillPendingBalance(bill);
+      const paid = getBillPaidAmount(bill);
+      if (activeFilter === "paid") return balance <= 0.01 && paid > 0;
       if (activeFilter === "partial") return paid > 0.01 && balance > 0.01;
       if (activeFilter === "pending") return paid <= 0.01 && balance > 0.01;
       if (activeFilter === "flagged") return showAdvAlerts && Boolean(bill.exceeds_50_percent_advance);
@@ -1030,19 +1088,22 @@
 
     grid.innerHTML = filteredBills
       .map((bill, idx) => {
-        const balance = Number(bill.total_balance || 0);
+        const balance = getBillPendingBalance(bill);
         const totalBilled = Number(bill.monthly_total || 0);
-        const paidAmt = Number(bill.total_paid || 0);
-        const isPaid = balance <= 0.01;
+        const paidAmt = getBillPaidAmount(bill);
+        const isCredit = balance < -0.01;
+        const isPaid = !isCredit && balance <= 0.01 && paidAmt > 0;
         const isPartial = paidAmt > 0.01 && balance > 0.01;
         const isAdvanceExceeded =
           showAdvAlerts && Boolean(bill.exceeds_50_percent_advance);
         const shopNums = (bill.shop_numbers || []).join(", ") || "-";
-        const statusPill = isPaid
-          ? `<span class="shop-overview-status-pill shop-overview-status-pill--paid">Paid</span>`
-          : isPartial
-            ? `<span class="shop-overview-status-pill shop-overview-status-pill--partial">Partial</span>`
-            : `<span class="shop-overview-status-pill shop-overview-status-pill--pending">Pending</span>`;
+        const statusPill = isCredit
+          ? `<span class="shop-overview-status-pill shop-overview-status-pill--paid">Credit</span>`
+          : isPaid
+            ? `<span class="shop-overview-status-pill shop-overview-status-pill--paid">Paid</span>`
+            : isPartial
+              ? `<span class="shop-overview-status-pill shop-overview-status-pill--partial">Partially Paid</span>`
+              : `<span class="shop-overview-status-pill shop-overview-status-pill--pending">Pending</span>`;
         const pendingClass = isPaid
           ? "shop-overview-fin-pending shop-overview-fin-pending--zero"
           : "shop-overview-fin-pending";
@@ -1074,8 +1135,8 @@
                 <span class="shop-overview-fin-paid">${formatCurrency(paidAmt)}</span>
               </div>
               <div class="shop-overview-fin-row">
-                <span class="shop-overview-fin-label">Pending</span>
-                <span class="${pendingClass}">${formatCurrency(balance)}</span>
+                <span class="shop-overview-fin-label">${cleanMojibake("Total Balance Due (\u20b9)")}</span>
+                <span class="${isCredit ? "shop-overview-fin-paid" : pendingClass}">${isCredit ? `Credit ${formatCurrency(Math.abs(balance))}` : formatCurrency(balance)}</span>
               </div>
             </div>
           </div>
@@ -1119,8 +1180,14 @@
     }
 
     const totalBilled = Number(bill.monthly_total || 0);
-    const totalPaid = Number(bill.total_paid || 0);
-    const pendingBalance = Math.max(0, Number(bill.total_balance || 0));
+    const totalPaid = getBillPaidAmount(bill);
+    const pendingBalance = Math.max(0, getBillPendingBalance(bill));
+    const monthTotal = round2(
+      Number(bill.rs_licensing_fee || 0) +
+      Number(bill.gst_18_percent || 0) +
+      Number(bill.maintenance || 0) +
+      Number(bill.eb_charges || 0)
+    );
     const isPaid = pendingBalance <= 0;
     const paidPct = totalBilled > 0
       ? Math.min(100, Math.max(0, (totalPaid / totalBilled) * 100))
@@ -1142,15 +1209,15 @@
     if (bodyEl) {
       bodyEl.innerHTML = `
         <div class="wallet-hero-card ${isPaid ? "wallet-hero-card--paid" : "wallet-hero-card--pending"}">
-          <span class="wallet-hero-label">${isPaid ? "ALL PAID" : "PENDING BALANCE"}</span>
-          <strong class="wallet-hero-amount">${formatCurrency(pendingBalance)}</strong>
+          <span class="wallet-hero-label">OVERALL TOTAL</span>
+          <strong class="wallet-hero-amount">${formatCurrency(totalBilled)}</strong>
           <div class="wallet-progress-track" role="progressbar" aria-valuenow="${Math.round(paidPct)}" aria-valuemin="0" aria-valuemax="100">
             <div class="wallet-progress-fill" style="width: ${paidPct.toFixed(1)}%;"></div>
           </div>
           <div class="wallet-hero-totals">
             <div class="wallet-mini-stat">
-              <span class="wallet-mini-label">TOTAL BILLED</span>
-              <strong class="wallet-mini-val">${formatCurrency(totalBilled)}</strong>
+              <span class="wallet-mini-label">PENDING BALANCE</span>
+              <strong class="wallet-mini-val ${isPaid ? "wallet-mini-val--paid" : "wallet-mini-val--pending"}">${formatCurrency(pendingBalance)}</strong>
             </div>
             <div class="wallet-mini-stat wallet-mini-stat--right">
               <span class="wallet-mini-label">TOTAL PAID</span>
@@ -1198,6 +1265,16 @@
               <span class="wallet-row-label">EB Charges</span>
             </div>
             <strong class="wallet-row-value">${formatCurrency(bill.eb_charges)}</strong>
+          </div>
+
+          <div class="wallet-breakdown-row wallet-breakdown-row--total">
+            <div class="wallet-breakdown-left">
+              <span class="wallet-row-icon wallet-row-icon--slate">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>
+              </span>
+              <span class="wallet-row-label wallet-row-label--total">Month Total <span class="wallet-month-sub">(${escapeHtml(formattedMonth)})</span></span>
+            </div>
+            <strong class="wallet-row-value wallet-row-value--total">${formatCurrency(monthTotal)}</strong>
           </div>
 
           <div class="wallet-breakdown-row">
@@ -1256,43 +1333,88 @@
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (!state.selectedFile) {
-        showToast("Please select an .xlsx Excel file first.", "error");
+        showToast("Please select an .xlsx or .csv file first.", "error");
         return;
       }
-      const ok = await confirmAction(
-        "Are you sure you want to import this Excel workbook? Existing matching records may be updated.",
-        "Confirm Workbook Import",
-        "Confirm"
-      );
-      if (!ok) return;
-
-      const formData = new FormData();
-      formData.append("file", state.selectedFile);
-      formData.append("mode", "full");
+      const isCsv = state.selectedFile.name.toLowerCase().endsWith(".csv");
+      const previewFd = new FormData();
+      previewFd.append("file", state.selectedFile);
 
       const btn = document.getElementById("btn-upload-excel");
       btn.disabled = true;
-      btn.textContent = "Importing...";
+      btn.textContent = "Checking...";
       try {
-        const res = await apiRequest(`${API_BASE}/upload/excel`, {
+        const preview = await apiRequest(`${API_BASE}/shops/import/preview`, {
           method: "POST",
-          body: formData,
+          body: previewFd,
         });
-        state.lastWarnings = res.warnings || [];
-        state.lastAlerts = res.alerts || [];
-        if (res.billing_month) {
-          state.billingMonth = res.billing_month;
+
+        const summary = preview.summary || {};
+        const newCount = summary.new_count || 0;
+        const unchangedCount = summary.unchanged_count || 0;
+        const conflictCount = summary.conflict_count || 0;
+
+        if (conflictCount > 0) {
+          closeModal("import-data-modal");
+          updateShopsImportStatusPill(
+            `${newCount} new \u00B7 ${unchangedCount} unchanged \u00B7 ${conflictCount} needs review`,
+            true
+          );
+          openShopImportConflictModal(preview, state.selectedFile);
+          return;
         }
 
-        document.getElementById("sum-month").textContent = res.billing_month;
-        document.getElementById("sum-shops").textContent = res.shops_upserted;
-        document.getElementById("sum-eb").textContent = res.eb_records_upserted;
-        document.getElementById("sum-bills").textContent = res.bills_upserted;
-        document.getElementById("upload-summary-box").classList.remove("hidden");
+        // Zero conflicts: never open conflict modal
+        if (newCount > 0) {
+          await apiRequest(`${API_BASE}/shops/import/apply`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              new_shops: preview.new_shops || [],
+              resolutions: [],
+            }),
+          });
+        }
+
+        if (!isCsv) {
+          const formData = new FormData();
+          formData.append("file", state.selectedFile);
+          formData.append("mode", "full");
+          const res = await apiRequest(`${API_BASE}/upload/excel`, {
+            method: "POST",
+            body: formData,
+          });
+          state.lastWarnings = res.warnings || [];
+          state.lastAlerts = res.alerts || [];
+          if (res.billing_month) {
+            state.billingMonth = res.billing_month;
+          }
+          document.getElementById("sum-month").textContent = res.billing_month;
+          document.getElementById("sum-shops").textContent = res.shops_upserted;
+          document.getElementById("sum-eb").textContent = res.eb_records_upserted;
+          document.getElementById("sum-bills").textContent = res.bills_upserted;
+          document.getElementById("upload-summary-box").classList.remove("hidden");
+        }
 
         closeModal("import-data-modal");
-        showToast("Full workbook imported successfully.");
+        if (unchangedCount === 1 && newCount === 0 && (preview.unchanged_shops || []).length === 1) {
+          const shopName = preview.unchanged_shops[0].shop_name || "Shop";
+          const msg = `${shopName} \u2014 No changes detected (unchanged)`;
+          updateShopsImportStatusPill(msg, false);
+          showToast(msg, "info");
+        } else {
+          const msg = `${newCount} new \u00B7 ${unchangedCount} unchanged \u00B7 0 needs review`;
+          updateShopsImportStatusPill(msg, false);
+          showToast(
+            newCount > 0
+              ? `Imported ${newCount} new shop(s). ${unchangedCount} unchanged.`
+              : `No shop changes detected (${unchangedCount} unchanged).`,
+            newCount > 0 ? "success" : "info"
+          );
+        }
+
         await loadAllData(true);
+        loadAuditLogs("shops", 1);
         loadAuditLogs("overview", 1);
       } catch (err) {
         showToast(err.message, "error");
@@ -1301,7 +1423,271 @@
         btn.textContent = "Upload Full Workbook";
       }
     });
+
+    initShopImportConflictModal();
+
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#col-cat-popover") && !e.target.closest("[data-col-cat-view-id]")) {
+        closeCategoryBreakdownPopover();
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeCategoryBreakdownPopover();
+    });
   }
+
+  const shopImportState = {
+    preview: null,
+    file: null,
+    currentIndex: 0,
+    decisions: {}, // { [shopKey]: { [field]: "current" | "uploaded" } }
+  };
+
+  function getConflictShopKey(conflict) {
+    return String(conflict.shop_id || conflict.shop_numbers || conflict.shop_name || "");
+  }
+
+  function updateShopsImportStatusPill(text, isReview = false) {
+    const pill = document.getElementById("shops-import-status-pill");
+    const textEl = document.getElementById("shops-import-status-text");
+    if (!pill || !textEl) return;
+    textEl.textContent = cleanMojibake(text);
+    pill.classList.toggle("is-review", Boolean(isReview));
+    pill.classList.remove("hidden");
+  }
+
+  function formatImportFieldValue(field, val) {
+    if (val === null || val === undefined || val === "") return "—";
+    const currencyFields = new Set([
+      "advance",
+      "advance_amount",
+      "rs_licensing_fee",
+      "fixed_rs_licensing_fee",
+      "gst_licensing_fee",
+      "default_gst_licensing_fee",
+      "maintenance",
+      "default_maintenance",
+      "fixed_rent",
+    ]);
+    if (currencyFields.has(field)) {
+      const n = Number(val);
+      if (Number.isFinite(n)) return formatCurrency(n);
+    }
+    if (field === "rev_share_pct" || field === "revenue_share_percent") {
+      const n = Number(val);
+      if (Number.isFinite(n)) return `${n}%`;
+    }
+    return cleanMojibake(String(val));
+  }
+
+  function openShopImportConflictModal(preview, file) {
+    shopImportState.preview = preview;
+    shopImportState.file = file || null;
+    shopImportState.currentIndex = 0;
+    shopImportState.decisions = {};
+
+    (preview.conflicts || []).forEach((c) => {
+      const key = getConflictShopKey(c);
+      const map = {};
+      (c.diffs || []).forEach((d) => {
+        map[d.field] = "current";
+      });
+      shopImportState.decisions[key] = map;
+    });
+
+    const summary = preview.summary || {};
+    const summaryPill = document.getElementById("sic-summary-pill");
+    if (summaryPill) {
+      summaryPill.textContent = `${summary.new_count || 0} new \u00B7 ${summary.unchanged_count || 0} unchanged \u00B7 ${summary.conflict_count || 0} needs review`;
+    }
+
+    renderShopImportConflictStep();
+    openModal("shop-import-conflict-modal");
+  }
+
+  function renderShopImportConflictStep() {
+    const conflicts = (shopImportState.preview && shopImportState.preview.conflicts) || [];
+    const total = conflicts.length;
+    if (!total) return;
+
+    const idx = Math.max(0, Math.min(shopImportState.currentIndex, total - 1));
+    shopImportState.currentIndex = idx;
+    const conflict = conflicts[idx];
+    const shopKey = getConflictShopKey(conflict);
+
+    const stepPill = document.getElementById("sic-step-pill");
+    const subtitle = document.getElementById("sic-shop-subtitle");
+    const container = document.getElementById("sic-diffs-container");
+    const prevBtn = document.getElementById("btn-sic-prev");
+    const nextBtn = document.getElementById("btn-sic-next");
+
+    if (stepPill) stepPill.textContent = `Shop ${idx + 1} of ${total}`;
+    if (subtitle) {
+      subtitle.textContent = `${conflict.shop_name || "Shop"} (${conflict.shop_numbers || "-"}) \u00B7 ${(conflict.diffs || []).length} field(s) differ`;
+    }
+    if (prevBtn) prevBtn.disabled = idx === 0;
+    if (nextBtn) nextBtn.disabled = idx >= total - 1;
+
+    if (!container) return;
+    const selMap = shopImportState.decisions[shopKey] || {};
+    container.innerHTML = (conflict.diffs || [])
+      .map((d) => {
+        const choice = selMap[d.field] || "current";
+        const curText = escapeHtml(formatImportFieldValue(d.field, d.current_value));
+        const newText = escapeHtml(formatImportFieldValue(d.field, d.uploaded_value));
+        return `
+          <div class="sic-diff-row" data-field="${escapeHtml(d.field)}">
+            <div class="sic-diff-label">${escapeHtml(d.label || d.field)}</div>
+            <div class="sic-option-grid">
+              <button type="button" class="sic-option-card ${choice === "current" ? "is-selected" : ""}" data-sic-choice="current" data-sic-field="${escapeHtml(d.field)}" aria-pressed="${choice === "current"}">
+                <span class="sic-option-head">
+                  <span class="sic-option-tag">Keep Current</span>
+                  <span class="sic-option-radio" aria-hidden="true">${choice === "current" ? "\u2713" : ""}</span>
+                </span>
+                <span class="sic-option-value">${curText}</span>
+              </button>
+              <button type="button" class="sic-option-card is-new ${choice === "uploaded" ? "is-selected" : ""}" data-sic-choice="uploaded" data-sic-field="${escapeHtml(d.field)}" aria-pressed="${choice === "uploaded"}">
+                <span class="sic-option-head">
+                  <span class="sic-option-tag">Use Uploaded</span>
+                  <span class="sic-option-radio" aria-hidden="true">${choice === "uploaded" ? "\u2713" : ""}</span>
+                </span>
+                <span class="sic-option-value">${newText}</span>
+              </button>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  function initShopImportConflictModal() {
+    const dismissBtn = document.getElementById("btn-dismiss-import-status");
+    if (dismissBtn) {
+      dismissBtn.addEventListener("click", () => {
+        document.getElementById("shops-import-status-pill")?.classList.add("hidden");
+      });
+    }
+
+    const container = document.getElementById("sic-diffs-container");
+    if (container) {
+      container.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-sic-choice]");
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const conflicts = (shopImportState.preview && shopImportState.preview.conflicts) || [];
+        const conflict = conflicts[shopImportState.currentIndex];
+        if (!conflict) return;
+        const shopKey = getConflictShopKey(conflict);
+        const field = btn.dataset.sicField;
+        const choice = btn.dataset.sicChoice;
+        if (!shopImportState.decisions[shopKey]) {
+          shopImportState.decisions[shopKey] = {};
+        }
+        shopImportState.decisions[shopKey][field] = choice;
+        renderShopImportConflictStep();
+      });
+    }
+
+    document.getElementById("btn-sic-keep-all")?.addEventListener("click", () => {
+      const conflicts = (shopImportState.preview && shopImportState.preview.conflicts) || [];
+      const conflict = conflicts[shopImportState.currentIndex];
+      if (!conflict) return;
+      const shopKey = getConflictShopKey(conflict);
+      if (!shopImportState.decisions[shopKey]) {
+        shopImportState.decisions[shopKey] = {};
+      }
+      (conflict.diffs || []).forEach((d) => {
+        shopImportState.decisions[shopKey][d.field] = "current";
+      });
+      renderShopImportConflictStep();
+    });
+
+    document.getElementById("btn-sic-accept-all")?.addEventListener("click", () => {
+      const conflicts = (shopImportState.preview && shopImportState.preview.conflicts) || [];
+      const conflict = conflicts[shopImportState.currentIndex];
+      if (!conflict) return;
+      const shopKey = getConflictShopKey(conflict);
+      if (!shopImportState.decisions[shopKey]) {
+        shopImportState.decisions[shopKey] = {};
+      }
+      (conflict.diffs || []).forEach((d) => {
+        shopImportState.decisions[shopKey][d.field] = "uploaded";
+      });
+      renderShopImportConflictStep();
+    });
+
+    document.getElementById("btn-sic-prev")?.addEventListener("click", () => {
+      if (shopImportState.currentIndex > 0) {
+        shopImportState.currentIndex -= 1;
+        renderShopImportConflictStep();
+      }
+    });
+
+    document.getElementById("btn-sic-next")?.addEventListener("click", () => {
+      const conflicts = (shopImportState.preview && shopImportState.preview.conflicts) || [];
+      if (shopImportState.currentIndex < conflicts.length - 1) {
+        shopImportState.currentIndex += 1;
+        renderShopImportConflictStep();
+      }
+    });
+
+    document.getElementById("btn-sic-apply")?.addEventListener("click", async () => {
+      const preview = shopImportState.preview;
+      if (!preview) return;
+      const applyBtn = document.getElementById("btn-sic-apply");
+      if (applyBtn) {
+        applyBtn.disabled = true;
+        applyBtn.textContent = "Applying...";
+      }
+      try {
+        const resolutions = (preview.conflicts || []).map((c) => {
+          const shopKey = getConflictShopKey(c);
+          const selMap = shopImportState.decisions[shopKey] || {};
+          const selectedFields = {};
+          (c.diffs || []).forEach((d) => {
+            if (selMap[d.field] === "uploaded") {
+              selectedFields[d.field] = d.raw_uploaded !== undefined ? d.raw_uploaded : d.uploaded_value;
+            }
+          });
+          return {
+            shop_id: c.shop_id,
+            selected_fields: selectedFields,
+          };
+        });
+
+        const res = await apiRequest(`${API_BASE}/shops/import/apply`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            new_shops: preview.new_shops || [],
+            resolutions,
+          }),
+        });
+
+        closeModal("shop-import-conflict-modal");
+        const created = res.created_count || 0;
+        const updated = res.updated_count || 0;
+        const unchanged = (preview.summary && preview.summary.unchanged_count) || 0;
+        updateShopsImportStatusPill(
+          `${created} new \u00B7 ${updated} updated \u00B7 ${unchanged} unchanged`,
+          false
+        );
+        showToast(`Import applied: ${created} created, ${updated} updated.`, "success");
+        await loadAllData(true);
+        loadAuditLogs("shops", 1);
+        loadAuditLogs("overview", 1);
+      } catch (err) {
+        showToast(err.message || "Failed to apply import changes.", "error");
+      } finally {
+        if (applyBtn) {
+          applyBtn.disabled = false;
+          applyBtn.textContent = "Apply Selected Changes";
+        }
+      }
+    });
+  }
+
 
   function initExtraExcelUpload() {
     const dropZone = document.getElementById("extra-drop-zone");
@@ -1422,7 +1808,18 @@
         btn.textContent = "Upload & Merge Extra Data";
       }
     });
+
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#col-cat-popover") && !e.target.closest("[data-col-cat-view-id]")) {
+        closeCategoryBreakdownPopover();
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeCategoryBreakdownPopover();
+    });
   }
+
+
 
   // --- Shops Master (Inline + Modal Editing) ---
   function populateShopDropdowns() {
@@ -3568,9 +3965,9 @@
     const statusFilter = state.billStatusFilter || "all";
     const searchQ = (state.billSearchQuery || "").trim().toLowerCase();
     const visibleBills = state.bills.filter((b) => {
-      const bal = Number(b.total_balance || 0);
-      const paid = Number(b.total_paid || 0);
-      if (statusFilter === "paid" && bal > 0.01) return false;
+      const bal = getBillPendingBalance(b);
+      const paid = getBillPaidAmount(b);
+      if (statusFilter === "paid" && !(bal <= 0.01 && paid > 0)) return false;
       if (statusFilter === "partial" && !(paid > 0.01 && bal > 0.01)) return false;
       if (statusFilter === "pending" && !(paid <= 0.01 && bal > 0.01)) return false;
       if (statusFilter === "flagged" && !(showAdvAlerts && Boolean(b.exceeds_50_percent_advance))) return false;
@@ -3595,20 +3992,23 @@
 
     const cardsHtml = visibleBills
       .map((bill, idx) => {
-        const balance = Number(bill.total_balance || 0);
+        const balance = getBillPendingBalance(bill);
         const totalBilled = Number(bill.monthly_total || 0);
-        const paidAmt = Number(bill.total_paid || 0);
-        const isPaid = balance <= 0.01;
+        const paidAmt = getBillPaidAmount(bill);
+        const isCredit = balance < -0.01;
+        const isPaid = !isCredit && balance <= 0.01 && paidAmt > 0;
         const isPartial = paidAmt > 0.01 && balance > 0.01;
         const isAdvanceExceeded =
           showAdvAlerts && Boolean(bill.exceeds_50_percent_advance);
         const isMailSelected =
           state.mailMode && state.selectedMailShopIds.has(bill.shop_id);
-        const statusPill = isPaid
-          ? `<span class="shop-overview-status-pill shop-overview-status-pill--paid">Paid</span>`
-          : isPartial
-            ? `<span class="shop-overview-status-pill shop-overview-status-pill--partial">Partial</span>`
-            : `<span class="shop-overview-status-pill shop-overview-status-pill--pending">Pending</span>`;
+        const statusPill = isCredit
+          ? `<span class="shop-overview-status-pill shop-overview-status-pill--paid">Credit</span>`
+          : isPaid
+            ? `<span class="shop-overview-status-pill shop-overview-status-pill--paid">Paid</span>`
+            : isPartial
+              ? `<span class="shop-overview-status-pill shop-overview-status-pill--partial">Partially Paid</span>`
+              : `<span class="shop-overview-status-pill shop-overview-status-pill--pending">Pending</span>`;
         const pendingClass = isPaid
           ? "shop-overview-fin-pending shop-overview-fin-pending--zero"
           : "shop-overview-fin-pending";
@@ -3660,8 +4060,8 @@
                 <span class="shop-overview-fin-paid">${formatCurrency(paidAmt)}</span>
               </div>
               <div class="shop-overview-fin-row">
-                <span class="shop-overview-fin-label">Pending</span>
-                <span class="${pendingClass}">${formatCurrency(balance)}</span>
+                <span class="shop-overview-fin-label">${cleanMojibake("Total Balance Due (\u20b9)")}</span>
+                <span class="${isCredit ? "shop-overview-fin-paid" : pendingClass}">${isCredit ? `Credit ${formatCurrency(Math.abs(balance))}` : formatCurrency(balance)}</span>
               </div>
             </div>
           </div>
@@ -4807,26 +5207,30 @@
         }
       });
 
-    document
-      .getElementById("btn-generate-bills")
-      .addEventListener("click", async () => {
+    const genBillsBtn = document.getElementById("btn-generate-bills");
+    if (genBillsBtn) {
+      genBillsBtn.addEventListener("click", async () => {
         const activeShops = (state.shops || []).filter(
-          (s) => s.agreement_status === "Active"
+          (s) => (s.agreement_status || "Active") === "Active"
         );
         const existingShopIds = new Set((state.bills || []).map((b) => b.shop_id));
         const missingShops = activeShops.filter((s) => !existingShopIds.has(s.id));
+        const isForceRecalc = activeShops.length > 0 && missingShops.length === 0;
 
-        if (activeShops.length > 0 && missingShops.length === 0) {
-          showToast(`All bills are already generated for ${state.billingMonth}`);
-          return;
-        }
+        const confirmMsg = isForceRecalc
+          ? `All ${activeShops.length} active shop(s) already have bills for "${state.billingMonth}". Regenerate & recalculate existing bills?`
+          : `Generate ${missingShops.length || activeShops.length} new bill(s) for "${state.billingMonth}" from the Shops master list?`;
 
         const ok = await confirmAction(
-          `Generate ${missingShops.length || activeShops.length} new bill(s) for "${state.billingMonth}"?`,
-          "Confirm Generate Bills",
-          "Confirm"
+          confirmMsg,
+          isForceRecalc ? "Regenerate Monthly Bills" : "Confirm Generate Bills",
+          isForceRecalc ? "Regenerate" : "Confirm"
         );
         if (!ok) return;
+
+        const prevText = genBillsBtn.textContent;
+        genBillsBtn.disabled = true;
+        genBillsBtn.textContent = "Generating...";
         try {
           const res = await apiRequest(`${API_BASE}/bills/generate`, {
             method: "POST",
@@ -4834,31 +5238,49 @@
             body: JSON.stringify({
               billing_month: state.billingMonth,
               shop_id: null,
+              force_recalculate: isForceRecalc,
+              include_vacated: false,
             }),
           });
-          const createdCount = Number(res.bills_generated || 0);
-          if (createdCount > 0) {
-            showToast(
-              `Generated ${createdCount} new bill(s) for ${res.billing_month || state.billingMonth}`
-            );
-          } else {
-            showToast(
-              `All bills are already generated for ${res.billing_month || state.billingMonth}`
-            );
-          }
-          await loadBills();
+          apiCache.clear();
+          const createdCount = Number(res.created_count ?? res.bills_generated ?? 0);
+          const updatedCount = Number(res.updated_count ?? 0);
+          const skippedCount = Number(res.skipped_count ?? 0);
+          const vacatedCount = Number(res.vacated_skipped_count ?? 0);
+          const warnCount = Array.isArray(res.warnings) ? res.warnings.length : 0;
+
+          await Promise.all([loadBills(), loadAllEbSummary()]);
           renderOverview();
+          renderBillingCardsGrid();
+          renderCollectionsPage();
           if (getEffectivePermissions().overview !== "none") {
             runOverviewReport();
           }
+
+          const parts = [];
+          if (createdCount > 0) parts.push(`${createdCount} created`);
+          if (updatedCount > 0) parts.push(`${updatedCount} recalculated`);
+          if (skippedCount > 0) parts.push(`${skippedCount} skipped`);
+          if (vacatedCount > 0) parts.push(`${vacatedCount} vacated excluded`);
+          if (warnCount > 0) parts.push(`${warnCount} EB warning(s)`);
+          showToast(
+            parts.length > 0
+              ? `Bills synced for ${res.billing_month || state.billingMonth}: ${parts.join(", ")}.`
+              : `All bills are up to date for ${res.billing_month || state.billingMonth}.`
+          );
+
           if (res.alerts && res.alerts.length > 0) {
             maybeOpenMaintenanceModal();
           }
           loadAuditLogs("billing", 1);
         } catch (err) {
-          showToast(err.message, "error");
+          showToast(err.message || "Failed to generate bills.", "error");
+        } finally {
+          genBillsBtn.disabled = false;
+          genBillsBtn.textContent = prevText;
         }
       });
+    }
 
     document
       .getElementById("btn-sdb-generate-single")
@@ -5676,6 +6098,11 @@
 
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
+      const sicEl = document.getElementById("shop-import-conflict-modal");
+      if (sicEl && !sicEl.classList.contains("hidden")) {
+        closeModal("shop-import-conflict-modal");
+        return;
+      }
       const exitWebEl = document.getElementById("exit-website-modal");
       if (exitWebEl && !exitWebEl.classList.contains("hidden")) {
         closeModal("exit-website-modal", true);
@@ -5699,6 +6126,11 @@
       const ebEditorEl = document.getElementById("eb-meter-editor-modal");
       if (ebEditorEl && !ebEditorEl.classList.contains("hidden")) {
         attemptCloseEbMeterModal();
+        return;
+      }
+      const colDetailEl = document.getElementById("collection-detail-modal");
+      if (colDetailEl && !colDetailEl.classList.contains("hidden")) {
+        closeModal("collection-detail-modal");
         return;
       }
       const colRecordEl = document.getElementById("collection-record-modal");
@@ -6196,7 +6628,18 @@
         loadAuditLogs(mod, currentPage);
       }
     });
+
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#col-cat-popover") && !e.target.closest("[data-col-cat-view-id]")) {
+        closeCategoryBreakdownPopover();
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeCategoryBreakdownPopover();
+    });
   }
+
+
 
   async function loadAuditLogs(mod, page = 1) {
     if (!canViewAuditLogs()) return;
@@ -6936,7 +7379,7 @@
 
   function getShopPendingBalance(shopId) {
     const bill = getShopBillForCollection(shopId, state.billingMonth);
-    return bill ? Math.max(0, Number(bill.total_balance || 0)) : 0;
+    return bill ? Math.max(0, getBillPendingBalance(bill)) : 0;
   }
 
   function populateCollectionShopSelect() {
@@ -6976,49 +7419,175 @@
     updateCollectionLiveTotal();
   }
 
+  function toPaise(val) {
+    return Math.round((Number(val) || 0) * 100);
+  }
+
+  function fromPaise(p) {
+    return Math.round(p) / 100;
+  }
+
+  function getShopDueBuckets(shopId) {
+    const bill = getShopBillForCollection(shopId, state.billingMonth);
+    if (!bill) {
+      return { eb: 0, gst: 0, maint: 0, rent: 0, prev: 0, totalPending: 0 };
+    }
+    const ebBilled = toPaise(bill.eb_charges);
+    const gstBilled = toPaise(bill.gst_18_percent);
+    const maintBilled = toPaise(bill.maintenance);
+    const rentBilled = toPaise(bill.rs_licensing_fee);
+    const prevBilled = toPaise(bill.previous_outstandings);
+
+    const ebPaid = toPaise(bill.eb_paid_online);
+    const gstPaid = toPaise(bill.paid_gst);
+    let remAc = toPaise(bill.paid_acc_and_cash);
+    const maintPaid = Math.min(remAc, maintBilled); remAc -= maintPaid;
+    const rentPaid = Math.min(remAc, rentBilled); remAc -= rentPaid;
+    const prevPaid = Math.min(remAc, prevBilled);
+
+    const eb = Math.max(0, ebBilled - ebPaid);
+    const gst = Math.max(0, gstBilled - gstPaid);
+    const maint = Math.max(0, maintBilled - maintPaid);
+    const rent = Math.max(0, rentBilled - rentPaid);
+    const prev = Math.max(0, prevBilled - prevPaid);
+    return {
+      eb: fromPaise(eb),
+      gst: fromPaise(gst),
+      maint: fromPaise(maint),
+      rent: fromPaise(rent),
+      prev: fromPaise(prev),
+      totalPending: fromPaise(eb + gst + maint + rent + prev),
+    };
+  }
+
+  function allocateWaterfallPaise(amountRupees, dues) {
+    let rem = Math.max(0, toPaise(amountRupees));
+    const eb = Math.min(rem, toPaise(dues.eb)); rem -= eb;
+    const gst = Math.min(rem, toPaise(dues.gst)); rem -= gst;
+    const maint = Math.min(rem, toPaise(dues.maint)); rem -= maint;
+    const rent = Math.min(rem, toPaise(dues.rent)); rem -= rent;
+    const prev = Math.min(rem, toPaise(dues.prev)); rem -= prev;
+    return {
+      eb: fromPaise(eb),
+      gst: fromPaise(gst),
+      maint: fromPaise(maint),
+      rent: fromPaise(rent),
+      prev: fromPaise(prev),
+      credit: fromPaise(rem),
+    };
+  }
+
+  function normalizeIsoDate(dateStr) {
+    const s = String(dateStr || "").trim();
+    const dmy = s.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+    if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+    return getTodayLocalDateStr();
+  }
+
+  async function loadPaymentsFromApi(dateStr = null) {
+    try {
+      const targetDate = normalizeIsoDate(dateStr || state.colDateFilter || getTodayLocalDateStr());
+      const params = new URLSearchParams();
+      if (targetDate) params.set("date", targetDate);
+      const res = await apiRequest(`${API_BASE}/payments?${params.toString()}`);
+      const list = Array.isArray(res) ? res : (res?.items || res?.payments || []);
+      if (Array.isArray(list)) {
+        const localOnly = (state.collections || []).filter(
+          (c) => String(c.id || "").startsWith("col_") && !list.some((s) => s.client_ref && s.client_ref === c.client_ref)
+        );
+        const merged = [...list, ...localOnly];
+        state.payments = merged;
+        state.collections = merged;
+        saveCollectionsToStorage();
+        return merged;
+      }
+    } catch (_err) {
+      loadCollectionsFromStorage();
+      state.payments = state.collections || [];
+    }
+    return state.payments || [];
+  }
+
   function updateCollectionLiveTotal() {
-    const rs = parseFloat(document.getElementById("col-cat-rs")?.value || "0") || 0;
-    const eb = parseFloat(document.getElementById("col-cat-eb")?.value || "0") || 0;
-    const gst = parseFloat(document.getElementById("col-cat-gst")?.value || "0") || 0;
-    const maint = parseFloat(document.getElementById("col-cat-maint")?.value || "0") || 0;
-    const total = Math.round((rs + eb + gst + maint) * 100) / 100;
+    const manualRs = parseFloat(document.getElementById("col-cat-rs")?.value || "0") || 0;
+    const manualEb = parseFloat(document.getElementById("col-cat-eb")?.value || "0") || 0;
+    const manualGst = parseFloat(document.getElementById("col-cat-gst")?.value || "0") || 0;
+    const manualMaint = parseFloat(document.getElementById("col-cat-maint")?.value || "0") || 0;
+    const manualSum = Math.round((manualRs + manualEb + manualGst + manualMaint) * 100) / 100;
+    const hasManual = manualSum > 0;
+
+    const amtReceived = parseFloat(document.getElementById("col-amount-received")?.value || "0") || 0;
+    const total = hasManual ? manualSum : Math.round(amtReceived * 100) / 100;
+
     const el = document.getElementById("col-live-total");
     if (el) el.textContent = formatCurrency(total);
 
     const shopId = document.getElementById("col-shop-select")?.value;
-    const errEl = document.getElementById("col-overpay-error");
+    const duesCard = document.getElementById("col-dues-card");
+    const duesBody = document.getElementById("col-dues-tbody");
+    const duesOverallEl = document.getElementById("col-dues-overall-pending");
+    const duesPayingEl = document.getElementById("col-dues-paying-now");
+    const duesRemEl = document.getElementById("col-dues-remaining-after");
     const saveBtn = document.getElementById("btn-col-save-submit");
-    const catIds = ["col-cat-rs", "col-cat-eb", "col-cat-gst", "col-cat-maint"];
-    let isOverpaid = false;
+    const errEl = document.getElementById("col-overpay-error");
 
-    if (shopId) {
-      const pending = getShopPendingBalance(shopId);
-      if (total > pending + 0.01) {
-        isOverpaid = true;
-        if (errEl) {
-          errEl.textContent = `Total collected (${formatCurrency(total)}) cannot exceed pending due (${formatCurrency(pending)})`;
-          errEl.classList.remove("hidden");
-        }
-      }
-    }
-
-    if (!isOverpaid && errEl) {
+    if (errEl) {
       errEl.textContent = "";
       errEl.classList.add("hidden");
     }
-    catIds.forEach((id) => {
-      const inp = document.getElementById(id);
-      const box = inp?.closest(".col-cat-box");
-      if (box) {
-        const val = parseFloat(inp.value || "0") || 0;
-        box.classList.toggle("is-error", isOverpaid && val > 0);
+    if (saveBtn) saveBtn.disabled = false;
+
+    let alloc = { eb: manualEb, gst: manualGst, maint: manualMaint, rent: manualRs, prev: 0, credit: 0 };
+    if (shopId && duesCard && duesBody) {
+      const dues = getShopDueBuckets(shopId);
+      if (!hasManual) {
+        alloc = allocateWaterfallPaise(amtReceived, dues);
       }
-    });
-    if (saveBtn) {
-      saveBtn.disabled = isOverpaid;
+      const rows = [
+        { label: "EB Charges", due: dues.eb, pay: alloc.eb },
+        { label: "GST (18%)", due: dues.gst, pay: alloc.gst },
+        { label: "Maintenance", due: dues.maint, pay: alloc.maint },
+        { label: "Rent / RS Licensing Fee", due: dues.rent, pay: alloc.rent },
+      ];
+      if (dues.prev > 0.009 || alloc.prev > 0.009) {
+        rows.push({ label: "Previous Pending", due: dues.prev, pay: alloc.prev });
+      }
+      duesBody.innerHTML = rows.map((r) => {
+        const left = Math.max(0, fromPaise(toPaise(r.due) - toPaise(r.pay)));
+        return `<tr>
+          <td>${escapeHtml(r.label)}</td>
+          <td class="num">${formatCurrency(r.due)}</td>
+          <td class="num col-dues-deduct">${r.pay > 0 ? `-${formatCurrency(r.pay)}` : "₹0.00"}</td>
+          <td class="num">${formatCurrency(left)}</td>
+        </tr>`;
+      }).join("");
+
+      const remAfter = fromPaise(toPaise(dues.totalPending) - toPaise(total));
+      if (duesOverallEl) duesOverallEl.textContent = formatCurrency(dues.totalPending);
+      if (duesPayingEl) duesPayingEl.textContent = formatCurrency(total);
+      if (duesRemEl) {
+        duesRemEl.textContent = remAfter < 0
+          ? `Credit ${formatCurrency(Math.abs(remAfter))}`
+          : formatCurrency(remAfter);
+        duesRemEl.classList.toggle("col-dues-credit", remAfter <= 0);
+      }
+      duesCard.classList.remove("hidden");
+    } else if (duesCard) {
+      duesCard.classList.add("hidden");
     }
 
-    return { rs, eb, gst, maint, total, isOverpaid };
+    return {
+      rs: alloc.rent,
+      eb: alloc.eb,
+      gst: alloc.gst,
+      maint: alloc.maint,
+      prev: alloc.prev,
+      credit: alloc.credit,
+      total,
+      hasManual,
+      isOverpaid: false,
+    };
   }
 
   async function syncCollectionToBill(entry, sign = 1) {
@@ -7065,49 +7634,151 @@
 
   function buildCollectionCategorySummary(entry) {
     const tags = [];
-    if ((entry.rs || 0) > 0) tags.push(`RS ${formatCurrency(entry.rs)}`);
     if ((entry.eb || 0) > 0) tags.push(`EB ${formatCurrency(entry.eb)}`);
     if ((entry.gst || 0) > 0) tags.push(`GST ${formatCurrency(entry.gst)}`);
     if ((entry.maint || 0) > 0) tags.push(`Maint ${formatCurrency(entry.maint)}`);
+    if ((entry.rs || 0) > 0) tags.push(`Rent ${formatCurrency(entry.rs)}`);
+    if ((entry.prev || 0) > 0) tags.push(`Pending ${formatCurrency(entry.prev)}`);
+    if ((entry.credit || 0) > 0) tags.push(`+ Credit ${formatCurrency(entry.credit)}`);
     return tags.join(" · ") || "General";
   }
 
-  function openCollectionMailModal(entry) {
-    state.activeCollectionMailId = entry.id;
-    const shop = (state.shops || []).find((s) => s.id === entry.shop_id);
-    const email = (shop?.email_id || "").trim();
-    const toEl = document.getElementById("col-mail-to");
-    const subEl = document.getElementById("col-mail-subject");
-    const bodyEl = document.getElementById("col-mail-body");
-    if (toEl) toEl.value = email;
-    if (subEl) {
-      subEl.value = `Payment Receipt · ${entry.shop_name} (${entry.shop_numbers}) · ${formatCurrency(entry.total)}`;
+  function getCollectionSplitItems(entry) {
+    const pp = entry.paid_paise && typeof entry.paid_paise === "object" ? entry.paid_paise : null;
+    const eb = pp ? Number(pp.eb || 0) / 100 : Number(entry.eb || 0);
+    const gst = pp ? Number(pp.gst || 0) / 100 : Number(entry.gst || 0);
+    const maint = pp ? Number(pp.maint || 0) / 100 : Number(entry.maint || 0);
+    const rent = pp ? Number(pp.rent || 0) / 100 : Number(entry.rs || 0);
+    const prev = pp ? Number(pp.prev || 0) / 100 : Number(entry.prev || 0);
+    const credit = entry.extra_paise !== undefined ? Number(entry.extra_paise || 0) / 100 : Number(entry.credit || 0);
+    const items = [];
+    if (rent > 0) items.push({ key: "Rent", label: "Rent / RS Licensing Fee", amount: rent });
+    if (maint > 0) items.push({ key: "Maint", label: "Maintenance", amount: maint });
+    if (gst > 0) items.push({ key: "GST", label: "GST (18%)", amount: gst });
+    if (eb > 0) items.push({ key: "EB", label: "EB Charges", amount: eb });
+    if (prev > 0) items.push({ key: "Pending", label: "Previous Pending", amount: prev });
+    if (credit > 0) items.push({ key: "+ Credit", label: "Shop Credit", amount: credit });
+    return items;
+  }
+
+  function buildCollectionCategoryHtml(entry, rowKey) {
+    const items = getCollectionSplitItems(entry);
+    if (items.length === 0) {
+      return `<span class="col-cat-summary-pill">General</span>`;
     }
-    const remaining = getShopPendingBalance(entry.shop_id);
-    const dateNice = (entry.datetime || "").replace("T", " ");
+    const primary = items[0];
+    const extraCount = items.length - 1;
+    const pillText = extraCount > 0
+      ? `${primary.key}: ${formatCurrency(primary.amount)} +${extraCount} more`
+      : `${primary.key}: ${formatCurrency(primary.amount)}`;
+    return `<span class="col-cat-summary-pill" tabindex="0" data-col-cat-view-id="${escapeHtml(rowKey)}" aria-label="Category breakdown: ${escapeHtml(pillText)}">${escapeHtml(pillText)}</span>`;
+  }
+
+  function closeCategoryBreakdownPopover() {
+    const pop = document.getElementById("col-cat-popover");
+    if (pop) pop.classList.add("hidden");
+  }
+
+  function openCategoryBreakdownPopover(entry, anchorEl) {
+    const pop = document.getElementById("col-cat-popover");
+    if (!pop || !entry) return;
+    const items = getCollectionSplitItems(entry);
+    const totalAmt = Number(entry.amount ?? entry.total ?? 0);
+    const billRef = entry.installment_label || entry.bill_label || entry.receipt_no || "-";
+    pop.innerHTML = `
+      <div class="col-cat-pop-head">
+        <strong>Category Split</strong>
+        <span>${escapeHtml(billRef)}</span>
+      </div>
+      ${items.map((it) => `
+        <div class="col-cat-pop-row">
+          <span>${escapeHtml(it.label)}</span>
+          <strong>${formatCurrency(it.amount)}</strong>
+        </div>
+      `).join("")}
+      <div class="col-cat-pop-total">
+        <span>Total Paid</span>
+        <strong>${formatCurrency(totalAmt)}</strong>
+      </div>
+    `;
+    pop.classList.remove("hidden");
+    if (anchorEl) {
+      const rect = anchorEl.getBoundingClientRect();
+      const top = Math.min(window.innerHeight - pop.offsetHeight - 16, rect.bottom + 8);
+      const left = Math.min(window.innerWidth - pop.offsetWidth - 16, Math.max(16, rect.left - 40));
+      pop.style.top = `${Math.max(16, top)}px`;
+      pop.style.left = `${left}px`;
+    }
+  }
+
+  function openCollectionDetailModal(entry) {
+    if (!entry) return;
+    const titleEl = document.getElementById("col-detail-title");
+    const metaEl = document.getElementById("col-detail-meta");
+    const bodyEl = document.getElementById("col-detail-body");
+
+    const shopNums = entry.shop_numbers || (entry.shop_number ? `Shop ${entry.shop_number}` : "-");
+    const billLabel = entry.installment_label || entry.bill_label || "";
+    const modeLabel = entry.method || entry.payment_mode || "Cash";
+    const amtVal = Number(entry.amount ?? entry.total ?? 0);
+    const remaining =
+      entry.balance_after_paise !== undefined
+        ? Number(entry.balance_after_paise) / 100
+        : (entry.remaining_balance !== undefined ? Number(entry.remaining_balance) : getShopPendingBalance(entry.shop_id));
+    const receiptNo = entry.receipt_no || billLabel || `CFT/RCPT/${String(entry.id || "").slice(-4).toUpperCase()}`;
+
+    const pp = entry.paid_paise && typeof entry.paid_paise === "object" ? entry.paid_paise : null;
+    const eb = pp ? Number(pp.eb || 0) / 100 : Number(entry.eb || 0);
+    const gst = pp ? Number(pp.gst || 0) / 100 : Number(entry.gst || 0);
+    const maint = pp ? Number(pp.maint || 0) / 100 : Number(entry.maint || 0);
+    const rent = pp ? Number(pp.rent || 0) / 100 : Number(entry.rs || 0);
+    const prev = pp ? Number(pp.prev || 0) / 100 : Number(entry.prev || 0);
+    const credit = entry.extra_paise !== undefined ? Number(entry.extra_paise || 0) / 100 : Number(entry.credit || 0);
+
+    if (titleEl) titleEl.textContent = entry.shop_name || "Payment Details";
+    if (metaEl) {
+      metaEl.innerHTML = `
+        <span class="wallet-meta-shop-pill">${escapeHtml(shopNums)}</span>
+        ${billLabel ? `<span class="col-bill-badge" style="margin-left:0;">${escapeHtml(billLabel)}</span>` : ""}
+        <span class="wallet-meta-month">${escapeHtml(receiptNo)}</span>
+      `;
+    }
     if (bodyEl) {
-      bodyEl.value = [
-        `Dear ${shop?.owner_name || entry.shop_name},`,
-        ``,
-        `Thank you for your payment to Chennai Food Town. Here are your receipt details:`,
-        `- Shop: ${entry.shop_name} (${entry.shop_numbers})`,
-        `- Date & Time: ${dateNice}`,
-        `- Amount Paid: ${formatCurrency(entry.total)}`,
-        `- Category Split: ${buildCollectionCategorySummary(entry)}`,
-        `- Payment Mode: ${entry.payment_mode}`,
-        entry.reference ? `- Reference / UTR / Note: ${entry.reference}` : null,
-        `- Remaining Balance: ${formatCurrency(remaining)}`,
-        ``,
-        `Regards,`,
-        `Chennai Food Town Accounts`,
-      ].filter((line) => line !== null).join("\n");
+      const dtNice = `${(entry.received_at || entry.datetime || "").slice(0, 10)} · ${formatCollectionTime(entry.received_at || entry.datetime)}`;
+      bodyEl.innerHTML = `
+        <div class="wallet-hero-card wallet-hero-card--paid">
+          <span class="wallet-hero-label">AMOUNT COLLECTED</span>
+          <strong class="wallet-hero-amount">${formatCurrency(amtVal)}</strong>
+          <div class="wallet-hero-totals" style="margin-top: 12px;">
+            <div class="wallet-mini-stat">
+              <span class="wallet-mini-label">PAYMENT MODE</span>
+              <strong class="wallet-mini-val">${escapeHtml(modeLabel)}</strong>
+            </div>
+            <div class="wallet-mini-stat wallet-mini-stat--right">
+              <span class="wallet-mini-label">REMAINING DUE</span>
+              <strong class="wallet-mini-val ${remaining <= 0.01 ? "wallet-mini-val--paid" : "wallet-mini-val--pending"}">${remaining < 0 ? `Credit ${formatCurrency(Math.abs(remaining))}` : formatCurrency(remaining)}</strong>
+            </div>
+          </div>
+        </div>
+        <div class="wallet-breakdown-list">
+          <div class="wallet-breakdown-row"><span class="wallet-row-label">Date &amp; Time</span><strong class="wallet-row-value">${escapeHtml(dtNice)}</strong></div>
+          <div class="wallet-breakdown-row"><span class="wallet-row-label">EB Charges</span><strong class="wallet-row-value">${formatCurrency(eb)}</strong></div>
+          <div class="wallet-breakdown-row"><span class="wallet-row-label">GST (18%)</span><strong class="wallet-row-value">${formatCurrency(gst)}</strong></div>
+          <div class="wallet-breakdown-row"><span class="wallet-row-label">Maintenance</span><strong class="wallet-row-value">${formatCurrency(maint)}</strong></div>
+          <div class="wallet-breakdown-row"><span class="wallet-row-label">Rent / RS Licensing Fee</span><strong class="wallet-row-value">${formatCurrency(rent)}</strong></div>
+          ${prev > 0 ? `<div class="wallet-breakdown-row"><span class="wallet-row-label">Previous Pending</span><strong class="wallet-row-value">${formatCurrency(prev)}</strong></div>` : ""}
+          ${credit > 0 ? `<div class="wallet-breakdown-row"><span class="wallet-row-label">Shop Credit</span><strong class="wallet-row-value" style="color:#059669;">+${formatCurrency(credit)}</strong></div>` : ""}
+          ${entry.reference ? `<div class="wallet-breakdown-row"><span class="wallet-row-label">Reference / UTR</span><strong class="wallet-row-value">${escapeHtml(entry.reference)}</strong></div>` : ""}
+          <div class="wallet-breakdown-row"><span class="wallet-row-label">Collected By</span><strong class="wallet-row-value">${escapeHtml(entry.collector || "Staff")}</strong></div>
+        </div>
+      `;
     }
-    openModal("collection-mail-modal");
+    openModal("collection-detail-modal");
   }
 
   function renderCollectionsPage() {
     populateCollectionShopSelect();
-    const dateVal = state.colDateFilter || getTodayLocalDateStr();
+    const dateVal = normalizeIsoDate(state.colDateFilter || getTodayLocalDateStr());
     const dateInput = document.getElementById("col-date-filter");
     if (dateInput && dateInput.value !== dateVal) dateInput.value = dateVal;
 
@@ -7116,9 +7787,58 @@
       headerDateEl.textContent = dateVal === getTodayLocalDateStr() ? "Today" : dateVal;
     }
 
-    const dayEntries = (state.collections || []).filter(
-      (c) => (c.datetime || "").slice(0, 10) === dateVal
+    const sourceList = (state.payments && state.payments.length > 0 ? state.payments : state.collections) || [];
+    const dayEntries = sourceList.filter(
+      (c) => c.status !== "void" && (c.received_at || c.datetime || "").slice(0, 10) === dateVal
     );
+
+    // Include any prior paid Monthly Bills amount not yet tracked in payments collection
+    const paidSumByShop = new Map();
+    sourceList
+      .filter((c) => c.status !== "void")
+      .forEach((c) => {
+        const sid = c.shop_id;
+        paidSumByShop.set(sid, (paidSumByShop.get(sid) || 0) + Number(c.amount ?? c.total ?? 0));
+      });
+    const isViewingToday = dateVal === getTodayLocalDateStr();
+    (state.bills || []).forEach((b) => {
+      const paidAmt = getBillPaidAmount(b);
+      const trackedAmt = paidSumByShop.get(b.shop_id) || 0;
+      const untrackedAmt = Math.round((paidAmt - trackedAmt) * 100) / 100;
+      if (untrackedAmt <= 0.009) return;
+      const billDate = String(b.updated_at || "").slice(0, 10);
+      if (!isViewingToday && billDate !== dateVal) return;
+
+      const shopNumMatch = String((b.shop_numbers || [])[0] || "0").match(/(\d+)/);
+      const shopNumClean = shopNumMatch ? shopNumMatch[1] : "0";
+      dayEntries.push({
+        id: `bill_${b.id}`,
+        shop_id: b.shop_id,
+        shop_name: b.shop_name || "Shop",
+        shop_numbers: (b.shop_numbers || []).join(", ") || "-",
+        shop_number: shopNumClean,
+        installment_label: `Prior Paid`,
+        bill_label: `Prior Paid`,
+        receipt_no: `BILL-${String(b.id || "").slice(-4).toUpperCase()}`,
+        received_at: b.updated_at || `${dateVal}T12:00`,
+        datetime: b.updated_at || `${dateVal}T12:00`,
+        method: "Cash",
+        payment_mode: "Cash",
+        reference: "Synced from Monthly Bills",
+        amount: untrackedAmt,
+        total: untrackedAmt,
+        eb: 0,
+        gst: 0,
+        maint: 0,
+        rs: untrackedAmt,
+        prev: 0,
+        credit: 0,
+        remaining_balance: getBillPendingBalance(b),
+        installment_no: 0,
+        status: "active",
+        _isBillSync: true,
+      });
+    });
 
     // 4 KPI Cards
     let totalDay = 0;
@@ -7127,9 +7847,10 @@
     let upiDay = 0;
     let upiCount = 0;
     dayEntries.forEach((c) => {
-      const amt = Number(c.total || 0);
+      const amt = Number(c.total || c.amount || 0);
       totalDay += amt;
-      if (c.payment_mode === "Cash") {
+      const modeLower = String(c.method || c.payment_mode || "").toLowerCase();
+      if (modeLower === "cash") {
         cashDay += amt;
         cashCount += 1;
       } else {
@@ -7139,7 +7860,7 @@
     });
 
     const totalPending = (state.bills || []).reduce(
-      (acc, b) => acc + Math.max(0, Number(b.total_balance || 0)),
+      (acc, b) => acc + getBillPendingBalance(b),
       0
     );
 
@@ -7165,10 +7886,11 @@
     const extraFilter = state.colExtraFilter || "all";
 
     const filtered = dayEntries.filter((c) => {
-      if (modeFilter !== "all" && c.payment_mode !== modeFilter) return false;
+      const modeVal = c.method || c.payment_mode || "Cash";
+      if (modeFilter !== "all" && modeVal !== modeFilter) return false;
       if (extraFilter === "sent" && !c.mail_sent) return false;
       if (extraFilter === "unsent" && c.mail_sent) return false;
-      if (extraFilter === "partial" && !c.part_label) return false;
+      if (extraFilter === "partial" && !c.part_label && !c.installment_no) return false;
       if (q) {
         const hay = `${c.shop_name} ${c.shop_numbers} ${c.reference || ""} ${c.collector || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -7178,46 +7900,72 @@
 
     const tbody = document.getElementById("col-history-tbody");
     if (!tbody) return;
+    state.visibleCollectionEntries = filtered;
     if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">No collections logged for ${escapeHtml(dateVal)}.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" class="empty-cell">No collections logged for ${escapeHtml(dateVal)}.</td></tr>`;
       return;
     }
 
     tbody.innerHTML = filtered
-      .map((c) => {
+      .map((c, idx) => {
+        const modeLabel = c.method || c.payment_mode || "Cash";
         const modeClass =
-          c.payment_mode === "Cash"
+          modeLabel === "Cash"
             ? "col-mode-badge--cash"
-            : c.payment_mode === "UPI / GPay"
+            : modeLabel === "UPI / GPay"
               ? "col-mode-badge--upi"
               : "col-mode-badge--bank";
-        const remaining = getShopPendingBalance(c.shop_id);
-        const receiptControl = c.mail_sent
-          ? `<span class="col-sent-pill"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>Sent</span>`
-          : `<button type="button" class="col-mail-btn" data-col-mail-id="${escapeHtml(c.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>Send Mail</button>`;
+        const billLabel = c.installment_label || c.bill_label || "";
+        const amtVal = Number(c.amount ?? c.total ?? 0);
+        const remaining =
+          c.balance_after_paise !== undefined
+            ? Number(c.balance_after_paise) / 100
+            : (c.remaining_balance !== undefined ? Number(c.remaining_balance) : getShopPendingBalance(c.shop_id));
+        const receiptNo = c.receipt_no || billLabel || `CFT/RCPT/${String(c.id || "").slice(-4).toUpperCase()}`;
+        const partText = c.installment_no ? `Part ${c.installment_no}` : (c.part_label || "");
+        const canVoid =
+          getEffectivePermissions().billing === "write" ||
+          (state.currentUser && (state.currentUser.role === "Owner" || state.currentUser.role === "Manager"));
 
+        const modeIcon =
+          modeLabel === "Cash"
+            ? `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/></svg>`
+            : modeLabel === "UPI / GPay"
+              ? `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>`
+              : `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M3 10h18"/><path d="M5 6l7-3 7 3"/><path d="M4 10v11"/><path d="M20 10v11"/></svg>`;
+        const rowKey = c.id || c._id || c.client_ref || "";
         return `
-        <tr data-col-id="${escapeHtml(c.id)}">
-          <td>${escapeHtml(formatCollectionTime(c.datetime))}</td>
+        <tr class="${c._isBillSync ? "col-row--prior" : ""}" data-col-id="${escapeHtml(rowKey)}">
+          <td><strong>${idx + 1}</strong></td>
+          <td>${escapeHtml(formatCollectionTime(c.received_at || c.datetime))}</td>
           <td>
             <div class="col-shop-cell">
-              <strong>${escapeHtml(c.shop_name)}</strong>
-              <span>${escapeHtml(c.shop_numbers)}${c.reference ? ` · ${escapeHtml(c.reference)}` : ""}</span>
+              <strong>${escapeHtml(c.shop_name)}${billLabel ? `<span class="col-bill-badge">${escapeHtml(billLabel)}</span>` : ""}</strong>
+              <span>${escapeHtml(c.shop_numbers || (c.shop_number ? `Shop ${c.shop_number}` : "-"))}</span>
             </div>
           </td>
-          <td>${escapeHtml(buildCollectionCategorySummary(c))}</td>
-          <td><span class="col-mode-badge ${modeClass}">${escapeHtml(c.payment_mode)}</span></td>
-          <td class="num"><strong>${formatCurrency(c.total)}</strong></td>
+          <td>${buildCollectionCategoryHtml(c, rowKey)}</td>
+          <td>
+            <span class="col-mode-badge ${modeClass}">${modeIcon}${escapeHtml(modeLabel === "Bank" ? "Bank Transfer" : modeLabel)}</span>
+            ${c.reference ? `<span class="col-due-sub">${escapeHtml(c.reference)}</span>` : ""}
+          </td>
+          <td class="num"><strong>${formatCurrency(amtVal)}</strong></td>
           <td class="num">
-            <strong>${formatCurrency(remaining)}</strong>
-            ${c.part_label ? `<span class="col-due-sub">${escapeHtml(c.part_label)}</span>` : ""}
+            <strong>${remaining < 0 ? `Credit ${formatCurrency(Math.abs(remaining))}` : formatCurrency(remaining)}</strong>
+            ${partText ? `<span class="col-due-sub">${escapeHtml(partText)}</span>` : ""}
           </td>
           <td class="num">
             <div class="col-receipt-actions">
-              ${receiptControl}
-              <button type="button" class="col-del-btn" data-col-del-id="${escapeHtml(c.id)}" aria-label="Delete Collection" title="Delete &amp; Reverse">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              <span class="col-sent-pill">${escapeHtml(receiptNo)}</span>
+              <button type="button" class="col-view-btn" data-col-view-id="${escapeHtml(rowKey)}" aria-label="View Payment Details">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                <span>View</span>
               </button>
+              ${canVoid
+                ? `<button type="button" class="col-del-btn" data-col-del-id="${escapeHtml(rowKey)}" aria-label="Delete Collection" title="Delete &amp; Reverse">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              </button>`
+                : ""}
             </div>
           </td>
         </tr>`;
@@ -7291,23 +8039,33 @@
     if (dateInput) dateInput.value = state.colDateFilter;
     if (dtInput) dtInput.value = getCurrentLocalDateTimeStr();
 
-    const shiftColDate = (delta) => {
+    const shiftColDate = async (delta) => {
       const cur = state.colDateFilter || getTodayLocalDateStr();
       const d = new Date(`${cur}T00:00:00Z`);
       d.setUTCDate(d.getUTCDate() + delta);
       state.colDateFilter = d.toISOString().slice(0, 10);
+      await loadPaymentsFromApi(state.colDateFilter);
       renderCollectionsPage();
     };
 
     document.getElementById("btn-col-prev-date")?.addEventListener("click", () => shiftColDate(-1));
     document.getElementById("btn-col-next-date")?.addEventListener("click", () => shiftColDate(1));
-    dateInput?.addEventListener("change", () => {
+    dateInput?.addEventListener("change", async () => {
       state.colDateFilter = dateInput.value || getTodayLocalDateStr();
+      await loadPaymentsFromApi(state.colDateFilter);
       renderCollectionsPage();
     });
 
     document.getElementById("col-search-input")?.addEventListener("input", (e) => {
       state.colSearchQuery = e.target.value || "";
+      const histSearch = document.getElementById("col-history-search");
+      if (histSearch && histSearch.value !== state.colSearchQuery) histSearch.value = state.colSearchQuery;
+      renderCollectionsPage();
+    });
+    document.getElementById("col-history-search")?.addEventListener("input", (e) => {
+      state.colSearchQuery = e.target.value || "";
+      const topSearch = document.getElementById("col-search-input");
+      if (topSearch && topSearch.value !== state.colSearchQuery) topSearch.value = state.colSearchQuery;
       renderCollectionsPage();
     });
 
@@ -7392,7 +8150,11 @@
       state.isCollectionDirty = true;
     });
 
-    // Category inputs live total
+    // Amount received & Category inputs live waterfall
+    document.getElementById("col-amount-received")?.addEventListener("input", () => {
+      state.isCollectionDirty = true;
+      updateCollectionLiveTotal();
+    });
     ["col-cat-rs", "col-cat-eb", "col-cat-gst", "col-cat-maint"].forEach((id) => {
       document.getElementById(id)?.addEventListener("input", () => {
         state.isCollectionDirty = true;
@@ -7468,13 +8230,9 @@
         showToast("Please select a shop.", "error");
         return;
       }
-      const { rs, eb, gst, maint, total, isOverpaid } = updateCollectionLiveTotal();
-      if (isOverpaid) {
-        showToast("Total collected cannot exceed pending due.", "error");
-        return;
-      }
+      const { rs, eb, gst, maint, prev, total, hasManual } = updateCollectionLiveTotal();
       if (total <= 0) {
-        showToast("Enter at least one category amount.", "error");
+        showToast("Enter the Amount Received (₹).", "error");
         return;
       }
       const shop = (state.shops || []).find((s) => s.id === shopId);
@@ -7482,80 +8240,248 @@
       const ym = dtVal.slice(0, 7);
       const refVal = (document.getElementById("col-ref-input")?.value || "").trim();
 
-      const existingShopEntries = (state.collections || []).filter(
-        (c) => c.shop_id === shopId && (c.datetime || "").slice(0, 7) === ym
-      );
-      const partNum = existingShopEntries.length + 1;
-
-      const entry = {
-        id: `col_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        shop_id: shopId,
-        shop_name: shop?.shop_name || "Shop",
-        shop_numbers: (shop?.shop_numbers || []).join(", ") || "-",
-        datetime: dtVal,
-        rs,
-        eb,
-        gst,
-        maint,
-        total,
-        payment_mode: state.colPayMethod || "Cash",
-        reference: refVal,
-        part_label: partNum > 1 || getShopPendingBalance(shopId) > total ? `Part ${partNum}` : "",
-        collector: state.currentUser?.name || "Staff",
-        mail_sent: false,
-      };
-
+      let savedEntry = null;
+      let returnedBill = null;
+      const clientRef =
+        window.crypto && typeof window.crypto.randomUUID === "function"
+          ? window.crypto.randomUUID()
+          : `cft_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
       try {
-        await syncCollectionToBill(entry, 1);
-      } catch (err) {
-        showToast(err.message || "Could not sync to Monthly Bills.", "error");
-        return;
+        const res = await apiRequest(`${API_BASE}/payments`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            shop_id: shopId,
+            billing_month: ym,
+            amount_received: total,
+            datetime: dtVal,
+            payment_mode: state.colPayMethod || "Cash",
+            reference: refVal,
+            client_ref: clientRef,
+            manual_override: hasManual,
+            eb,
+            gst,
+            maint,
+            rs,
+            prev,
+          }),
+        });
+        savedEntry = res?.payment || res;
+        returnedBill = res?.bill || null;
+      } catch (apiErr) {
+        const shopNumMatch = String((shop?.shop_numbers || [])[0] || "0").match(/(\d+)/);
+        const shopNumClean = shopNumMatch ? shopNumMatch[1] : "0";
+        const existingShopEntries = (state.collections || []).filter(
+          (c) => c.shop_id === shopId && (c.datetime || "").slice(0, 7) === ym
+        );
+        const partNum = existingShopEntries.length + 1;
+        const bmCompact = ym.replace("-", "");
+        savedEntry = {
+          id: `col_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          shop_id: shopId,
+          shop_name: shop?.shop_name || "Shop",
+          shop_numbers: (shop?.shop_numbers || []).join(", ") || "-",
+          billing_month: ym,
+          installment_no: partNum,
+          bill_label: `Shop-${shopNumClean} Bill ${partNum}`,
+          receipt_no: `CFT/RCPT/${bmCompact}/${shopNumClean}-${String(partNum).padStart(2, "0")}`,
+          datetime: dtVal,
+          received_at: dtVal,
+          rs,
+          eb,
+          gst,
+          maint,
+          prev,
+          total,
+          payment_mode: state.colPayMethod || "Cash",
+          reference: refVal,
+          part_label: `Part ${partNum}`,
+          collector: state.currentUser?.name || "Staff",
+          mail_sent: false,
+        };
+        try {
+          await syncCollectionToBill(savedEntry, 1);
+        } catch (err) {
+          showToast(apiErr.message || err.message || "Could not save collection.", "error");
+          return;
+        }
       }
 
-      state.collections.unshift(entry);
+      if (returnedBill && returnedBill.id) {
+        const idx = (state.bills || []).findIndex((b) => b.id === returnedBill.id);
+        if (idx >= 0) {
+          state.bills[idx] = returnedBill;
+        } else {
+          state.bills.push(returnedBill);
+        }
+      }
+
+      const savedDate = normalizeIsoDate((savedEntry.received_at || savedEntry.datetime || dtVal).slice(0, 10));
+      state.colDateFilter = savedDate;
+      state.colModeFilter = "all";
+      document.querySelectorAll(".col-mode-pill[data-col-mode]").forEach((p) => {
+        p.classList.toggle("active", p.dataset.colMode === "all");
+      });
+      const dateFilterEl = document.getElementById("col-date-filter");
+      if (dateFilterEl) dateFilterEl.value = savedDate;
+
+      const nextList = [savedEntry, ...(state.payments || state.collections || [])];
+      state.payments = nextList;
+      state.collections = nextList;
       saveCollectionsToStorage();
-      state.colDateFilter = dtVal.slice(0, 10);
       state.isCollectionDirty = false;
 
-      // Reset form inputs
-      ["col-cat-rs", "col-cat-eb", "col-cat-gst", "col-cat-maint", "col-ref-input"].forEach((id) => {
+      // Reset form inputs and immediately render Collection History + KPIs + Dashboard
+      ["col-amount-received", "col-cat-rs", "col-cat-eb", "col-cat-gst", "col-cat-maint", "col-ref-input"].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.value = "";
       });
       updateCollectionLiveTotal();
       document.getElementById("btn-col-gpay-clear")?.click();
       closeModal("collection-record-modal");
+      renderOverview();
       renderCollectionsPage();
-      showToast(`Collection of ${formatCurrency(total)} saved & synced.`);
+      showToast(`${savedEntry.installment_label || savedEntry.bill_label || "Collection"} (${formatCurrency(total)}) saved to Collection History`);
 
-      if (document.getElementById("col-auto-mail-check")?.checked) {
-        openCollectionMailModal(entry);
-      }
+      // Background sync with server
+      Promise.all([loadBills(), loadPaymentsFromApi(savedDate)]).then(() => {
+        renderOverview();
+        if (getEffectivePermissions().overview !== "none") {
+          runOverviewReport();
+        }
+        renderCollectionsPage();
+      });
     });
 
-    // History table delegated Send Mail & Delete
-    document.getElementById("col-history-tbody")?.addEventListener("click", async (e) => {
-      const mailBtn = e.target.closest("[data-col-mail-id]");
-      if (mailBtn) {
-        const entry = (state.collections || []).find((c) => c.id === mailBtn.dataset.colMailId);
-        if (entry) openCollectionMailModal(entry);
+    let catHoverTimer = null;
+    const cancelCatClose = () => {
+      if (catHoverTimer) {
+        clearTimeout(catHoverTimer);
+        catHoverTimer = null;
+      }
+    };
+    const scheduleCatClose = () => {
+      cancelCatClose();
+      catHoverTimer = setTimeout(() => {
+        closeCategoryBreakdownPopover();
+      }, 180);
+    };
+
+    const tbodyEl = document.getElementById("col-history-tbody");
+    const catPopEl = document.getElementById("col-cat-popover");
+
+    tbodyEl?.addEventListener("mouseover", (e) => {
+      const pill = e.target.closest("[data-col-cat-view-id]");
+      if (!pill) return;
+      cancelCatClose();
+      const viewId = pill.dataset.colCatViewId;
+      const entry = (state.visibleCollectionEntries || []).find(
+        (c) => (c.id || c._id || c.client_ref || "") === viewId
+      );
+      if (entry) openCategoryBreakdownPopover(entry, pill);
+    });
+    tbodyEl?.addEventListener("mouseout", (e) => {
+      const pill = e.target.closest("[data-col-cat-view-id]");
+      if (pill && !pill.contains(e.relatedTarget)) {
+        scheduleCatClose();
+      }
+    });
+    tbodyEl?.addEventListener("focusin", (e) => {
+      const pill = e.target.closest("[data-col-cat-view-id]");
+      if (!pill) return;
+      cancelCatClose();
+      const viewId = pill.dataset.colCatViewId;
+      const entry = (state.visibleCollectionEntries || []).find(
+        (c) => (c.id || c._id || c.client_ref || "") === viewId
+      );
+      if (entry) openCategoryBreakdownPopover(entry, pill);
+    });
+    tbodyEl?.addEventListener("focusout", (e) => {
+      const pill = e.target.closest("[data-col-cat-view-id]");
+      if (pill) scheduleCatClose();
+    });
+    catPopEl?.addEventListener("mouseenter", cancelCatClose);
+    catPopEl?.addEventListener("mouseleave", scheduleCatClose);
+
+    // History table delegated View & Void/Delete
+    tbodyEl?.addEventListener("click", async (e) => {
+      const catViewBtn = e.target.closest("[data-col-cat-view-id]");
+      if (catViewBtn) {
+        e.stopPropagation();
+        cancelCatClose();
+        const viewId = catViewBtn.dataset.colCatViewId;
+        const entry = (state.visibleCollectionEntries || []).find(
+          (c) => (c.id || c._id || c.client_ref || "") === viewId
+        );
+        if (entry) openCategoryBreakdownPopover(entry, catViewBtn);
+        return;
+      }
+      const viewBtn = e.target.closest("[data-col-view-id]");
+      if (viewBtn) {
+        const viewId = viewBtn.dataset.colViewId;
+        const entry = (state.visibleCollectionEntries || []).find(
+          (c) => (c.id || c._id || c.client_ref || "") === viewId
+        );
+        if (entry) openCollectionDetailModal(entry);
         return;
       }
       const delBtn = e.target.closest("[data-col-del-id]");
       if (delBtn) {
         const colId = delBtn.dataset.colDelId;
-        const entry = (state.collections || []).find((c) => c.id === colId);
+        const pool = [
+          ...(state.visibleCollectionEntries || []),
+          ...(state.payments || []),
+          ...(state.collections || []),
+        ];
+        const entry = pool.find((c) => String(c.id || c._id || "") === String(colId));
         if (!entry) return;
+        const amtVal = Number(entry.amount ?? entry.total ?? 0);
+        const label = entry.installment_label || entry.bill_label || entry.shop_name;
         const ok = await confirmAction(
-          `Delete this ${formatCurrency(entry.total)} collection for "${entry.shop_name}" and reverse its payment from Monthly Bills?`,
+          `Delete this ${formatCurrency(amtVal)} collection (${label}) and reverse its payment from Monthly Bills?`,
           "Confirm Delete Collection",
-          "Delete"
+          "Confirm"
         );
         if (!ok) return;
         try {
-          await syncCollectionToBill(entry, -1);
-          state.collections = state.collections.filter((c) => c.id !== colId);
+          if (entry._isBillSync || String(colId).startsWith("bill_")) {
+            const billId = String(colId).replace(/^bill_/, "");
+            const bill = (state.bills || []).find((b) => b.id === billId);
+            if (bill) {
+              let remSub = amtVal;
+              const ac = Number(bill.paid_acc_and_cash || 0);
+              const subAc = Math.min(remSub, ac);
+              remSub = Math.round((remSub - subAc) * 100) / 100;
+              const gp = Number(bill.paid_gst || 0);
+              const subGp = Math.min(remSub, gp);
+              remSub = Math.round((remSub - subGp) * 100) / 100;
+              const ep = Number(bill.eb_paid_online || 0);
+              const subEp = Math.min(remSub, ep);
+              await apiRequest(`${API_BASE}/bills/${encodeURIComponent(bill.id)}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  paid_acc_and_cash: Math.max(0, Math.round((ac - subAc) * 100) / 100),
+                  paid_gst: Math.max(0, Math.round((gp - subGp) * 100) / 100),
+                  eb_paid_online: Math.max(0, Math.round((ep - subEp) * 100) / 100),
+                }),
+              });
+            }
+          } else if (colId && !String(colId).startsWith("col_")) {
+            await apiRequest(`${API_BASE}/payments/${encodeURIComponent(colId)}`, {
+              method: "DELETE",
+            });
+          } else {
+            await syncCollectionToBill(entry, -1);
+          }
+          state.payments = (state.payments || []).filter((c) => String(c.id || c._id || "") !== String(colId));
+          state.collections = (state.collections || []).filter((c) => String(c.id || c._id || "") !== String(colId));
           saveCollectionsToStorage();
+          await Promise.all([loadBills(), loadPaymentsFromApi(state.colDateFilter)]);
+          renderOverview();
+          if (getEffectivePermissions().overview !== "none") {
+            runOverviewReport();
+          }
           renderCollectionsPage();
           showToast("Collection deleted and Monthly Bills reversed.");
         } catch (err) {
@@ -7564,37 +8490,17 @@
       }
     });
 
-    // Payment receipt email modal submit
-    document.getElementById("collection-mail-form")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const entry = (state.collections || []).find((c) => c.id === state.activeCollectionMailId);
-      if (!entry) return;
-      const toEmail = document.getElementById("col-mail-to")?.value.trim();
-      if (!toEmail) {
-        showToast("Recipient email is required.", "error");
-        return;
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#col-cat-popover") && !e.target.closest("[data-col-cat-view-id]")) {
+        closeCategoryBreakdownPopover();
       }
-      const ym = (entry.datetime || "").slice(0, 7) || state.billingMonth;
-      try {
-        await apiRequest(`${API_BASE}/bills/send-emails`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            billing_month: ym,
-            shop_ids: [entry.shop_id],
-            template_type: "invoice",
-          }),
-        });
-      } catch (_err) {
-        // Fallback: mark receipt sent locally if SMTP / bill mail is unavailable
-      }
-      entry.mail_sent = true;
-      saveCollectionsToStorage();
-      closeModal("collection-mail-modal");
-      renderCollectionsPage();
-      showToast(`Payment confirmation sent to ${toEmail}`);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeCategoryBreakdownPopover();
     });
   }
+
+
 
   document.addEventListener("DOMContentLoaded", async () => {
     initAuthAndAccessControls();

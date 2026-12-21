@@ -17,7 +17,8 @@
   }
 
   const state = {
-    billingMonth: getCurrentYearMonth(),
+    billingMonth: localStorage.getItem("cft_billing_month") || getCurrentYearMonth(),
+    _autoMonthChecked: false,
     shops: [],
     isShopSelectionMode: false,
     selectedShopIds: new Set(),
@@ -336,6 +337,7 @@
   async function setBillingMonth(newMonth) {
     if (!newMonth) return;
     state.billingMonth = newMonth;
+    localStorage.setItem("cft_billing_month", newMonth);
     state.isShopSelectionMode = false;
     state.selectedShopIds.clear();
     syncMonthBadges();
@@ -478,6 +480,31 @@
         });
       }
       if (Array.isArray(boot.bills)) {
+        if (boot.bills.length === 0 && !state._autoMonthChecked) {
+          state._autoMonthChecked = true;
+          let fallbackMonth = "";
+          const uploads = (boot.upload_history && Array.isArray(boot.upload_history.uploads)) ? boot.upload_history.uploads : [];
+          if (uploads.length > 0 && uploads[0].billing_month) {
+            fallbackMonth = uploads[0].billing_month;
+          }
+          if (!fallbackMonth) {
+            try {
+              const allBills = await apiRequest(`${API_BASE}/bills`);
+              if (Array.isArray(allBills) && allBills.length > 0) {
+                const months = allBills.map((b) => b.billing_month).filter(Boolean).sort();
+                if (months.length > 0) fallbackMonth = months[months.length - 1];
+              }
+            } catch (_e) {
+              // ignore fallback lookup errors
+            }
+          }
+          if (fallbackMonth && fallbackMonth !== state.billingMonth) {
+            state.billingMonth = fallbackMonth;
+            localStorage.setItem("cft_billing_month", fallbackMonth);
+            await loadAllData(openAlertsPopup);
+            return;
+          }
+        }
         state.bills = boot.bills;
         renderBillingCardsGrid();
       }
@@ -1388,6 +1415,7 @@
           state.lastAlerts = res.alerts || [];
           if (res.billing_month) {
             state.billingMonth = res.billing_month;
+            localStorage.setItem("cft_billing_month", res.billing_month);
           }
           document.getElementById("sum-month").textContent = res.billing_month;
           document.getElementById("sum-shops").textContent = res.shops_upserted;
@@ -1664,6 +1692,21 @@
             resolutions,
           }),
         });
+
+        if (shopImportState.file && !shopImportState.file.name.toLowerCase().endsWith(".csv")) {
+          const wbFd = new FormData();
+          wbFd.append("file", shopImportState.file);
+          wbFd.append("mode", "full");
+          wbFd.append("skip_profile", "true");
+          const wbRes = await apiRequest(`${API_BASE}/upload/excel`, {
+            method: "POST",
+            body: wbFd,
+          });
+          if (wbRes && wbRes.billing_month) {
+            state.billingMonth = wbRes.billing_month;
+            localStorage.setItem("cft_billing_month", wbRes.billing_month);
+          }
+        }
 
         closeModal("shop-import-conflict-modal");
         const created = res.created_count || 0;
@@ -6379,6 +6422,7 @@
   function initMonthControls() {
     const monthInput = document.getElementById("global-billing-month");
     monthInput.value = state.billingMonth;
+    syncMonthBadges();
     monthInput.addEventListener("change", () => {
       setBillingMonth(monthInput.value || getCurrentYearMonth());
     });

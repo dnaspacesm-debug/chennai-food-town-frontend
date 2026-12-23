@@ -10,7 +10,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261221a" />
+  <link rel="stylesheet" href="./styles.css?v=20261223c" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
 </head>
@@ -19,6 +19,128 @@
   <!-- CLASSIC ENTERPRISE LOGIN VIEW -->
   <div id="login-view" class="login-view hidden">
     <div class="login-card">
+      <div id="login-mascot" class="login-mascot is-idle" aria-hidden="true">
+        <div class="login-mascot-stage">
+          <svg class="login-mascot-svg" viewBox="0 0 180 155" width="136" height="118" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <!-- Soft ground shadow -->
+            <ellipse cx="90" cy="144" rx="46" ry="7" fill="rgba(15, 23, 42, 0.08)" />
+
+            <!-- Torso: yellow shirt + cream bib + red neckerchief -->
+            <g id="baby-body">
+              <path d="M52 138C52 112 66 101 90 101C114 101 128 112 128 138" fill="#FEF08A" stroke="#3F2E26" stroke-width="2.6" stroke-linecap="round" />
+              <!-- Cream bib -->
+              <path d="M68 106C68 122 76 135 90 135C104 135 112 122 112 106Z" fill="#FFFDF5" stroke="#3F2E26" stroke-width="2.2" stroke-linejoin="round" />
+              <!-- Red neckerchief / bandana + knot -->
+              <path d="M66 104C76 113 104 113 114 104L104 97C95 103 85 103 76 97Z" fill="#E11D48" stroke="#3F2E26" stroke-width="2.2" stroke-linejoin="round" />
+              <path d="M84 107L78 121L87 118L90 110Z" fill="#E11D48" stroke="#3F2E26" stroke-width="2" stroke-linejoin="round" />
+              <path d="M96 107L102 121L93 118L90 110Z" fill="#BE123C" stroke="#3F2E26" stroke-width="2" stroke-linejoin="round" />
+              <circle cx="90" cy="107" r="4.8" fill="#F43F5E" stroke="#3F2E26" stroke-width="2.1" />
+            </g>
+
+            <!-- Left Hand: Waving -->
+            <g id="baby-hand-wave">
+              <path d="M124 115C136 108 144 97 148 86" stroke="#FDE2C8" stroke-width="11" stroke-linecap="round" />
+              <path d="M124 115C136 108 144 97 148 86" stroke="#3F2E26" stroke-width="2.4" stroke-linecap="round" />
+              <circle cx="150" cy="83" r="8.5" fill="#FDE2C8" stroke="#3F2E26" stroke-width="2.3" />
+              <path d="M144 77L143 71M149 75L150 69M154 77L157 72" stroke="#3F2E26" stroke-width="2.1" stroke-linecap="round" />
+            </g>
+
+            <!-- Head Group (tilts & shakes) -->
+            <g id="baby-head">
+              <!-- Ears -->
+              <circle cx="52" cy="67" r="8" fill="#FCD5B5" stroke="#3F2E26" stroke-width="2.4" />
+              <circle cx="128" cy="67" r="8" fill="#FCD5B5" stroke="#3F2E26" stroke-width="2.4" />
+
+              <!-- Back curly hair -->
+              <path d="M51 58C45 45 53 31 64 28C69 17 86 15 95 21C106 16 122 23 123 35C133 38 136 52 128 60" fill="#3F2E26" stroke="#291D18" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+
+              <!-- Face -->
+              <ellipse cx="90" cy="66" rx="36" ry="33" fill="#FDE2C8" stroke="#3F2E26" stroke-width="2.6" />
+
+              <!-- Front curly bangs -->
+              <path d="M56 54C59 38 72 30 85 33C89 26 101 27 104 34C115 32 123 41 124 53C117 45 107 43 99 47C94 40 84 40 78 46C70 42 61 46 56 54Z" fill="#3F2E26" stroke="#291D18" stroke-width="2.2" stroke-linejoin="round" />
+
+              <!-- Rosy cheeks -->
+              <g id="baby-cheeks">
+                <ellipse cx="66" cy="75" rx="7.5" ry="4.4" fill="#FDA4AF" opacity="0.72" />
+                <ellipse cx="114" cy="75" rx="7.5" ry="4.4" fill="#FDA4AF" opacity="0.72" />
+              </g>
+
+              <!-- Eyebrows -->
+              <g id="baby-eyebrows">
+                <path class="brow-normal brow-left" d="M67 54C71 50 78 50 81 53" stroke="#3F2E26" stroke-width="2.5" stroke-linecap="round" />
+                <path class="brow-normal brow-right" d="M99 53C102 50 109 50 113 54" stroke="#3F2E26" stroke-width="2.5" stroke-linecap="round" />
+                <path class="brow-angry" d="M67 52L82 58" stroke="#3F2E26" stroke-width="2.8" stroke-linecap="round" />
+                <path class="brow-angry" d="M113 52L98 58" stroke="#3F2E26" stroke-width="2.8" stroke-linecap="round" />
+              </g>
+
+              <!-- Eyes + Tracking Pupils -->
+              <g id="baby-eyes">
+                <g class="eyes-open">
+                  <ellipse cx="74" cy="64" rx="6.5" ry="7" fill="#FFFFFF" stroke="#3F2E26" stroke-width="2.1" />
+                  <ellipse cx="106" cy="64" rx="6.5" ry="7" fill="#FFFFFF" stroke="#3F2E26" stroke-width="2.1" />
+                  <g id="baby-pupils">
+                    <circle cx="74" cy="64" r="3.6" fill="#1E1B18" />
+                    <circle cx="75.4" cy="62.5" r="1.2" fill="#FFFFFF" />
+                    <circle cx="106" cy="64" r="3.6" fill="#1E1B18" />
+                    <circle cx="107.4" cy="62.5" r="1.2" fill="#FFFFFF" />
+                  </g>
+                </g>
+                <!-- Happy laughing crescent eyes (^ ^) -->
+                <g class="eyes-happy">
+                  <path d="M67 65C70 59 78 59 81 65" stroke="#3F2E26" stroke-width="2.9" stroke-linecap="round" />
+                  <path d="M99 65C102 59 110 59 113 65" stroke="#3F2E26" stroke-width="2.9" stroke-linecap="round" />
+                </g>
+                <!-- Angry squinted eyes -->
+                <g class="eyes-angry">
+                  <circle cx="74" cy="65" r="3.5" fill="#1E1B18" />
+                  <circle cx="106" cy="65" r="3.5" fill="#1E1B18" />
+                </g>
+              </g>
+
+              <!-- Mouth & Tongue -->
+              <g id="baby-mouth">
+                <path class="mouth-idle" d="M81 79C85 84 95 84 99 79" stroke="#3F2E26" stroke-width="2.5" stroke-linecap="round" />
+                <g class="mouth-eat">
+                  <ellipse cx="90" cy="81" rx="7.5" ry="5.5" fill="#E11D48" stroke="#3F2E26" stroke-width="2.2" />
+                  <path id="baby-tongue" d="M86 82C88 86 93 86 95 82" fill="#FB7185" stroke="#3F2E26" stroke-width="1.6" stroke-linecap="round" />
+                </g>
+                <g class="mouth-happy">
+                  <path d="M77 77C81 89 99 89 103 77Z" fill="#E11D48" stroke="#3F2E26" stroke-width="2.3" stroke-linejoin="round" />
+                  <path d="M84 83C87 86 93 86 96 83" fill="#FB7185" />
+                </g>
+                <path class="mouth-angry" d="M80 85C85 79 95 79 100 85" stroke="#3F2E26" stroke-width="2.7" stroke-linecap="round" />
+              </g>
+            </g>
+
+            <!-- Right Hand holding Golden Crispy Dosa / Roll -->
+            <g id="baby-hand-food">
+              <path d="M56 116C45 109 39 99 42 89" stroke="#FDE2C8" stroke-width="10" stroke-linecap="round" />
+              <path d="M56 116C45 109 39 99 42 89" stroke="#3F2E26" stroke-width="2.4" stroke-linecap="round" />
+              <!-- Golden Crispy Dosa / Roll -->
+              <g transform="translate(22 68) rotate(-22)">
+                <rect x="0" y="6" width="32" height="15" rx="7.5" fill="#F59E0B" stroke="#3F2E26" stroke-width="2.2" />
+                <ellipse cx="29" cy="13.5" rx="4.5" ry="7.2" fill="#FDE68A" stroke="#3F2E26" stroke-width="2" />
+                <circle cx="29" cy="13.5" r="2.2" fill="#DC2626" opacity="0.8" />
+                <path d="M7 11H21M9 15H19" stroke="#B45309" stroke-width="1.5" stroke-linecap="round" opacity="0.6" />
+              </g>
+              <!-- Fingers holding roll -->
+              <circle cx="43" cy="89" r="7" fill="#FDE2C8" stroke="#3F2E26" stroke-width="2.2" />
+            </g>
+
+            <!-- Tiny yummy crumb sparkles (shown while eating) -->
+            <g class="baby-crumbs">
+              <circle cx="67" cy="84" r="1.8" fill="#F59E0B" />
+              <circle cx="113" cy="83" r="1.6" fill="#F59E0B" />
+            </g>
+          </svg>
+        </div>
+        <div id="login-doodle-caption" class="login-doodle-caption">
+          <span class="doodle-caption-text">Ready to serve!</span>
+          <span class="login-dots-loader doodle-caption-dots hidden" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+        </div>
+      </div>
+
       <div class="login-brand">
         <img src="./logo.jpg" alt="Chennai Food Town" class="brand-logo" />
         <div>
@@ -171,14 +293,12 @@
                 <button type="button" id="btn-popover-next-year" class="report-stepper-btn" aria-label="Next Year">&rsaquo;</button>
               </div>
               <div id="popover-month-grid" class="popover-month-grid"></div>
+              <div class="popover-footer-row">
+                <button type="button" id="btn-popover-current-month" class="popover-current-btn">Current Month</button>
+              </div>
             </div>
           </div>
           <input type="month" id="global-billing-month" class="hidden" aria-label="Check EB and Rent for Month" />
-          <button type="button" id="btn-open-import-modal" class="exec-capsule-btn exec-import-btn">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            <span>Import Data</span>
-            <svg class="pill-chevron-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-          </button>
           <div class="exec-preview-pill">
             <svg class="exec-preview-eye" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
             <select id="preview-role-select" class="exec-preview-select hidden" title="Preview UI as role"
@@ -398,12 +518,22 @@
                 </div>
               </div>
               <div class="chart-card chart-card--full">
-                <div class="chart-card-header">
-                  <h3 id="overview-bar-title">Collection Status</h3>
-                  <span class="muted">Total Billed vs Paid vs Pending Balance</span>
+                <div class="chart-card-header ov-bar-header">
+                  <div class="ov-bar-heading">
+                    <h3 id="overview-bar-title">Collection Status</h3>
+                    <span id="overview-bar-sub" class="muted">Total Billed vs Paid vs Pending Balance</span>
+                    <div id="overview-shop-summary" class="ov-shop-summary hidden" aria-live="polite"></div>
+                  </div>
+                  <div id="overview-shop-switcher" class="ov-shop-switcher hidden" role="group" aria-label="Change shop">
+                    <button type="button" id="btn-overview-shop-prev" class="ov-shop-step" aria-label="Previous shop">&#8249;</button>
+                    <select id="overview-shop-select" aria-label="Select shop"></select>
+                    <button type="button" id="btn-overview-shop-next" class="ov-shop-step" aria-label="Next shop">&#8250;</button>
+                  </div>
                 </div>
-                <div class="chart-canvas-wrap chart-canvas-wrap--tall">
-                  <canvas id="overview-bar-canvas"></canvas>
+                <div class="ov-bar-scroll">
+                  <div id="overview-bar-inner" class="chart-canvas-wrap chart-canvas-wrap--tall">
+                    <canvas id="overview-bar-canvas"></canvas>
+                  </div>
                 </div>
               </div>
             </div>
@@ -429,35 +559,6 @@
           </div>
         </div>
 
-        <!-- AUDIT LOG: OVERVIEW -->
-        <div id="audit-card-overview" class="card audit-log-card hidden" data-audit-module="overview" style="margin-top: 18px;">
-          <div class="card-header">
-            <div class="title-with-badge">
-              <h2>Audit Log</h2>
-              <span class="audit-readonly-badge">Read-only</span>
-            </div>
-            <p class="muted">Immutable history of Excel imports, merges, and maintenance quick entries.</p>
-          </div>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Date &amp; Time</th>
-                  <th>Action</th>
-                  <th>Details</th>
-                  <th>Performed By</th>
-                </tr>
-              </thead>
-              <tbody id="audit-tbody-overview">
-                <tr><td colspan="4" class="empty-cell">No audit logs yet.</td></tr>
-              </tbody>
-            </table>
-          </div>
-          <div id="audit-pagination-overview" class="report-pagination hidden">
-            <span id="audit-page-info-overview" class="muted"></span>
-            <div id="audit-page-btns-overview" class="report-page-buttons"></div>
-          </div>
-        </div>
       </section>
 
       <!-- TAB 2: SHOPS MASTER -->
@@ -476,6 +577,11 @@
                 <option value="Active">Active</option>
                 <option value="Vacated">Vacated</option>
               </select>
+              <button type="button" id="btn-open-import-modal" class="exec-capsule-btn exec-import-btn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <span>Import Data</span>
+                <svg class="pill-chevron-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
               <button type="button" id="btn-add-shop" class="billing-pill-btn billing-pill-btn--generate">+ Add Shop</button>
             </div>
           </div>
@@ -500,36 +606,6 @@
 
           <div id="shops-card-grid" class="shops-card-grid">
             <p class="muted">Loading shops...</p>
-          </div>
-        </div>
-
-        <!-- AUDIT LOG: SHOPS -->
-        <div id="audit-card-shops" class="card audit-log-card hidden" data-audit-module="shops" style="margin-top: 18px;">
-          <div class="card-header">
-            <div class="title-with-badge">
-              <h2>Audit Log</h2>
-              <span class="audit-readonly-badge">Read-only</span>
-            </div>
-            <p class="muted">Immutable history of shop additions, edits, and deletions.</p>
-          </div>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Date &amp; Time</th>
-                  <th>Action</th>
-                  <th>Details</th>
-                  <th>Performed By</th>
-                </tr>
-              </thead>
-              <tbody id="audit-tbody-shops">
-                <tr><td colspan="4" class="empty-cell">No audit logs yet.</td></tr>
-              </tbody>
-            </table>
-          </div>
-          <div id="audit-pagination-shops" class="report-pagination hidden">
-            <span id="audit-page-info-shops" class="muted"></span>
-            <div id="audit-page-btns-shops" class="report-page-buttons"></div>
           </div>
         </div>
       </section>
@@ -568,36 +644,6 @@
 
         <div id="eb-cards-grid" class="eb-cards-grid">
           <div class="shop-overview-empty">Loading EB summary...</div>
-        </div>
-
-        <!-- AUDIT LOG: EB -->
-        <div id="audit-card-eb" class="card audit-log-card hidden" data-audit-module="eb" style="margin-top: 22px;">
-          <div class="card-header">
-            <div class="title-with-badge">
-              <h2>Audit Log</h2>
-              <span class="audit-readonly-badge">Read-only</span>
-            </div>
-            <p class="muted">Immutable history of EB readings and sub-meter updates.</p>
-          </div>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Date &amp; Time</th>
-                  <th>Action</th>
-                  <th>Details</th>
-                  <th>Performed By</th>
-                </tr>
-              </thead>
-              <tbody id="audit-tbody-eb">
-                <tr><td colspan="4" class="empty-cell">No audit logs yet.</td></tr>
-              </tbody>
-            </table>
-          </div>
-          <div id="audit-pagination-eb" class="report-pagination hidden">
-            <span id="audit-page-info-eb" class="muted"></span>
-            <div id="audit-page-btns-eb" class="report-page-buttons"></div>
-          </div>
         </div>
       </section>
 
@@ -652,6 +698,27 @@
             <span class="col-kpi-label">PENDING COLLECTION</span>
             <strong id="col-kpi-pending" class="col-kpi-val">₹0.00</strong>
             <span id="col-kpi-pending-sub" class="col-kpi-badge col-kpi-badge--rose">Across active shops</span>
+          </div>
+        </div>
+
+        <div class="col-card col-shops-quick-card">
+          <div class="col-card-head">
+            <div class="col-card-title-block">
+              <h3>Shops Collection Grid</h3>
+              <p class="col-card-sub">Click Collect Payment or any card to log a direct head-wise payment</p>
+            </div>
+            <div class="col-history-head-right">
+              <div id="col-shop-status-pills" class="col-mode-pills" role="tablist" aria-label="Filter shops by status">
+                <button type="button" class="col-mode-pill active" data-col-shop-status="all">All</button>
+                <button type="button" class="col-mode-pill" data-col-shop-status="paid">Paid</button>
+                <button type="button" class="col-mode-pill" data-col-shop-status="partial">Partially Paid</button>
+                <button type="button" class="col-mode-pill" data-col-shop-status="pending">Pending</button>
+              </div>
+              <input type="search" id="col-shop-grid-search" class="col-history-search-input" placeholder="Search shop name or number..." aria-label="Search quick collect shops" />
+            </div>
+          </div>
+          <div id="col-shops-quick-grid" class="col-shops-quick-grid">
+            <div class="shop-overview-empty">Loading shops...</div>
           </div>
         </div>
 
@@ -881,35 +948,6 @@
           </div>
         </div>
 
-        <!-- AUDIT LOG: BILLING -->
-        <div id="audit-card-billing" class="card audit-log-card hidden" data-audit-module="billing" style="margin-top: 18px;">
-          <div class="card-header">
-            <div class="title-with-badge">
-              <h2>Audit Log</h2>
-              <span class="audit-readonly-badge">Read-only</span>
-            </div>
-            <p class="muted">Immutable history of bill generation, ledger edits, and invoice emails.</p>
-          </div>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Date &amp; Time</th>
-                  <th>Action</th>
-                  <th>Details</th>
-                  <th>Performed By</th>
-                </tr>
-              </thead>
-              <tbody id="audit-tbody-billing">
-                <tr><td colspan="4" class="empty-cell">No audit logs yet.</td></tr>
-              </tbody>
-            </table>
-          </div>
-          <div id="audit-pagination-billing" class="report-pagination hidden">
-            <span id="audit-page-info-billing" class="muted"></span>
-            <div id="audit-page-btns-billing" class="report-page-buttons"></div>
-          </div>
-        </div>
       </section>
 
       <!-- TAB 5: ACCESS & USERS -->
@@ -991,35 +1029,6 @@
           </div>
         </div>
 
-        <!-- AUDIT LOG: ACCESS -->
-        <div id="audit-card-access" class="card audit-log-card hidden" data-audit-module="access" style="margin-top: 18px;">
-          <div class="card-header">
-            <div class="title-with-badge">
-              <h2>Audit Log</h2>
-              <span class="audit-readonly-badge">Read-only</span>
-            </div>
-            <p class="muted">Immutable history of user management, role changes, and permissions.</p>
-          </div>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Date &amp; Time</th>
-                  <th>Action</th>
-                  <th>Details</th>
-                  <th>Performed By</th>
-                </tr>
-              </thead>
-              <tbody id="audit-tbody-access">
-                <tr><td colspan="4" class="empty-cell">No audit logs yet.</td></tr>
-              </tbody>
-            </table>
-          </div>
-          <div id="audit-pagination-access" class="report-pagination hidden">
-            <span id="audit-page-info-access" class="muted"></span>
-            <div id="audit-page-btns-access" class="report-page-buttons"></div>
-          </div>
-        </div>
       </section>
     </main>
     </div><!-- /.exec-main -->
@@ -1979,61 +1988,125 @@
 
         <div class="col-field">
           <div class="col-cat-header">
-            <span>Amount Received (₹) *</span>
-            <strong class="col-live-total-pill">TOTAL COLLECTED: <span id="col-live-total">₹0.00</span></strong>
+            <span>Direct Head-Wise Payment (₹) *</span>
+            <span class="col-live-total-pill" id="col-live-total-pill">
+              <span class="col-live-total-lbl">Total Collected</span>
+              <strong id="col-live-total" class="col-live-total-amt">₹0.00</strong>
+            </span>
           </div>
-          <label class="col-amount-hero-box">
-            <span class="col-amount-hero-prefix" aria-hidden="true">₹</span>
-            <input type="number" id="col-amount-received" step="0.01" min="0" placeholder="0.00" />
-          </label>
-          <div id="col-dues-card" class="col-dues-card hidden">
-            <div class="col-dues-head">
-              <span>Overall Pending Balance</span>
-              <strong id="col-dues-overall-pending">₹0.00</strong>
+          <div class="col-cat-grid">
+            <div class="col-cat-box" id="col-box-eb">
+              <div class="col-cat-box-top">
+                <label for="col-cat-eb">EB Charges (₹)</label>
+                <small id="col-due-hint-eb" class="col-head-due-chip">Due: ₹0.00</small>
+              </div>
+              <input type="number" id="col-cat-eb" step="0.01" min="0" placeholder="0.00" />
+              <div class="col-cat-actions">
+                <button type="button" class="col-pay-due-btn" data-col-pay-due="eb">Pay Due</button>
+                <button type="button" class="col-clear-head-btn" data-col-clear-head="eb">Clear</button>
+              </div>
+            </div>
+            <div class="col-cat-box" id="col-box-gst">
+              <div class="col-cat-box-top">
+                <label for="col-cat-gst">GST (18%) (₹)</label>
+                <small id="col-due-hint-gst" class="col-head-due-chip">Due: ₹0.00</small>
+              </div>
+              <input type="number" id="col-cat-gst" step="0.01" min="0" placeholder="0.00" />
+              <div class="col-cat-actions">
+                <button type="button" class="col-pay-due-btn" data-col-pay-due="gst">Pay Due</button>
+                <button type="button" class="col-clear-head-btn" data-col-clear-head="gst">Clear</button>
+              </div>
+            </div>
+            <div class="col-cat-box" id="col-box-maint">
+              <div class="col-cat-box-top">
+                <label for="col-cat-maint">Maintenance (₹)</label>
+                <small id="col-due-hint-maint" class="col-head-due-chip">Due: ₹0.00</small>
+              </div>
+              <input type="number" id="col-cat-maint" step="0.01" min="0" placeholder="0.00" />
+              <div class="col-cat-actions">
+                <button type="button" class="col-pay-due-btn" data-col-pay-due="maint">Pay Due</button>
+                <button type="button" class="col-clear-head-btn" data-col-clear-head="maint">Clear</button>
+              </div>
+            </div>
+            <div class="col-cat-box" id="col-box-rs">
+              <div class="col-cat-box-top">
+                <label for="col-cat-rs">Rent / RS (₹)</label>
+                <small id="col-due-hint-rs" class="col-head-due-chip">Due: ₹0.00</small>
+              </div>
+              <input type="number" id="col-cat-rs" step="0.01" min="0" placeholder="0.00" />
+              <div class="col-cat-actions">
+                <button type="button" class="col-pay-due-btn" data-col-pay-due="rs">Pay Due</button>
+                <button type="button" class="col-clear-head-btn" data-col-clear-head="rs">Clear</button>
+              </div>
+            </div>
+            <div class="col-cat-box" id="col-box-cash">
+              <div class="col-cat-box-top">
+                <label for="col-cat-cash">Cash Split (RS - GST) (₹)</label>
+                <small id="col-due-hint-cash" class="col-head-due-chip">Due: ₹0.00</small>
+              </div>
+              <input type="number" id="col-cat-cash" step="0.01" min="0" placeholder="0.00" />
+              <div class="col-cat-actions">
+                <button type="button" class="col-pay-due-btn" data-col-pay-due="cash">Pay Due</button>
+                <button type="button" class="col-clear-head-btn" data-col-clear-head="cash">Clear</button>
+              </div>
+            </div>
+            <div class="col-cat-box" id="col-box-prev">
+              <div class="col-cat-box-top">
+                <label for="col-cat-prev">Pending Balance (₹)</label>
+                <small id="col-due-hint-prev" class="col-head-due-chip">Due: ₹0.00</small>
+              </div>
+              <input type="number" id="col-cat-prev" step="0.01" min="0" placeholder="0.00" />
+              <div class="col-cat-actions">
+                <button type="button" class="col-pay-due-btn" data-col-pay-due="prev">Pay Due</button>
+                <button type="button" class="col-clear-head-btn" data-col-clear-head="prev">Clear</button>
+              </div>
+            </div>
+          </div>
+          <div id="col-dues-card" class="col-dues-card hidden" style="margin-top: 10px;">
+            <div class="col-dues-summary-strip">
+              <div class="col-dues-summary-item">
+                <span>Pending Balance</span>
+                <strong id="col-dues-prev-total">₹0.00</strong>
+              </div>
+              <div class="col-dues-summary-item">
+                <span>Monthly Total</span>
+                <strong id="col-dues-monthly-total">₹0.00</strong>
+              </div>
+              <div class="col-dues-summary-item is-highlight">
+                <span>Total (Pending + Monthly)</span>
+                <strong id="col-dues-overall-pending">₹0.00</strong>
+              </div>
             </div>
             <table class="col-dues-table">
               <thead>
                 <tr>
                   <th>Category</th>
                   <th class="num">Current Due</th>
-                  <th class="num">Deducting Now</th>
+                  <th class="num">Paying Now</th>
                   <th class="num">Balance Left</th>
                 </tr>
               </thead>
               <tbody id="col-dues-tbody"></tbody>
             </table>
-            <div class="col-dues-footer">
+            <div class="col-dues-footer col-dues-footer--4">
               <div>
                 <span>Total Paying Now</span>
                 <strong id="col-dues-paying-now">₹0.00</strong>
               </div>
+              <div>
+                <span>Remaining Pending</span>
+                <strong id="col-dues-rem-prev">₹0.00</strong>
+              </div>
+              <div>
+                <span>Remaining Monthly</span>
+                <strong id="col-dues-rem-monthly">₹0.00</strong>
+              </div>
               <div class="col-dues-footer-right">
-                <span>Overall Remaining Balance</span>
+                <span>Overall Remaining Total</span>
                 <strong id="col-dues-remaining-after">₹0.00</strong>
               </div>
             </div>
           </div>
-          <details class="col-manual-override-details">
-            <summary>Manual Category Override (optional)</summary>
-            <div class="col-cat-grid" style="margin-top: 10px;">
-              <label class="col-cat-box">
-                <span>Rent / RS (₹)</span>
-                <input type="number" id="col-cat-rs" step="0.01" min="0" placeholder="0.00" />
-              </label>
-              <label class="col-cat-box">
-                <span>EB Charges (₹)</span>
-                <input type="number" id="col-cat-eb" step="0.01" min="0" placeholder="0.00" />
-              </label>
-              <label class="col-cat-box">
-                <span>GST (18%) (₹)</span>
-                <input type="number" id="col-cat-gst" step="0.01" min="0" placeholder="0.00" />
-              </label>
-              <label class="col-cat-box">
-                <span>Maintenance (₹)</span>
-                <input type="number" id="col-cat-maint" step="0.01" min="0" placeholder="0.00" />
-              </label>
-            </div>
-          </details>
           <div id="col-overpay-error" class="sdb-field-error hidden" role="alert"></div>
         </div>
 
@@ -2195,6 +2268,17 @@
     </div>
   </div>
 
+  <!-- GLOBAL BOUNCING-DOT LOADING OVERLAY -->
+  <div id="global-loader-overlay" class="global-loader-overlay" role="status" aria-live="polite" aria-busy="false" aria-hidden="true">
+    <div class="global-loader-stack">
+      <div class="global-red-dots" aria-hidden="true">
+        <span></span><span></span><span></span>
+      </div>
+      <span id="global-loader-label" class="global-loader-label hidden"></span>
+      <span class="sr-only">Loading</span>
+    </div>
+  </div>
+
   <script>
     window.API_BASE_URL =
       window.location.hostname === "localhost" ||
@@ -2202,7 +2286,7 @@
         ? "http://127.0.0.1:8000"
         : "https://chennai-food-town-backend.vercel.app";
   </script>
-  <script src="./app.js?v=20261221a"></script>
+  <script src="./app.js?v=20261223b"></script>
 </body>
 
 </html>

@@ -20,11 +20,24 @@
     billingMonth: localStorage.getItem("cft_billing_month") || getCurrentYearMonth(),
     _autoMonthChecked: false,
     shops: [],
+    quickShopFilters: [],
+    quickShopSort: "",
+    quickShopView: "",
+    quickShopLook: localStorage.getItem("cft_dash_shop_look") === "cards" ? "cards" : "list",
+    quickShopSearch: "",
+    quickShopPage: 1,
+    quickShopPageKey: "",
     isShopSelectionMode: false,
     selectedShopIds: new Set(),
     bills: [],
     mailMode: false,
     selectedMailShopIds: new Set(),
+    mailSending: false,
+    warningMailStatus: new Map(),
+    billFilters: [],
+    billSort: "",
+    billPage: 1,
+    billPageKey: "",
     allEbRecords: [],
     uploadHistory: { total_uploads: 0, uploads: [] },
     uploadHistoryPage: 1,
@@ -34,26 +47,29 @@
     activeShopBill: null,
     billingPeriodMode: "full",
     charts: {
-      overviewPie: null,
-      overviewBar: null,
       shopBillPie: null,
       shopTrendBar: null,
     },
     ebRecord: null,
     selectedEbShopId: "",
+    overdueSettlements: [],
+    leavingSettlements: [],
     ebModalEditMode: false,
     ebMeterInitialSnapshot: null,
     submeterInitialSnapshot: null,
-    collections: [],
-    payments: [],
-    colDateFilter: "",
-    colModeFilter: "all",
-    colExtraFilter: "all",
-    colSearchQuery: "",
-    colShopStatusFilter: "all",
-    colShopSearchQuery: "",
+    moneyLog: null,
+    moneyLogError: "",
+    moneyRange: "month",
+    moneyShow: "shops",
+    moneyModes: [],
+    moneySearch: "",
+    moneyPage: 1,
+    moneyPageKey: "",
+    collectStatuses: [],
+    collectSearch: "",
+    collectPage: 1,
+    collectPageKey: "",
     colPayMethod: "Cash",
-    activeCollectionMailId: null,
     isCollectionDirty: false,
     selectedFile: null,
     selectedExtraFile: null,
@@ -63,9 +79,245 @@
     currentUser: null,
     permissions: {},
     allRolesPermissions: {},
-    previewRole: "",
     usersList: [],
+    branch: "",
+    isAllBranches: false,
   };
+
+  // --- Branches: each branch has its own data. Only the MD can change between them. ---
+  const BRANCH_STORAGE_KEY = "cft_branch";
+  const ALL_BRANCHES = "all";
+  // Everything on the pages that shows the shops, bills or people of one branch.
+  const BRANCH_LISTS = [
+    "dashboard-quick-shops-grid",
+    "shops-card-grid",
+    "billing-cards-grid",
+    "eb-cards-grid",
+    "collect-grid",
+    "money-rows",
+    "money-people",
+    "col-dues-tbody",
+    "approval-list",
+    "approval-person",
+    "enquiry-shops",
+    "enquiry-rows",
+    "history-shops",
+    "history-rows",
+    "access-user-list",
+    "vacate-notice-list",
+    "settlement-rows",
+  ];
+
+  const getBranches = () => state.currentUser?.branches || [];
+  const canChangeBranch = () => getBranches().length > 1;
+
+  // "Both" is only for the dashboard. The other pages show the branch that was open last.
+  function showsAllBranches() {
+    return (
+      state.isAllBranches && canChangeBranch() && document.querySelector(".nav-tab.active")?.dataset.tab === "overview"
+    );
+  }
+
+  // The branches on the page now. Changes when the data on the page has to be loaded again.
+  const branchView = () => (showsAllBranches() ? ALL_BRANCHES : state.branch);
+
+  function initBranch() {
+    const saved = localStorage.getItem(BRANCH_STORAGE_KEY);
+    const ids = getBranches().map((branch) => branch.id);
+    state.isAllBranches = !ids.includes(saved);
+    state.branch = ids.includes(saved) ? saved : ids[0] || "";
+    renderBranch();
+  }
+
+  // Enquiries for another branch that nobody has opened yet.
+  function branchNews(id) {
+    const count = id === branchView() ? 0 : newEnquiries.counts.get(id);
+    return count ? `<em class="branch-news" title="New enquiries">${count}<span class="sr-only"> new</span></em>` : "";
+  }
+
+  // The choice beside the MD's name, or the name of the branch under the logo for everybody else.
+  function renderBranch() {
+    const branches = getBranches();
+    const isDashboard = document.querySelector(".nav-tab.active")?.dataset.tab === "overview";
+    const options = isDashboard ? [{ id: ALL_BRANCHES, name: "Both" }, ...branches] : branches;
+    const open = options.find(({ id }) => id === branchView());
+    const btn = document.getElementById("btn-branch-switch");
+    btn.classList.toggle("hidden", !canChangeBranch());
+    btn.innerHTML = `<span>${escapeHtml(open?.name || "")}</span>${DROP_ARROW}${branches.map(({ id }) => branchNews(id)).join("")}`;
+    if (!canChangeBranch()) closeDropMenu(btn);
+    document.getElementById("branch-switch").innerHTML = options
+      .map(({ id, name }) => dropOption(`data-branch="${escapeHtml(id)}"`, id === branchView(), escapeHtml(name), branchNews(id)))
+      .join("");
+    const taglineEl = document.querySelector(".exec-sidebar-tagline");
+    const ownBranch = canChangeBranch() ? null : branches.find(({ id }) => id === state.branch);
+    taglineEl.classList.toggle("is-branch", Boolean(ownBranch));
+    taglineEl.textContent = ownBranch?.name || "Good Food. Happy People.";
+  }
+
+  // --- Small drop-down lists: the branch, the month and the unsettled months ---
+  const DROP_ARROW =
+    '<svg class="drop-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+
+  const dropOption = (attrs, isChosen, label, note = "") =>
+    `<button type="button" ${attrs} aria-pressed="${isChosen}"><span>${label}</span>${note}</button>`;
+
+  function closeDropMenu(btn) {
+    btn.setAttribute("aria-expanded", "false");
+    document.getElementById(btn.getAttribute("aria-controls")).classList.add("hidden");
+  }
+
+  function initDropMenu(buttonId, onPick) {
+    const btn = document.getElementById(buttonId);
+    const menu = document.getElementById(btn.getAttribute("aria-controls"));
+    const isOpen = () => !menu.classList.contains("hidden");
+    btn.addEventListener("click", () => {
+      if (isOpen()) {
+        closeDropMenu(btn);
+        return;
+      }
+      menu.classList.remove("hidden");
+      btn.setAttribute("aria-expanded", "true");
+      (menu.querySelector('[aria-pressed="true"]') || menu.querySelector("button"))?.focus({ preventScroll: true });
+    });
+    menu.addEventListener("click", (e) => {
+      const option = e.target.closest("button");
+      if (!option) return;
+      closeDropMenu(btn);
+      btn.focus({ preventScroll: true });
+      onPick(option.dataset);
+    });
+    document.addEventListener("click", (e) => {
+      if (isOpen() && !btn.contains(e.target) && !menu.contains(e.target)) closeDropMenu(btn);
+    });
+    [btn, menu].forEach((el) =>
+      el.addEventListener("keydown", (e) => {
+        if (!isOpen() || !["Escape", "ArrowDown", "ArrowUp"].includes(e.key)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.key === "Escape") {
+          closeDropMenu(btn);
+          btn.focus({ preventScroll: true });
+          return;
+        }
+        const options = [...menu.querySelectorAll("button")];
+        const at = options.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : -1);
+        options[(at + options.length) % options.length]?.focus();
+      })
+    );
+  }
+
+  async function openBranch(id) {
+    if (id === branchView()) return;
+    if (Object.keys(accessPage.draft).length > 0) {
+      const text = "The role changes that are not saved yet are lost.";
+      if (!(await confirmAction(text, "Change the branch?", "Change"))) return;
+    }
+    state.isAllBranches = id === ALL_BRANCHES;
+    if (!state.isAllBranches) state.branch = id;
+    localStorage.setItem(BRANCH_STORAGE_KEY, id);
+    await reloadBranch();
+  }
+
+  async function reloadBranch() {
+    clearBranchData();
+    renderBranch();
+    renderOverview();
+    try {
+      await loadAllData(false);
+      await loadAccessControlData();
+      applyRolePermissionsToUI();
+      loadTabData(document.querySelector(".nav-tab.active")?.dataset.tab);
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  }
+
+  // Nothing of one branch may stay on the page when another branch or another user is opened.
+  function clearBranchData() {
+    Object.assign(state, {
+      shops: [],
+      bills: [],
+      allEbRecords: [],
+      enquiries: [],
+      unsentRejections: [],
+      shopSlots: [],
+      foodSellers: null,
+      foods: null,
+      foodCategories: [],
+      shopHistory: null,
+      moneyLog: null,
+      moneyLogError: "",
+      deletedSlots: {},
+      uploadHistory: { total_uploads: 0, uploads: [] },
+      auditPages: {},
+      lastWarnings: [],
+      lastAlerts: [],
+      selectedEbShopId: "",
+      ebRecord: null,
+      selectedBillingShopId: null,
+      selectedShopHistoryBills: [],
+      activeShopBill: null,
+      activeShopModalId: null,
+      historyShop: null,
+      isShopSelectionMode: false,
+      mailMode: false,
+      quickShopPageKey: "",
+      billPageKey: "",
+      overdueSettlements: [],
+      leavingSettlements: [],
+      moneyPageKey: "",
+      collectPageKey: "",
+    });
+    resetDashPast();
+    state.selectedShopIds.clear();
+    state.selectedMailShopIds.clear();
+    BRANCH_LISTS.forEach((id) => document.getElementById(id).replaceChildren());
+    state.warningMailStatus.clear();
+    accessPage.draft = {};
+    resetEnquiryDesk();
+    Object.assign(settlementPage, { month: "", data: null, error: "" });
+    closeVacateNotices();
+  }
+
+  // The same request for each branch on the page. With "Both", every list item gets the branch it belongs to.
+  async function requestEachBranch(url, options = {}) {
+    const view = branchView();
+    if (view !== ALL_BRANCHES) return [await apiRequest(url, options)];
+    const answers = await Promise.all(
+      getBranches().map(async (branch) => {
+        const data = await apiRequest(url, { ...options, branch: branch.id });
+        return tagWithBranch(data, branch);
+      })
+    );
+    return view === branchView() ? answers : requestEachBranch(url, options);
+  }
+
+  function tagWithBranch(data, branch) {
+    const tagList = (list) => list.map((item) => (item && typeof item === "object" ? { ...item, branch } : item));
+    if (Array.isArray(data)) return tagList(data);
+    return Object.fromEntries(
+      Object.entries(data || {}).map(([key, value]) => [key, Array.isArray(value) ? tagList(value) : value])
+    );
+  }
+
+  // Shop 1 of each branch, then Shop 2 of each branch.
+  function sortByShopNumber(items) {
+    return showsAllBranches() ? orderByShopNumber(items) : items;
+  }
+
+  function orderByShopNumber(items) {
+    const number = (item) => (item.shop_numbers || []).join(", ") || String(item.sno || "");
+    return [...items].sort((a, b) => number(a).localeCompare(number(b), undefined, { numeric: true }));
+  }
+
+  async function requestBranchList(url, options) {
+    return sortByShopNumber((await requestEachBranch(url, options)).flat());
+  }
+
+  // With "Both", two shops have the same number, so the branch stands behind it.
+  const withBranch = (text, item) => (item?.branch ? `${text} \u00b7 ${item.branch.name}` : text);
+  const branchOrder = (item) => getBranches().findIndex(({ id }) => id === item.branch?.id);
+  const branchLetter = (item) => (item?.branch ? item.branch.name.charAt(0) : "");
 
   // --- Helpers ---
   function getBillPaidAmount(bill) {
@@ -217,8 +469,20 @@
     }
   }
 
+  // While a quiet task runs, no request shows the loader over the page.
+  let quietTaskCount = 0;
+  async function quietly(task) {
+    quietTaskCount += 1;
+    try {
+      return await task();
+    } finally {
+      quietTaskCount -= 1;
+    }
+  }
+
   // Keep one loader up for a whole multi-request task.
   async function withGlobalLoader(task) {
+    if (quietTaskCount > 0) return task();
     showGlobalLoader();
     try {
       return await task();
@@ -238,15 +502,24 @@
 
   const apiCache = new Map();
   const API_CACHE_TTL_MS = 30000;
+  // Goes up when a save or delete starts and when it ends. An answer that was read in between may be out of date.
+  let writeCount = 0;
 
-  async function apiRequest(url, options = {}) {
+  // showLoader: false is for actions that show their own progress, such as the mail buttons.
+  async function apiRequest(url, { showLoader = quietTaskCount === 0, branch, ...options } = {}) {
+    const view = branchView();
+    const branchId = branch || state.branch;
     const method = (options.method || "GET").toUpperCase();
     const isGet = method === "GET";
-    const roleKey = state.previewRole || state.currentUser?.role || "";
-    const cacheKey = `${roleKey}:${url}`;
+    const roleKey = state.currentUser?.role || "";
+    const cacheKey = `${state.currentUser?.id || ""}:${roleKey}:${branchId}:${url}`;
 
-    if (!isGet) {
+    const markWrite = () => {
+      writeCount += 1;
       apiCache.clear();
+    };
+    if (!isGet) {
+      markWrite();
     } else if (apiCache.has(cacheKey)) {
       const cached = apiCache.get(cacheKey);
       if (Date.now() - cached.ts < API_CACHE_TTL_MS) {
@@ -254,13 +527,12 @@
       }
     }
 
+    const writesBefore = writeCount;
     const fetchOptions = { ...options };
     if (state.authToken) {
-      const previewHdr =
-        !isGet && state.previewRole ? { "X-Preview-Role": state.previewRole } : {};
       fetchOptions.headers = {
         Authorization: `Bearer ${state.authToken}`,
-        ...previewHdr,
+        ...(canChangeBranch() && branchId ? { "X-Branch": branchId } : {}),
         ...(fetchOptions.headers || {}),
       };
     }
@@ -274,12 +546,13 @@
       };
     }
     const fullUrl = url.startsWith("http") ? url : `${API_BASE_URL}${url}`;
-    showGlobalLoader();
+    if (showLoader) showGlobalLoader();
     let response;
     try {
       response = await fetch(fullUrl, fetchOptions);
     } finally {
-      hideGlobalLoader();
+      if (showLoader) hideGlobalLoader();
+      if (!isGet) markWrite();
     }
     if (response.status === 401 && !url.includes("/auth/login")) {
       logoutUser("Session expired. Please sign in again.");
@@ -288,7 +561,9 @@
     const contentType = response.headers.get("content-type") || "";
     const data = contentType.includes("application/json")
       ? await response.json()
-      : await response.text();
+      : contentType.includes("application/pdf") || contentType.startsWith("image/")
+        ? await response.blob()
+        : await response.text();
     if (!response.ok) {
       let detail = "Request failed";
       if (data && Array.isArray(data.detail)) {
@@ -306,12 +581,17 @@
       throw new Error(detail);
     }
     if (isGet) {
-      apiCache.set(cacheKey, { data, ts: Date.now() });
+      // The branch was changed while this was loading, so this answer does not belong on the page.
+      if (!branch && state.currentUser && view !== branchView()) {
+        return apiRequest(url, { showLoader, ...options });
+      }
+      if (writesBefore === writeCount) apiCache.set(cacheKey, { data, ts: Date.now() });
     }
     return data;
   }
 
   let _ignoringGlobalPopstate = false;
+  let _ignoringShopsPopstate = false;
   let _allowWebsiteExit = false;
 
   function openModal(id) {
@@ -346,6 +626,138 @@
   }
 
   let _pendingGlobalConfirmResolve = null;
+
+  // --- Dustbin animation, shared by every delete button ---
+  // The bin opens while the server deletes. Only when that worked do the cards or rows drop in and the
+  // lid closes; if it failed, the bin leaves and everything stays where it was.
+  function openDustbin(sources) {
+    const stage = document.createElement("div");
+    stage.className = "bin-stage";
+    stage.setAttribute("aria-hidden", "true");
+    stage.innerHTML = `
+      <svg class="bin-back" viewBox="0 0 120 140"><ellipse cx="60" cy="42" rx="41" ry="6" fill="#2b2260"/></svg>
+      <svg class="bin-front" viewBox="0 0 120 140">
+        <defs><linearGradient id="bin-colour" x1="0" x2="1"><stop stop-color="#9b8bf5"/><stop offset="1" stop-color="#4a3ab0"/></linearGradient></defs>
+        <path d="M18 42a42 6 0 0 0 84 0l-7 82a10 10 0 0 1-10 9H35a10 10 0 0 1-10-9z" fill="url(#bin-colour)"/>
+        <path d="M43 68l3 46M60 70v45M77 68l-3 46" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="5" stroke-linecap="round"/>
+      </svg>
+      <svg class="bin-top" viewBox="0 0 120 140">
+        <g class="bin-lid"><path d="M47 32v-5a6 6 0 0 1 6-6h14a6 6 0 0 1 6 6v5" fill="none" stroke="#4a3ab0" stroke-width="6"/><rect x="12" y="31" width="96" height="18" rx="8" fill="url(#bin-colour)"/></g>
+      </svg>`;
+    document.body.append(stage);
+
+    const move = (el, frames, duration, options = {}) =>
+      el.animate(frames, { duration, easing: "ease-out", fill: "both", ...options }).finished;
+    const parts = [...stage.querySelectorAll("svg")];
+    const lid = stage.querySelector(".bin-lid");
+    const moveBin = (frames, duration, options) =>
+      Promise.all(parts.map((el) => move(el, frames, duration, options)));
+    const opened = "translate(6px, -6px) rotate(72deg)";
+
+    move(stage, [{ opacity: 0 }, { opacity: 1 }], 200);
+    moveBin(
+      [{ transform: "translateY(60px) scale(0.6)" }, { transform: "none" }],
+      220,
+      { easing: "cubic-bezier(0.3, 1.5, 0.5, 1)" }
+    );
+    const ready = move(lid, [{ transform: "none" }, { transform: opened }], 180, {
+      delay: 120,
+      easing: "cubic-bezier(0.3, 1.4, 0.5, 1)",
+    });
+
+    const close = async () => {
+      stage.classList.add("is-closing");
+      await move(lid, [{ transform: opened }, { transform: "none" }], 130, { easing: "ease-in" });
+      await moveBin(
+        [
+          { transform: "none" },
+          { transform: "translateY(4px) scale(1.06, 0.94)", offset: 0.4 },
+          { transform: "none" },
+        ],
+        160
+      );
+    };
+    const leave = async () => {
+      await move(stage, [{ opacity: 1 }, { opacity: 0 }], 140);
+      stage.remove();
+    };
+
+    const dropItem = async (source, index) => {
+      const from = source.getBoundingClientRect();
+      const item = document.createElement("div");
+      item.className = "bin-item";
+      item.innerHTML = '<div class="bin-item-copy"></div><div class="bin-item-mini"><i></i><i></i><i></i></div>';
+      const copy = source.cloneNode(true);
+      copy.removeAttribute("id");
+      copy.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
+      if (source.tagName === "TR") {
+        [...copy.cells].forEach((cell, i) => (cell.style.width = `${source.cells[i].offsetWidth}px`));
+        const table = document.createElement("table");
+        table.className = source.closest("table").className;
+        table.append(document.createElement("tbody"));
+        table.tBodies[0].append(copy);
+        item.firstChild.append(table);
+      } else {
+        item.firstChild.append(copy);
+      }
+      Object.assign(item.style, {
+        left: `${from.left}px`,
+        top: `${from.top}px`,
+        width: `${from.width}px`,
+        height: `${from.height}px`,
+      });
+      stage.append(item);
+      source.style.visibility = "hidden";
+
+      const [width, height] = [62, 48];
+      const left = window.innerWidth / 2 - width / 2;
+      const top = window.innerHeight / 2 - 20;
+      const small = { left: `${left}px`, width: `${width}px`, height: `${height}px` };
+      const delay = index * 90;
+      move(item.firstChild, [{ opacity: 1 }, { opacity: 0 }], 180, { delay: delay + 40 });
+      move(item.lastChild, [{ opacity: 0 }, { opacity: 1 }], 160, { delay: delay + 130 });
+      await move(item, [{}, { ...small, top: `${top - 74}px`, transform: "rotate(-9deg)" }], 300, {
+        delay,
+        easing: "cubic-bezier(0.5, 0, 0.2, 1)",
+      });
+      await move(
+        item,
+        [
+          { ...small, top: `${top - 74}px`, transform: "rotate(-9deg)" },
+          { ...small, top: `${top + 62}px`, transform: "rotate(5deg) scale(0.9)" },
+        ],
+        210,
+        { easing: "cubic-bezier(0.55, 0, 0.9, 0.6)" }
+      );
+      item.remove();
+    };
+
+    return {
+      ready,
+      drop: async () => {
+        // A long list of shops would only blur together, so at most three of them are shown falling.
+        await Promise.all(sources.filter((el) => el && el.isConnected).slice(0, 3).map(dropItem));
+        // The page goes on with the new list while the bin closes and leaves.
+        close().then(leave);
+      },
+      cancel: async () => {
+        await close();
+        await leave();
+      },
+    };
+  }
+
+  async function deleteWithDustbin(sources, request) {
+    const bin = openDustbin(sources);
+    try {
+      const [result] = await Promise.all([request(), bin.ready]);
+      await bin.drop();
+      return result;
+    } catch (err) {
+      await bin.cancel();
+      throw err;
+    }
+  }
 
   function confirmAction(message, title = "Confirm Action", confirmText = "Confirm") {
     if (_pendingGlobalConfirmResolve) {
@@ -384,6 +796,13 @@
     if (backdrop) backdrop.addEventListener("click", () => finish(false));
   }
 
+  function formatMonthFull(ym) {
+    const [year, month] = String(ym || "").split("-").map(Number);
+    return year && month
+      ? new Date(year, month - 1, 1).toLocaleString("en-IN", { month: "long", year: "numeric" })
+      : "-";
+  }
+
   function formatMonthPillShort(ym) {
     if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return "-";
     const [y, m] = ym.split("-");
@@ -406,10 +825,9 @@
         repLabel.textContent = formatMonthPillShort(state.billingMonth);
       }
     }
-    const billingMonthPill = document.getElementById("billing-month-pill");
-    if (billingMonthPill) {
-      billingMonthPill.textContent = formatMonthPillShort(state.billingMonth);
-    }
+    document.getElementById("report-month-label-long").textContent = formatMonthFull(state.billingMonth);
+    const billingMonthTitle = document.getElementById("billing-month-title");
+    if (billingMonthTitle) billingMonthTitle.textContent = formatMonthFull(state.billingMonth);
     const ebHeaderMonthEl = document.getElementById("eb-header-month-label");
     const ebPillLabelEl = document.getElementById("eb-month-pill-label");
     if (state.billingMonth && /^\d{4}-\d{2}$/.test(state.billingMonth)) {
@@ -423,10 +841,7 @@
       if (ebPillLabelEl && mIdx >= 0 && mIdx < 12) {
         ebPillLabelEl.textContent = `${shortMonths[mIdx]} ${yStr}`;
       }
-      const ebEyebrowEl = document.getElementById("eb-modal-month-eyebrow");
-      if (ebEyebrowEl && mIdx >= 0 && mIdx < 12) {
-        ebEyebrowEl.textContent = `${shortMonths[mIdx].toUpperCase()} ${yStr}`;
-      }
+      document.getElementById("eb-meter-editor-title").textContent = formatMonthFull(state.billingMonth);
     }
   }
 
@@ -438,7 +853,9 @@
     state.selectedShopIds.clear();
     syncMonthBadges();
     await loadAllData(false);
-    if (state.selectedBillingShopId) {
+    // Only refresh a bill window that is open; a closed one must not come back.
+    const isBillOpen = !document.getElementById("shop-billing-modal").classList.contains("hidden");
+    if (state.selectedBillingShopId && isBillOpen) {
       await openShopBillingDashboard(state.selectedBillingShopId);
     }
   }
@@ -503,9 +920,12 @@
     overview: ["Dashboard", "Workspace / Executive Dashboard"],
     billing: ["Monthly Bills", "Workspace / Billing & Ledger"],
     eb: ["EB & Meters", "Workspace / Electricity & Sub-Meters"],
-    collections: ["Collections & Payments", "Workspace / Collections & Payments"],
+    collections: ["Collections", "Workspace / Collections"],
     shops: ["Shops", "Workspace / Master Directory"],
-    access: ["Access", "Workspace / Users & Permissions"],
+    settlement: ["Settlement", "Workspace / Settlement"],
+    enquiries: ["Enquiries", "Workspace / Enquiries"],
+    "shop-history": ["Shop History", "Workspace / Shop History"],
+    access: ["Access", "Workspace / Users & Roles"],
   };
 
   function initTabs() {
@@ -514,7 +934,9 @@
     tabs.forEach((tab) => {
       tab.addEventListener("click", () => {
         const target = tab.dataset.tab;
+        const lastView = branchView();
         tabs.forEach((t) => t.classList.toggle("active", t === tab));
+        renderBranch();
         panels.forEach((p) =>
           p.classList.toggle("active", p.id === `tab-${target}`)
         );
@@ -531,26 +953,57 @@
         const mainShell = document.getElementById("app-main-shell");
         if (sidebar) sidebar.classList.remove("sidebar-open");
         if (backdrop) backdrop.classList.add("hidden");
-        if (mainShell) mainShell.classList.remove("sidebar-mobile-open");
+        if (mainShell) {
+          mainShell.classList.remove("sidebar-mobile-open");
+          mainShell.classList.toggle("is-dashboard", target === "overview");
+          mainShell.classList.toggle("is-billing", target === "billing");
+          mainShell.classList.toggle("is-shops", target === "shops");
+          mainShell.classList.toggle("is-enquiries", ["enquiries", "shop-history"].includes(target));
+          mainShell.classList.toggle("is-access", target === "access");
+          mainShell.classList.toggle("is-settlement", target === "settlement");
+          renderVacateNotices();
+        }
 
         if (target !== "shops" && state.isShopSelectionMode) {
           state.isShopSelectionMode = false;
           state.selectedShopIds.clear();
           renderShopsCards();
         }
-        if (target === "eb") {
-          loadAllEbSummary();
-          if (state.selectedEbShopId) {
-            loadEbReadings();
-          }
-        }
-        if (target === "collections") {
-          loadPaymentsFromApi(state.colDateFilter || getTodayLocalDateStr()).then(() => {
-            renderCollectionsPage();
-          });
-        }
+        if (lastView !== branchView()) reloadBranch();
+        else loadTabData(target);
       });
     });
+    initDropMenu("btn-branch-switch", ({ branch }) => openBranch(branch));
+  }
+
+  function loadTabData(target) {
+    updateLiveEnquiries();
+    if (target === "overview") {
+      renderDashboard();
+      loadDashPast();
+    }
+    if (target === "eb") {
+      loadAllEbSummary();
+      if (state.selectedEbShopId) {
+        loadEbReadings();
+      }
+    }
+    if (target === "settlement") {
+      Object.assign(settlementPage, { data: null, error: "" });
+      openSettlementMonth("");
+      renderSettlements();
+    }
+    if (target === "shop-history") {
+      renderShopHistory();
+      loadShopHistory();
+    }
+    if (target === "enquiries") {
+      loadEnquiries();
+      loadFoods();
+    }
+    if (target === "collections") {
+      loadMoneyLog();
+    }
   }
 
   // --- Data Loaders ---
@@ -558,14 +1011,37 @@
     return withGlobalLoader(() => loadAllDataSteps(openAlertsPopup));
   }
 
+  // After a save or a delete the page already shows the change. The totals and the other pages follow without a loader.
+  async function refreshInBackground() {
+    try {
+      await quietly(() => loadAllData(false));
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  }
+
   async function loadAllDataSteps(openAlertsPopup) {
     syncMonthBadges();
     try {
-      const boot = await apiRequest(
-        `${API_BASE}/bootstrap?billing_month=${encodeURIComponent(
-          state.billingMonth
-        )}`
-      );
+      let boots;
+      let writesBefore;
+      do {
+        // Something was saved or deleted while this was loading: load again, so the old data does not come back.
+        writesBefore = writeCount;
+        boots = await requestEachBranch(
+          `${API_BASE}/bootstrap?billing_month=${encodeURIComponent(
+            state.billingMonth
+          )}`
+        );
+      } while (writesBefore !== writeCount);
+      const boot = boots[0];
+      if (boots.length > 1) {
+        ["shops", "bills", "eb"].forEach((key) => {
+          boot[key] = sortByShopNumber(boots.flatMap((one) => one[key] || []));
+        });
+      }
+      state.permissions = boot.permissions || state.permissions;
+      state.allRolesPermissions = boot.all_roles_permissions || state.allRolesPermissions;
       if (Array.isArray(boot.shops)) {
         state.shops = boot.shops;
         renderShopsCards();
@@ -589,7 +1065,7 @@
           }
           if (!fallbackMonth) {
             try {
-              const allBills = await apiRequest(`${API_BASE}/bills`);
+              const allBills = await requestBranchList(`${API_BASE}/bills`);
               if (Array.isArray(allBills) && allBills.length > 0) {
                 const months = allBills.map((b) => b.billing_month).filter(Boolean).sort();
                 if (months.length > 0) fallbackMonth = months[months.length - 1];
@@ -625,22 +1101,23 @@
       ]);
     }
     renderOverview();
-    if (getEffectivePermissions().overview !== "none") {
-      runOverviewReport();
-    }
+    loadDashPast();
+    loadEnquiries();
+    loadOverdueSettlements();
     if (openAlertsPopup) {
       maybeOpenMaintenanceModal();
     }
+    const lastLoads = [];
     if (state.selectedEbShopId) {
-      await loadEbReadings();
+      lastLoads.push(loadEbReadings());
     } else {
       state.ebRecord = null;
       renderEbTable();
     }
-    if (getEffectivePermissions().billing !== "none") {
-      await loadPaymentsFromApi(state.colDateFilter || getTodayLocalDateStr());
-      renderCollectionsPage();
+    if (getEffectivePermissions().billing !== "none" && !showsAllBranches()) {
+      lastLoads.push(loadMoneyLog());
     }
+    await Promise.all(lastLoads);
   }
 
   async function loadUploadHistory(resetPage = false) {
@@ -714,26 +1191,78 @@
   }
 
   async function loadShops() {
-    const statusFilter = document.getElementById("shop-status-filter").value;
-    const params = new URLSearchParams();
-    if (statusFilter) params.set("status", statusFilter);
-    if (state.billingMonth) params.set("billing_month", state.billingMonth);
-    const query = params.toString() ? `?${params.toString()}` : "";
-    state.shops = await apiRequest(`${API_BASE}/shops${query}`);
+    const query = state.billingMonth ? `?billing_month=${encodeURIComponent(state.billingMonth)}` : "";
+    state.shops = await requestBranchList(`${API_BASE}/shops${query}`);
     renderShopsCards();
     populateShopDropdowns();
   }
 
   function canViewAdvanceAlerts() {
-    const effectiveRole = state.previewRole || state.currentUser?.role || "";
+    const effectiveRole = state.currentUser?.role || "";
     return effectiveRole === "Owner" || effectiveRole === "Manager";
   }
 
-  async function loadBills() {
+  // --- Vacate notices (30-day notice period, MD and Manager only) ---
+  const VACATE_NOTICE_DAYS = 30;
+
+  // The bell: shops that vacate and who enquired. The Settlement page has its own.
+  function canViewVacateNotices() {
+    const effectiveRole = state.currentUser?.role || "";
+    return (
+      (effectiveRole === "Owner" || effectiveRole === "Manager") &&
+      getEffectivePermissions().shops !== "none" &&
+      // The bell also shows who enquired.
+      getEffectivePermissions().enquiries !== "none"
+    );
+  }
+
+  function getDaysUntil(isoDate) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate || "")) return null;
+    return Math.round((Date.parse(isoDate) - Date.parse(getTodayLocalDateStr())) / 86400000);
+  }
+
+  function openVacateNotices() {
+    noticePage = 0;
+    renderVacateNotices();
+    // The days are counted again in case the page was left open overnight.
+    if (isOnSettlementPage()) loadOverdueSettlements();
+    else loadEnquiries();
+    const drawer = document.getElementById("vacate-notice-drawer");
+    drawer.inert = false;
+    drawer.classList.add("is-open");
+    document.getElementById("app-main-shell").inert = true;
+    document.getElementById("btn-vacate-notice").setAttribute("aria-expanded", "true");
+    document.getElementById("btn-vacate-notice-close").focus({ preventScroll: true });
+  }
+
+  function closeVacateNotices() {
+    const drawer = document.getElementById("vacate-notice-drawer");
+    if (!drawer || !drawer.classList.contains("is-open")) return;
+    drawer.classList.remove("is-open");
+    drawer.inert = true;
+    document.getElementById("app-main-shell").inert = false;
+    const btn = document.getElementById("btn-vacate-notice");
+    btn.setAttribute("aria-expanded", "false");
+    btn.focus({ preventScroll: true });
+  }
+
+  function initVacateNotices() {
+    const btn = document.getElementById("btn-vacate-notice");
+    btn.addEventListener("click", openVacateNotices);
+    document.getElementById("btn-vacate-notice-close").addEventListener("click", closeVacateNotices);
+    document.getElementById("vacate-notice-backdrop").addEventListener("click", closeVacateNotices);
+    document.addEventListener("keydown", (e) => {
+      // A pop-up above the bell is closed first.
+      if (e.key === "Escape" && !document.querySelector(".modal:not(.hidden)")) closeVacateNotices();
+    });
+  }
+
+  async function loadBills({ showLoader = true } = {}) {
     const params = new URLSearchParams();
     if (state.billingMonth) params.set("billing_month", state.billingMonth);
-    state.bills = await apiRequest(`${API_BASE}/bills?${params.toString()}`, {
+    state.bills = await requestBranchList(`${API_BASE}/bills?${params.toString()}`, {
       cache: "no-store",
+      showLoader,
     });
     renderBillingCardsGrid();
   }
@@ -741,7 +1270,7 @@
   async function loadAllEbSummary() {
     const params = new URLSearchParams();
     if (state.billingMonth) params.set("billing_month", state.billingMonth);
-    state.allEbRecords = await apiRequest(`${API_BASE}/eb?${params.toString()}`);
+    state.allEbRecords = await requestBranchList(`${API_BASE}/eb?${params.toString()}`);
     renderAllEbSummaryTable();
   }
 
@@ -766,56 +1295,581 @@
     const params = new URLSearchParams();
     if (state.billingMonth) params.set("billing_month", state.billingMonth);
     const records = await apiRequest(
-      `${API_BASE}/eb/${encodeURIComponent(shopId)}?${params.toString()}`
+      `${API_BASE}/eb/${encodeURIComponent(shopId)}?${params.toString()}`,
+      // With "Both", the shop can be in the other branch.
+      { branch: state.shops.find((s) => s.id === shopId)?.branch?.id }
     );
     state.ebRecord = records.length > 0 ? records[0] : null;
     renderEbTable();
   }
 
   // --- Overview Rendering ---
-  function renderOverview() {
-    const totalShops = state.shops.length;
-    const activeCount = state.shops.filter(
-      (s) => s.agreement_status === "Active"
-    ).length;
-    const vacatedCount = totalShops - activeCount;
+  // Dashboard amount with the paise in a lighter, smaller style.
+  function dashMoney(val, sign = "") {
+    const num = Number(val || 0);
+    const [rupees, paise] = formatCurrency(Math.abs(num)).split(".");
+    const prefix = sign || (num < -0.004 ? "\u2212" : "");
+    return `${prefix ? `${prefix} ` : ""}${rupees}<span class="dash-paise">.${paise}</span>`;
+  }
 
-    const totalBilled = state.bills.reduce(
-      (acc, b) => acc + Number(b.monthly_total || 0),
-      0
-    );
-    const totalPaid = state.bills.reduce(
-      (acc, b) => acc + getBillPaidAmount(b),
-      0
-    );
-    const totalBalance = state.bills.reduce(
-      (acc, b) => acc + getBillPendingBalance(b),
-      0
-    );
-    const pendingShops = state.bills.filter(
-      (b) => getBillPendingBalance(b) > 0.01
-    ).length;
-    const collectedPct =
-      totalBilled > 0 ? Math.round((totalPaid / totalBilled) * 100) : 0;
+  // --- Dashboard: this month compared with last month ---
+  // All shops on the Dashboard: "list" or "cards". The choice is kept in this browser.
+  const SHOP_LOOK_KEY = "cft_dash_shop_look";
+  const DASH_SHOPS_PER_PAGE = { list: 8, cards: 9 };
+  // rows: the bills of the months before the open one, by month. payments: collections for the open month and the one before.
+  const dashPast = { key: "", loadId: 0, isLoaded: false, error: "", rows: new Map(), payments: null };
+  // The comparison on the page now, and the shop in the pop-up.
+  let dashCompare = null;
+  let dashPanelShopId = "";
 
-    const totalShopsEl = document.getElementById("kpi-total-shops");
-    if (totalShopsEl) totalShopsEl.textContent = String(totalShops);
-    const statusSplitEl = document.getElementById("kpi-status-split");
-    if (statusSplitEl) statusSplitEl.textContent = `${activeCount} / ${vacatedCount}`;
-    const monthlyBilledEl = document.getElementById("kpi-monthly-billed");
-    if (monthlyBilledEl) monthlyBilledEl.textContent = formatCurrency(totalBilled);
-    const monthLabelEl = document.getElementById("kpi-month-label");
-    if (monthLabelEl) monthLabelEl.textContent = `For ${state.billingMonth}`;
-    const collectedEl = document.getElementById("kpi-collected-amount");
-    if (collectedEl) collectedEl.textContent = formatCurrency(totalPaid);
-    const collectedPctEl = document.getElementById("kpi-collected-pct");
-    if (collectedPctEl) collectedPctEl.textContent = `✓ ${collectedPct}% of Total`;
-    const totalBalanceEl = document.getElementById("kpi-total-balance");
-    if (totalBalanceEl) totalBalanceEl.textContent = formatCurrency(totalBalance);
-    const pendingShopsEl = document.getElementById("kpi-pending-shops");
-    if (pendingShopsEl) {
-      pendingShopsEl.textContent = `Across ${pendingShops} ${pendingShops === 1 ? "Shop" : "Shops"}`;
+  const dashPastKey = () => `${branchView()}|${state.billingMonth}`;
+
+  const longMonth = (ym) => graphMonthName(ym, { month: "long" });
+  const sumOf = (list, pick) => round2(list.reduce((acc, item) => acc + Number(pick(item) || 0), 0));
+
+  function resetDashPast(key = "") {
+    Object.assign(dashPast, { key, isLoaded: false, error: "", rows: new Map(), payments: null });
+  }
+
+  // Loads the older months without a loader. The page shows this month first and the comparison follows.
+  async function loadDashPast() {
+    const month = state.billingMonth;
+    const isOpen = document.querySelector(".nav-tab.active")?.dataset.tab === "overview";
+    if (!state.currentUser || !month || !isOpen || getEffectivePermissions().overview === "none") return;
+    const key = dashPastKey();
+    if (dashPast.key !== key) resetDashPast(key);
+    const loadId = (dashPast.loadId += 1);
+    const quiet = { showLoader: false };
+    const before = shiftMonth(month, -1);
+    const askPayments = async (ym) => {
+      const answers = await requestEachBranch(`${API_BASE}/payments?billing_month=${encodeURIComponent(ym)}`, quiet);
+      return answers.flatMap((res) => res?.items || []).filter((p) => p.status !== "void");
+    };
+    const params = new URLSearchParams({ mode: "range", start_month: before, end_month: before });
+    let error = "";
+    const [reports, payments] = await Promise.all([
+      requestEachBranch(`${API_BASE}/bills/report?${params}`, quiet).catch((err) => {
+        error = err.message || "Request failed";
+        return [];
+      }),
+      // Without the payment dates the page compares whole months.
+      getEffectivePermissions().billing === "none"
+        ? null
+        : Promise.all([askPayments(before), askPayments(month)]).then((lists) => lists.flat()).catch(() => null),
+    ]);
+    if (loadId !== dashPast.loadId || key !== dashPastKey()) return;
+    const rows = new Map();
+    reports.flatMap((report) => report?.rows || []).forEach((row) => {
+      rows.set(row.billing_month, [...(rows.get(row.billing_month) || []), row]);
+    });
+    Object.assign(dashPast, { isLoaded: true, error, rows, payments });
+    renderDashboard();
+  }
+
+  // Last month for each shop. While the open month is running, collected and pending of last month are
+  // counted up to the same day, so that half a month is not compared with a whole one.
+  function getDashCompare() {
+    const month = state.billingMonth;
+    const before = shiftMonth(month, -1);
+    const today = getTodayLocalDateStr();
+    const isRunning = month === today.slice(0, 7);
+    const isLoaded = dashPast.key === dashPastKey() && dashPast.isLoaded;
+    const rows = isLoaded ? dashPast.rows.get(before) || [] : [];
+    const payments = (isLoaded && dashPast.payments) || [];
+
+    const byShop = new Map();
+    payments
+      .filter((p) => p.billing_month === before)
+      .forEach((p) => byShop.set(p.shop_id, [...(byShop.get(p.shop_id) || []), p]));
+    const paidOn = (row, isCounted) => sumOf((byShop.get(row.shop_id) || []).filter(isCounted), (p) => p.total);
+
+    // Amounts from an Excel import have no payment date. If they are more than a sliver, only whole months are true.
+    const paidTotal = sumOf(rows, getBillPaidAmount);
+    const undated = sumOf(rows, (row) => Math.max(0, getBillPaidAmount(row) - paidOn(row, () => true)));
+    const day = String(Math.min(Number(today.slice(8)), getDaysInMonth(before))).padStart(2, "0");
+    const cutoff = isRunning && isLoaded && dashPast.payments && undated <= paidTotal * 0.01 ? `${before}-${day}` : "";
+
+    const shops = new Map();
+    rows.forEach((row) => {
+      const paid = getBillPaidAmount(row);
+      const later = cutoff ? Math.min(paid, paidOn(row, (p) => paymentDay(p) > cutoff)) : 0;
+      shops.set(row.shop_id, {
+        row,
+        billed: Number(row.monthly_total || 0),
+        collected: round2(paid - later),
+        pending: round2(getBillPendingBalance(row) + later),
+      });
+    });
+    const all = [...shops.values()];
+    const name = longMonth(before);
+    const dayName = cutoff ? `${Number(day)} ${name}` : "";
+    return {
+      isLoaded,
+      isRunning,
+      // False: this month is not over, but last month can only be shown as a whole.
+      isFair: !isRunning || Boolean(cutoff),
+      hasBills: rows.length > 0,
+      name,
+      shops,
+      collectedWhen: dayName ? `by ${dayName}` : isRunning ? `in all of ${name}` : `in ${name}`,
+      pendingWhen: dayName ? `on ${dayName}` : `at the end of ${name}`,
+      billed: sumOf(all, (s) => s.billed),
+      collected: sumOf(all, (s) => s.collected),
+      pending: sumOf(all, (s) => s.pending),
+    };
+  }
+
+  // The change in percent. good: the direction that is good news. isFair false gives it no colour.
+  function changeHtml(now, before, good = "up", isFair = true) {
+    if (!(before > 0.004)) return "";
+    const change = ((now - before) / before) * 100;
+    if (Math.abs(change) < 0.05) return `<span class="dash-change is-same">Same</span>`;
+    const isUp = change > 0;
+    const look = !isFair ? "is-same" : isUp === (good === "up") ? "is-good" : "is-bad";
+    const size = Math.abs(change) >= 1000 ? "over 999%" : `${Math.abs(change).toFixed(1)}%`;
+    const arrow = isUp ? '<path d="M16 7h6v6"/><path d="m22 7-8.5 8.5-5-5L2 17"/>' : '<path d="M16 17h6v-6"/><path d="m22 17-8.5-8.5-5 5L2 7"/>';
+    return `<span class="dash-change ${look}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="${isUp ? "Up" : "Down"}">${arrow}</svg>${size}</span>`;
+  }
+
+  // Payments clear this month first, so what is left of a bill is earlier dues up to that amount.
+  function getEarlierPending(bill) {
+    return Math.min(Math.max(0, Number(bill.previous_outstandings || 0)), Math.max(0, getBillPendingBalance(bill)));
+  }
+
+  // --- Dashboard: the box beside the mouse with the exact data ---
+  const dashTips = new Map();
+  let dashTipPart = null;
+
+  // Registers the content of a part of a graph and returns the attribute for its element.
+  function tipAttr(id, html) {
+    dashTips.set(id, html);
+    return `data-tip-id="${escapeHtml(id)}"`;
+  }
+
+  function tipHtml(title, lines, note = "") {
+    return (
+      `<strong>${title}</strong>` +
+      lines
+        .filter(Boolean)
+        .map(([label, value, color]) => `<div><span>${color ? `<i style="background:${color}"></i>` : ""}${label}</span><b>${value}</b></div>`)
+        .join("") +
+      (note ? `<p>${note}</p>` : "")
+    );
+  }
+
+  function hideDashTip() {
+    dashTipPart?.classList.remove("is-tip");
+    dashTipPart = null;
+    document.getElementById("dash-tip").classList.remove("is-open");
+  }
+
+  // x, y: where the mouse is. Without them (keyboard) the box opens over the part.
+  function showDashTip(part, x, y) {
+    const tip = document.getElementById("dash-tip");
+    const html = dashTips.get(part.dataset.tipId);
+    if (!html) return;
+    if (part !== dashTipPart) {
+      hideDashTip();
+      dashTipPart = part;
+      part.classList.add("is-tip");
+      tip.innerHTML = html;
+      tip.classList.add("is-open");
     }
+    const box = part.getBoundingClientRect();
+    const atX = x ?? box.left + box.width / 2;
+    const atY = y ?? box.top + box.height / 2;
+    const gap = 16;
+    const width = tip.offsetWidth;
+    const height = tip.offsetHeight;
+    const left = atX + gap + width > window.innerWidth - 8 ? atX - gap - width : atX + gap;
+    const top = atY + gap + height > window.innerHeight - 8 ? atY - gap - height : atY + gap;
+    tip.style.left = `${Math.max(8, Math.min(left, window.innerWidth - width - 8))}px`;
+    tip.style.top = `${Math.max(8, top)}px`;
+  }
+
+  function initDashTip() {
+    const partOf = (e) => e.target.closest?.("[data-tip-id]");
+    document.addEventListener("pointermove", (e) => {
+      if (e.pointerType !== "mouse") return;
+      const part = partOf(e);
+      if (part) showDashTip(part, e.clientX, e.clientY);
+      else if (dashTipPart) hideDashTip();
+    });
+    // A tap on a phone. The shop cards open the pop-up instead.
+    document.addEventListener("pointerdown", (e) => {
+      const part = partOf(e);
+      if (e.pointerType !== "mouse" && part && !part.matches(".shop-card-plain")) showDashTip(part, e.clientX, e.clientY);
+      else if (dashTipPart) hideDashTip();
+    });
+    document.addEventListener("scroll", () => dashTipPart && hideDashTip(), { passive: true, capture: true });
+    // Each graph is one stop for the Tab key; the arrow keys go through its parts.
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && dashTipPart) hideDashTip();
+      const group = e.target.closest?.("[data-tip-group]");
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!group || !step) return;
+      e.preventDefault();
+      const parts = [...group.querySelectorAll("[data-tip-id]")];
+      const at = parts.indexOf(dashTipPart);
+      const next = at < 0 ? (step > 0 ? 0 : parts.length - 1) : Math.max(0, Math.min(parts.length - 1, at + step));
+      if (parts[next]) showDashTip(parts[next]);
+    });
+    document.addEventListener("focusout", (e) => {
+      if (e.target.closest?.("[data-tip-group], .shop-card-plain")) hideDashTip();
+    });
+  }
+
+  // --- Dashboard: the boxes, the month graph and the charges ---
+  const DASH_VIEWS = {
+    collected: { title: "Shops that paid, highest amount first", has: (b) => getBillPaidAmount(b) > 0.01, value: getBillPaidAmount },
+    pending: { title: "Shops with pending amount, highest first", has: (b) => getBillPendingBalance(b) > 0.01, value: getBillPendingBalance },
+    flagged: { title: "Flagged shops, highest pending first", has: (b) => isFlaggedBill(b), value: getBillPendingBalance },
+  };
+
+  const CHARGE_ICONS = {
+    rent: '<circle cx="8" cy="16" r="4.5"/><path d="M11.2 12.8 20 4M16 8l3 3M13 11l2 2"/>',
+    gst: '<path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-3.5-2-3.5 2-3.5-2z"/><path d="m9.5 13.5 5-6"/><path d="M9.5 7.7v.01M14.5 13.3v.01" stroke-width="2.8"/>',
+    maint: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/>',
+    eb: '<path d="M13 2 3.5 14H12l-1 8 9.5-12H12z"/>',
+    cash: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 12h.01M18 12h.01" stroke-width="2.8"/>',
+    older: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5.2l3.2 1.9"/>',
+    other: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
+  };
+
+  function chargeIcon(key) {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CHARGE_ICONS[key] || CHARGE_ICONS.other}</svg>`;
+  }
+
+  // What the bills of a month still owe for the month itself. The rest of the pending amount is older.
+  function getOwnPending(bill) {
+    const paid = getBillChargePaid(bill);
+    return round2(Number(bill.monthly_total || 0) - fromPaise(sumOf(Object.values(paid), (paise) => paise)));
+  }
+
+  // One piece of the ring, with a small gap to its neighbours and round corners (from the line around it).
+  // Without the gap it is the area that the mouse can touch.
+  function ringPiece(from, to, hasGap = true) {
+    const [inner, outer] = hasGap ? [86.5, 129.5] : [78, 140];
+    const point = (turn, radius) => {
+      const angle = turn * 2 * Math.PI;
+      return `${(180 + radius * Math.sin(angle)).toFixed(2)} ${(180 - radius * Math.cos(angle)).toFixed(2)}`;
+    };
+    const pad = (radius) => (hasGap ? Math.min(4.7 / (2 * Math.PI * radius), (to - from) * 0.45) : 0);
+    const [a, b, c, d] = [from + pad(outer), to - pad(outer), to - pad(inner), from + pad(inner)];
+    return `M${point(a, outer)}A${outer} ${outer} 0 ${b - a > 0.5 ? 1 : 0} 1 ${point(b, outer)}L${point(c, inner)}A${inner} ${inner} 0 ${c - d > 0.5 ? 1 : 0} 0 ${point(d, inner)}Z`;
+  }
+
+  // The ring with the share of each charge, and beside it one box per charge: paid, pending and total.
+  function renderDashCharges() {
+    const bills = state.bills;
+    const billed = sumOf(bills, (b) => b.monthly_total);
+    const pie = document.getElementById("revenue-pie");
+    const list = document.getElementById("dash-charges");
+    document.getElementById("dash-charges-title").textContent = `Charges in ${longMonth(state.billingMonth)}`;
+    const parts = getRevenueParts(bills, billed);
+    const slices = parts.filter((p) => p.value > 0);
+    const whole = sumOf(slices, (p) => p.value);
+    if (whole <= 0) {
+      pie.innerHTML = list.innerHTML = `<p class="dash-box-note">No bills for this month.</p>`;
+      markDashCharge = () => {};
+      return;
+    }
+
+    let at = 0;
+    const pieces = slices.map((p) => {
+      const from = at;
+      at += p.value / whole;
+      const angle = (from + at) * Math.PI;
+      const [x, y] = [Math.sin(angle), -Math.cos(angle)];
+      const move = `style="--x:${(x * 8).toFixed(1)}px;--y:${(y * 8).toFixed(1)}px"`;
+      const isAll = at - from > 0.999;
+      const shape = isAll
+        ? `<circle class="is-shape" cx="180" cy="180" r="108" fill="none" stroke="${p.color}" stroke-width="48"/>`
+        : `<path class="is-shape" d="${ringPiece(from, at)}" fill="${p.color}" stroke="${p.color}"/>`;
+      // No room for the name of a very thin piece. Its box beside the ring shows it.
+      const side = x > 0.3 ? "start" : x < -0.3 ? "end" : "middle";
+      const name =
+        at - from >= 0.03
+          ? `<text x="${(180 + x * 145).toFixed(1)}" y="${(185 + y * 147).toFixed(1)}" text-anchor="${side}"><tspan>${p.label}</tspan> ${Math.round((p.value / billed) * 100)}%</text>`
+          : "";
+      return {
+        shown: `<g data-charge="${p.key}" ${isAll ? "" : move}>${shape}${name}</g>`,
+        touch: isAll
+          ? `<circle class="is-touch" data-charge="${p.key}" cx="180" cy="180" r="108" stroke-width="60"/>`
+          : `<path class="is-touch" data-charge="${p.key}" d="${ringPiece(from, at, false)}"/>`,
+      };
+    });
+    const share = (p) => `${((p.value / billed) * 100).toFixed(1)}%`;
+    pie.innerHTML = `
+      <svg viewBox="0 0 360 360" role="img" aria-label="${parts.map((p) => `${p.label} ${share(p)}`).join(", ")}">
+        ${pieces.map((piece) => piece.shown).join("")}${pieces.map((piece) => piece.touch).join("")}
+      </svg>
+      <p></p>`;
+
+    const paid = getPaidByCharge(bills);
+    const signed = (value) => `${value < -0.004 ? "\u2212" : ""}${plainMoney(Math.abs(value))}`;
+    const order = ["rent", "maint", "eb", "gst", "cash", "other"];
+    list.innerHTML = `
+      <div class="dash-charge-head" aria-hidden="true"><span>Paid</span><span>Pending</span><span>Total amount</span></div>
+      ${parts
+        .sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key))
+        .map((p) => {
+          const part = fromPaise(paid[p.key] || 0);
+          const left = Math.max(0, round2(p.value - part));
+          const width = p.value > 0 ? Math.max(0, Math.min(100, (part / p.value) * 100)) : 0;
+          return `
+      <div class="dash-charge" data-charge="${p.key}" tabindex="0" role="group" aria-label="${p.label}: paid ${formatCurrency(part)}, pending ${formatCurrency(left)}, total amount ${formatCurrency(p.value)}">
+        ${chargeIcon(p.key)}
+        <b>${p.label}</b>
+        <span class="is-paid">${signed(part)}</span>
+        <span class="is-left">${signed(left)}</span>
+        <strong>${signed(p.value)}</strong>
+        <span class="dash-charge-bar"><i style="width:${width.toFixed(1)}%;background:${p.color}"></i></span>
+      </div>`;
+        })
+        .join("")}`;
+
+    const half = document.getElementById("dash-half");
+    const middle = pie.querySelector("p");
+    markDashCharge = (key) => {
+      const p = parts.find((one) => one.key === key);
+      half.classList.toggle("has-picked", Boolean(p));
+      half.querySelectorAll("[data-charge]").forEach((el) => el.classList.toggle("is-picked", el.dataset.charge === key));
+      middle.innerHTML = p
+        ? `<strong>${share(p)}</strong><span>${p.label}</span>`
+        : `<strong>\u20b9${Math.trunc(billed).toLocaleString("en-IN")}</strong><span>Total in month</span>`;
+    };
+    markDashCharge("");
+  }
+
+  // Highlights one charge in the ring and in its box. "" shows all of them again.
+  let markDashCharge = () => {};
+
+  function initDashCharges() {
+    const half = document.getElementById("dash-half");
+    let picked = "";
+    const pick = (key) => {
+      if (key === picked) return;
+      picked = key;
+      markDashCharge(key);
+    };
+    const chargeAt = (e) => e.target.closest?.("[data-charge]")?.dataset.charge || "";
+    half.addEventListener("pointermove", (e) => {
+      if (e.pointerType !== "mouse") return;
+      const key = chargeAt(e);
+      // Between two boxes the last one stays, so that nothing flickers.
+      if (key || !e.target.closest(".dash-charges")) pick(key);
+    });
+    half.addEventListener("pointerleave", (e) => e.pointerType === "mouse" && pick(""));
+    // A tap on a phone, and the Tab key.
+    document.addEventListener("click", (e) => pick(half.contains(e.target) ? chargeAt(e) : ""));
+    half.addEventListener("focusin", (e) => e.target.matches(":focus-visible") && pick(chargeAt(e)));
+    half.addEventListener("focusout", () => pick(""));
+  }
+
+  // The change against last month, beside the name of a box. The mouse on it shows the amount of last month.
+  function boxChange(now, before, when, good, isFair) {
+    const change = changeHtml(now, before, good, isFair);
+    return change && `<span title="${escapeHtml(`${formatCurrency(before)} ${when}`)}">${change}</span>`;
+  }
+
+  function renderDashBoxes() {
+    const c = dashCompare;
+    const bills = state.bills;
+    const billed = sumOf(bills, (b) => b.monthly_total);
+    const collected = sumOf(bills, getBillPaidAmount);
+    const pending = sumOf(bills, getBillPendingBalance);
+    // Collected and pending also hold the money of earlier months; the bills of this month do not.
+    const paidEarlier = sumOf(bills, (b) => {
+      const more = getBillPaidAmount(b) - (Number(b.monthly_total || 0) - getOwnPending(b));
+      return Math.min(Math.max(0, more), Math.max(0, Number(b.previous_outstandings || 0)));
+    });
+    const olderPending = sumOf(bills, (b) => Math.max(0, getBillPendingBalance(b) - Math.max(0, getOwnPending(b))));
+    // Without bills this month there is nothing to compare yet.
+    const canCompare = c.hasBills && bills.length > 0;
+    const flagged = bills.filter(isFlaggedBill).sort((a, b) => getBillPendingBalance(b) - getBillPendingBalance(a));
+    const boxes = [
+      {
+        id: "revenue",
+        name: "Total in month",
+        value: plainMoney(billed),
+        change: canCompare ? boxChange(billed, c.billed, `in ${c.name}`) : "",
+        text: bills.length ? `${longMonth(state.billingMonth)} bills` : "",
+      },
+      {
+        id: "collected",
+        name: "Collected",
+        value: plainMoney(collected),
+        change: canCompare ? boxChange(collected, c.collected, c.collectedWhen, "up", c.isFair) : "",
+        text: paidEarlier > 0.004 ? `${plainMoney(paidEarlier)} is for earlier months` : "",
+      },
+      {
+        id: "pending",
+        name: pending < -0.004 ? "Credit of the shops" : "Pending",
+        value: plainMoney(Math.abs(pending)),
+        change: canCompare ? boxChange(pending, c.pending, c.pendingWhen, "down", c.isFair) : "",
+        text: olderPending > 0.004 ? `${plainMoney(olderPending)} is from earlier months` : "",
+      },
+      canViewAdvanceAlerts() && {
+        id: "flagged",
+        name: "Flagged shops",
+        value: String(flagged.length),
+        isAlert: flagged.length > 0,
+        change: "",
+        text: flagged.length ? escapeHtml(flagged.map((b) => b.shop_name).join(", ")) : "",
+      },
+    ].filter(Boolean);
+    const grid = document.getElementById("dash-boxes");
+    grid.classList.toggle("has-four", boxes.length === 4);
+    grid.innerHTML = boxes
+      .map(
+        (box) => `
+      <button type="button" class="dash-box${box.isAlert ? " is-alert" : ""}" data-dash-view="${box.id}" aria-pressed="false">
+        <span class="dash-box-name">${box.name}${box.change}</span>
+        <strong class="dash-money">${box.value}</strong>
+        <span class="dash-box-text">${box.text}</span>
+      </button>`
+      )
+      .join("");
+    markDashView();
+  }
+
+  function markDashView() {
+    document.querySelectorAll("[data-dash-view]").forEach((box) => {
+      const isOn = box.dataset.dashView === state.quickShopView;
+      box.classList.toggle("is-open", isOn);
+      box.setAttribute("aria-pressed", String(isOn));
+    });
+  }
+
+  // How many shops are in each state, beside its name in the Filter box.
+  function renderDashboardStatusCounts() {
+    document.querySelectorAll("#shop-filter input[type=checkbox]").forEach((box) => {
+      const count = state.bills.filter((b) => getShopStatusMatches(b)[box.value]).length;
+      box.parentElement.querySelector("small").textContent = count;
+    });
+  }
+
+  // Everything on the Dashboard that needs the bills of this month and the months before.
+  function renderDashboard() {
+    hideDashTip();
+    dashCompare = getDashCompare();
+    renderDashBoxes();
+    renderDashCharges();
+    renderDashboardStatusCounts();
+    renderDashboardQuickShopsList();
+    if (!document.getElementById("shop-financial-modal").classList.contains("hidden")) renderShopPanel();
+    if (isBillViewOpen()) refreshBillView();
+  }
+
+  // How much of each charge on a bill is paid. EB and GST have their own paid figures; the rest is one
+  // figure, shared out in the order the Collections page uses: maintenance, rent, cash, earlier dues.
+  function getBillChargePaid(bill) {
+    const billed = {};
+    REVENUE_CHARGES.forEach((charge) => {
+      billed[charge.key] = toPaise(charge.pick(bill));
+    });
+    billed.other = toPaise(bill.monthly_total) - Object.values(billed).reduce((acc, v) => acc + v, 0);
+
+    const saved = bill.paid_paise && typeof bill.paid_paise === "object" ? bill.paid_paise : {};
+    const direct = {
+      eb: Number(saved.eb || 0),
+      gst: Number(saved.gst || 0),
+      maint: Number(saved.maint || 0),
+      rent: Number(saved.rs || 0),
+      cash: Number(saved.cash_split || saved.cash || 0),
+    };
+    let rest = toPaise(getBillPaidAmount(bill));
+    if (Object.values(saved).reduce((acc, v) => acc + (Number(v) || 0), 0) > 0) {
+      rest -= Number(saved.prev || 0);
+    } else {
+      direct.eb = toPaise(bill.eb_paid_online);
+      direct.gst = toPaise(bill.paid_gst);
+    }
+
+    const paid = {};
+    Object.keys(billed).forEach((key) => {
+      paid[key] = Math.max(0, Math.min(direct[key] || 0, billed[key]));
+      rest -= paid[key];
+    });
+    // A minus amount (GST fee above the rent) lowers what is owed, so it counts towards the rent.
+    ["cash", "other"].forEach((key) => {
+      if (billed[key] >= 0) return;
+      paid[key] = billed[key];
+      rest -= billed[key];
+    });
+    const order = billed.cash < 0 || billed.other < 0
+      ? ["rent", "maint", "cash", "other", "eb", "gst"]
+      : ["maint", "rent", "cash", "other", "eb", "gst"];
+    order.forEach((key) => {
+      const add = Math.min(Math.max(0, rest), billed[key] - paid[key]);
+      paid[key] += add;
+      rest -= add;
+    });
+    return paid;
+  }
+
+  const REVENUE_CHARGES = [
+    { key: "rent", label: "Rent", color: "#d9504a", pick: (b) => b.rs_licensing_fee || b.rs_fee },
+    { key: "maint", label: "Maintenance", color: "#ecd2ae", pick: (b) => b.maintenance || b.maintenance_amount },
+    { key: "eb", label: "EB", color: "#d6a870", pick: (b) => b.eb_charges || b.eb_total },
+    { key: "gst", label: "GST", color: "#d8d3cc", pick: (b) => b.gst_18_percent || b.gst_amount },
+    { key: "cash", label: "Cash amount", color: "#978e85", pick: (b) => b.cash_amount },
+  ];
+
+  // Paid paise of each charge over all bills.
+  function getPaidByCharge(bills) {
+    const paid = {};
+    bills.forEach((bill) => {
+      Object.entries(getBillChargePaid(bill)).forEach(([key, paise]) => {
+        paid[key] = (paid[key] || 0) + paise;
+      });
+    });
+    return paid;
+  }
+
+  function getRevenueParts(bills, totalBilled) {
+    const parts = REVENUE_CHARGES.map(({ key, label, color, pick }) => ({
+      key,
+      label,
+      color,
+      value: bills.reduce((acc, b) => acc + Number(pick(b) || 0), 0),
+    }));
+    // Imported bills can carry a total that differs from their parts; show the gap instead of hiding it.
+    const other = totalBilled - parts.reduce((acc, p) => acc + p.value, 0);
+    if (Math.abs(other) >= 1) parts.push({ key: "other", label: "Other", color: "#bdb8b2", value: other });
+    return parts;
+  }
+
+  // With "Both": one card for each branch below the total. A click opens that branch.
+  function renderBranchCards() {
+    const el = document.getElementById("dash-branches");
+    el.classList.toggle("hidden", !showsAllBranches());
+    if (!showsAllBranches()) {
+      el.innerHTML = "";
+      return;
+    }
+    const figure = (label, value, look = "") =>
+      `<span><small class="dash-label">${label}</small><strong class="dash-money${look}">${dashMoney(value)}</strong></span>`;
+    el.innerHTML = getBranches()
+      .map((branch) => {
+        const bills = state.bills.filter((bill) => bill.branch?.id === branch.id);
+        const sum = (getAmount) => bills.reduce((total, bill) => total + getAmount(bill), 0);
+        const active = state.shops.filter((s) => s.branch?.id === branch.id && s.agreement_status === "Active").length;
+        return `
+        <button type="button" class="dash-card dash-branch" data-open-branch="${escapeHtml(branch.id)}" aria-label="Open ${escapeHtml(branch.name)}">
+          <span class="dash-branch-head"><b>${escapeHtml(branch.name)}</b><small class="dash-label">${active} ${active === 1 ? "shop" : "shops"}</small></span>
+          <span class="dash-branch-figures">
+            ${figure("Revenue this month", sum((bill) => Number(bill.monthly_total || 0)))}
+            ${figure("Collected", sum(getBillPaidAmount), " dash-collected")}
+            ${figure("Pending", sum(getBillPendingBalance), " dash-due")}
+          </span>
+        </button>`;
+      })
+      .join("");
+  }
+
+  function renderOverview() {
     const lastUpdatedEl = document.getElementById("sidebar-last-updated");
     if (lastUpdatedEl) {
       lastUpdatedEl.textContent = new Date().toLocaleString("en-IN", {
@@ -828,58 +1882,9 @@
       });
     }
 
-    let totalRsFee = 0;
-    let totalMaint = 0;
-    let totalGst = 0;
-    let paidGst = 0;
-    let totalEb = 0;
-    let paidEb = 0;
-
-    state.bills.forEach((b) => {
-      const rsAmt = Number(b.rs_licensing_fee || b.rs_fee || 0);
-      const maintAmt = Number(b.maintenance || b.maintenance_amount || 0);
-      const gstAmt = Number(b.gst_18_percent || b.gst_amount || 0);
-      const ebAmt = Number(b.eb_charges || b.eb_total || 0);
-      const bTotal = Number(b.monthly_total || b.total_amount || 0);
-      const bPaid = getBillPaidAmount(b) || Number(b.paid_amount || 0);
-      const ratio = bTotal > 0 ? Math.min(1, Math.max(0, bPaid / bTotal)) : 0;
-
-      totalRsFee += rsAmt;
-      totalMaint += maintAmt;
-      totalGst += gstAmt;
-      totalEb += ebAmt;
-
-      if (b.paid_gst !== undefined && b.paid_gst !== null) {
-        paidGst += Math.min(gstAmt, Math.max(0, Number(b.paid_gst)));
-      } else {
-        paidGst += gstAmt * ratio;
-      }
-
-      if (b.eb_paid_online !== undefined && b.eb_paid_online !== null && Number(b.eb_paid_online) > 0) {
-        paidEb += Math.min(ebAmt, Math.max(0, Number(b.eb_paid_online)));
-      } else {
-        paidEb += ebAmt * ratio;
-      }
-    });
-
-    const pendingGst = Math.max(0, totalGst - paidGst);
-    const pendingEb = Math.max(0, totalEb - paidEb);
-
-    const setOverviewTxt = (id, text) => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = text;
-    };
-    setOverviewTxt("rep-rs", formatCurrency(totalRsFee));
-    setOverviewTxt("rep-maint", formatCurrency(totalMaint));
-    setOverviewTxt("rep-gst", formatCurrency(totalGst));
-    setOverviewTxt("rep-gst-paid", formatCurrency(paidGst));
-    setOverviewTxt("rep-gst-pending", formatCurrency(pendingGst));
-    setOverviewTxt("rep-eb", formatCurrency(totalEb));
-    setOverviewTxt("rep-eb-paid", formatCurrency(paidEb));
-    setOverviewTxt("rep-eb-pending", formatCurrency(pendingEb));
-
-    renderRevenueTrendChart(state.trendMode || "monthly");
-    renderDashboardQuickShopsList();
+    renderDashboard();
+    renderBranchCards();
+    renderShopGraph();
 
     const warnBanner = document.getElementById("overview-warnings-banner");
     const warnList = document.getElementById("overview-warnings-list");
@@ -911,7 +1916,7 @@
 
   function maybeOpenMaintenanceModal() {
     const missingBills = state.bills.filter((b) => b.maintenance_missing_alert);
-    if (missingBills.length === 0) {
+    if (missingBills.length === 0 || !canEditBills()) {
       closeModal("maintenance-modal");
       return;
     }
@@ -924,7 +1929,7 @@
         <div>
           <strong>${escapeHtml(bill.shop_name)}</strong>
           <div class="muted">${escapeHtml(bill.billing_month)} · ${escapeHtml(
-          (bill.shop_numbers || []).join(", ")
+          withBranch((bill.shop_numbers || []).join(", "), bill)
         )}</div>
         </div>
         <div style="display:flex; gap:8px; align-items:center;">
@@ -954,15 +1959,13 @@
         try {
           await apiRequest(`${API_BASE}/bills/${encodeURIComponent(billId)}`, {
             method: "PATCH",
+            branch: missingBills.find((bill) => bill.id === billId)?.branch?.id,
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ maintenance: val }),
           });
           showToast("Maintenance updated and bill recalculated.");
           await loadBills();
           renderOverview();
-    if (getEffectivePermissions().overview !== "none") {
-      runOverviewReport();
-    }
           maybeOpenMaintenanceModal();
           loadAuditLogs("overview", 1);
         } catch (err) {
@@ -973,152 +1976,6 @@
 
     openModal("maintenance-modal");
   }
-
-  async function renderRevenueTrendChart(mode = "monthly") {
-    const canvas = document.getElementById("revenue-trend-canvas");
-    if (!canvas || typeof Chart === "undefined") return;
-    ensureChartJsDefaults();
-    destroyChart("revenueTrend");
-
-    const activeYear = (state.billingMonth || new Date().toISOString().slice(0, 7)).slice(0, 4);
-    const byMonth = new Map();
-    try {
-      const report = await apiRequest(
-        `${API_BASE}/bills/report?mode=yearly&year=${encodeURIComponent(activeYear)}`
-      );
-      if (report && Array.isArray(report.rows)) {
-        report.rows.forEach((r) => {
-          const m = r.billing_month;
-          byMonth.set(m, (byMonth.get(m) || 0) + Number(r.monthly_total || 0));
-        });
-      }
-    } catch (_err) {
-      // Fallback to active month bills
-    }
-    if (byMonth.size === 0 && state.bills && state.bills.length > 0) {
-      const curSum = state.bills.reduce((acc, b) => acc + Number(b.monthly_total || 0), 0);
-      byMonth.set(state.billingMonth, curSum);
-    }
-
-    const sortedMonths = Array.from(byMonth.keys()).sort();
-    let labels = [];
-    let values = [];
-
-    if (mode === "quarterly") {
-      const qMap = new Map([
-        ["Q1", 0],
-        ["Q2", 0],
-        ["Q3", 0],
-        ["Q4", 0],
-      ]);
-      sortedMonths.forEach((m) => {
-        const mo = parseInt(m.split("-")[1] || "1", 10);
-        const q = `Q${Math.min(4, Math.floor((mo - 1) / 3) + 1)}`;
-        qMap.set(q, (qMap.get(q) || 0) + (byMonth.get(m) || 0));
-      });
-      labels = Array.from(qMap.keys());
-      values = labels.map((q) => round2(qMap.get(q) || 0));
-    } else if (mode === "yearly") {
-      const yrTotal = sortedMonths.reduce((acc, m) => acc + (byMonth.get(m) || 0), 0);
-      labels = [activeYear];
-      values = [round2(yrTotal)];
-    } else {
-      labels = sortedMonths.map((m) => formatMonthShort(m));
-      values = sortedMonths.map((m) => round2(byMonth.get(m) || 0));
-    }
-
-    const labelsAreEmpty = labels.length === 0;
-    if (labelsAreEmpty) {
-      labels = [formatMonthShort(state.billingMonth || new Date().toISOString().slice(0, 7))];
-      values = [0];
-    }
-
-    try {
-      const ctx = canvas.getContext("2d");
-      const gradient = ctx.createLinearGradient(0, 0, 0, 260);
-      gradient.addColorStop(0, "rgba(225, 29, 72, 0.22)");
-      gradient.addColorStop(1, "rgba(225, 29, 72, 0.0)");
-
-      state.charts.revenueTrend = new Chart(ctx, {
-        type: "line",
-        data: {
-          labels,
-          datasets: [
-            {
-              label: "Revenue",
-              data: values,
-              borderColor: "#E11D48",
-              backgroundColor: gradient,
-              borderWidth: 2.5,
-              fill: true,
-              tension: 0.35,
-              pointBackgroundColor: "#E11D48",
-              pointBorderColor: "#FFFFFF",
-              pointBorderWidth: 2,
-              pointRadius: 4.5,
-              pointHoverRadius: 6,
-            },
-          ],
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          devicePixelRatio: getRetinaDpr(),
-          interaction: { mode: "index", intersect: false },
-          plugins: {
-            legend: { display: false },
-            datalabels: { display: false },
-            tooltip: {
-              backgroundColor: "#E11D48",
-              titleColor: "#FFFFFF",
-              bodyColor: "#FFFFFF",
-              padding: 10,
-              cornerRadius: 10,
-              displayColors: false,
-              callbacks: {
-                label(ctxItem) {
-                  return `Revenue: ${formatCurrency(ctxItem.parsed?.y || 0)}`;
-                },
-              },
-            },
-          },
-          scales: {
-            x: {
-              grid: {
-                color: "rgba(148, 163, 184, 0.25)",
-                tickBorderDash: [4, 4],
-              },
-              border: { dash: [4, 4] },
-              ticks: { color: "#6B7280", font: { size: 12, weight: "500" } },
-            },
-            y: {
-              beginAtZero: true,
-              grace: "12%",
-              grid: { color: "rgba(148, 163, 184, 0.16)" },
-              ticks: {
-                color: "#6B7280",
-                font: { size: 11.5, weight: "500" },
-                callback(val) {
-                  return formatCompactInr(val);
-                },
-              },
-            },
-          },
-        },
-      });
-    } catch (_chartErr) {
-      // Never block dashboard rendering if Chart.js fails
-    }
-  }
-
-  const SHOP_MONOGRAM_THEMES = [
-    "shop-monogram--rose",
-    "shop-monogram--indigo",
-    "shop-monogram--mint",
-    "shop-monogram--amber",
-    "shop-monogram--violet",
-    "shop-monogram--cyan",
-  ];
 
   function getShopMonogram(name) {
     const stopWords = new Set(["my", "the", "of", "and", "&", "in", "at", "for", "a", "an"]);
@@ -1139,287 +1996,789 @@
       .join("");
   }
 
-  function attachWarningMailHandlers(container) {
-    if (!container) return;
-    container.querySelectorAll(".billing-warning-mail-btn").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        if (btn.disabled) return;
-        const shopId = btn.dataset.warningShopId;
-        const shopName = btn.dataset.warningShopName || "shop";
-        const shopNums = btn.dataset.warningShopNums || "-";
-        const balance = Number(btn.dataset.warningBalance || 0);
-        const month = btn.dataset.warningMonth || state.billingMonth;
-        if (!shopId) return;
+  async function sendWarningMail(shopId) {
+    const bill = state.bills.find((b) => b.shop_id === shopId);
+    if (!bill || state.warningMailStatus.has(shopId)) return;
+    const shopName = bill.shop_name || "this shop";
+    const shop = state.shops.find((s) => s.id === shopId);
+    if (shop && !(shop.email_id || "").trim()) {
+      showToast(`${shopName} has no email address saved. Add it on the Shops page.`, "error");
+      return;
+    }
+    setWarningMailStatus(shopId, "sending");
+    try {
+      await sendBillMails(bill.billing_month || state.billingMonth, [shopId], "warning");
+      setWarningMailStatus(shopId, "sent");
+      setTimeout(() => setWarningMailStatus(shopId, ""), 4000);
+      setTimeout(() => loadAuditLogs("billing", 1), 1500);
+    } catch (err) {
+      setWarningMailStatus(shopId, "");
+      showToast(err.message || `Failed to send Warning Mail to ${shopName}.`, "error");
+    }
+  }
 
-        state.pendingWarningMail = { shopId, shopName, shopNums, balance, month, btn };
-        const subEl = document.getElementById("warning-mail-sub");
-        const detailsEl = document.getElementById("warning-mail-details");
-        if (subEl) subEl.textContent = `${shopName} (${shopNums})`;
-        if (detailsEl) {
-          detailsEl.textContent = `Pending balance (${formatCurrency(balance)}) exceeds 50% of Security Advance.`;
-        }
-        openModal("warning-mail-confirm-modal");
-      });
+  // Mail buttons: the mail icon waits at the left end. When the mail is sent it moves to the right end and becomes a tick.
+  const MAIL_TICK_PATH = "m5 13 4.5 4.5L19 7";
+  const getSendIcon = (shape) => `<span class="mail-btn-icon" aria-hidden="true"><svg class="mail-btn-letter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${shape}</svg><svg class="mail-btn-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="${MAIL_TICK_PATH}" pathLength="100"/></svg></span>`;
+  const MAIL_BTN_ICON = getSendIcon('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7.5 8 6 8-6"/>');
+  // A paper plane, for what goes by mail and on WhatsApp.
+  const SEND_BTN_ICON = getSendIcon('<path d="M20.5 3.5 10.5 13.5M20.5 3.5l-6.3 17-3.7-7-7-3.7z"/>');
+  const MAIL_WAIT_MS = 500;
+  // The movement, and a moment to read "Mail sent".
+  const MAIL_SENT_MS = 1600;
+
+  // `status` is "sending", "sent" or "" for the normal button.
+  function setMailButton(btn, status, label) {
+    if (!btn) return;
+    // The button keeps its size while its text changes.
+    btn.style.width = status ? `${btn.offsetWidth}px` : "";
+    if (status) btn.dataset.mailStatus = status;
+    else delete btn.dataset.mailStatus;
+    btn.querySelector(".mail-btn-label").textContent = label;
+  }
+
+  // The server signs in to the mail server while somebody is about to send a mail, so the mail leaves at once.
+  // It keeps the connection for 4 minutes.
+  const MAIL_READY_MS = 180000;
+  let mailReadyAt = -Infinity;
+  function getMailReady() {
+    if (!state.authToken || performance.now() - mailReadyAt < MAIL_READY_MS) return;
+    const { billing, enquiries } = getEffectivePermissions();
+    if (billing !== "write" && enquiries !== "write" && !canSendLinks()) return;
+    mailReadyAt = performance.now();
+    apiRequest(`${API_BASE}/mail/ready`, { showLoader: false }).catch(() => {}); // The mail itself shows a problem.
+  }
+  document.addEventListener("pointerover", (e) => {
+    if (e.target.closest?.(".mail-btn, .sdb-dock-btn--mail")) getMailReady();
+  });
+
+  // The circle turns at least for a short moment, also when the server answers at once.
+  async function waitForMail(request) {
+    const [res] = await Promise.all([request, new Promise((resolve) => setTimeout(resolve, MAIL_WAIT_MS))]);
+    return res;
+  }
+
+  // The server answers after the mails are really sent. A few shops at a time keep each answer quick.
+  const MAIL_SHOPS_PER_REQUEST = 8;
+
+  // Fails when no mail was sent. Otherwise the result says who got it, who was skipped and who failed.
+  async function sendBillMails(month, shopIds, template, onProgress = () => {}) {
+    const result = { sent_count: 0, skipped_shops: [], failed_shops: [] };
+    for (let i = 0; i < shopIds.length; i += MAIL_SHOPS_PER_REQUEST) {
+      const batch = shopIds.slice(i, i + MAIL_SHOPS_PER_REQUEST);
+      try {
+        const res = await waitForMail(
+          apiRequest(`${API_BASE}/bills/send-emails`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ billing_month: month, shop_ids: batch, template_type: template }),
+            showLoader: false,
+          })
+        );
+        result.sent_count += res.sent_count;
+        result.skipped_shops.push(...(res.skipped_shops || []));
+        result.failed_shops.push(...(res.failed_shops || []));
+      } catch (err) {
+        if (result.sent_count === 0) throw err;
+        const names = new Map(state.shops.map((s) => [s.id, s.shop_name]));
+        result.failed_shops.push(...shopIds.slice(i).map((id) => `${names.get(id) || "A shop"}: ${err.message}`));
+        break;
+      }
+      onProgress(result.sent_count);
+    }
+    if (result.sent_count === 0) {
+      throw new Error(result.failed_shops[0] || result.skipped_shops[0] || "The mail was not sent.");
+    }
+    return result;
+  }
+
+  function getWarningMailLabel(status) {
+    return status === "sending" ? "Sending" : status === "sent" ? "Mail sent" : "Send warning mail";
+  }
+
+  // Kept in state as well, so the button shows the right step after a page or filter change.
+  function setWarningMailStatus(shopId, status) {
+    if (status) state.warningMailStatus.set(shopId, status);
+    else state.warningMailStatus.delete(shopId);
+    const btn = [...document.querySelectorAll("[data-warning-shop-id]")].find(
+      (el) => el.dataset.warningShopId === shopId
+    );
+    setMailButton(btn, status, getWarningMailLabel(status));
+  }
+
+  const SHOPS_PER_PAGE = 9;
+
+  function renderShopPager(
+    prefix,
+    page,
+    total,
+    filters = [],
+    { perPage = SHOPS_PER_PAGE, noun = "shop", nouns = `${noun}s` } = {}
+  ) {
+    const pager = document.getElementById(prefix);
+    const text = document.getElementById(`${prefix}-text`);
+    const nav = document.getElementById(`${prefix}-nav`);
+    if (!pager || !text || !nav) return;
+    const pageCount = Math.ceil(total / perPage);
+    pager.classList.toggle("hidden", pageCount <= 1);
+    if (pageCount <= 1) {
+      nav.innerHTML = "";
+      return;
+    }
+
+    const first = (page - 1) * perPage + 1;
+    const last = Math.min(total, page * perPage);
+    const names = {
+      paid: "paid",
+      partial: "partially paid",
+      pending: "pending",
+      flagged: "flagged",
+      active: "active",
+      vacated: "vacated",
+    };
+    const kind = filters.length === 1 ? `${names[filters[0]]} ` : filters.length > 1 ? "filtered " : "";
+    text.textContent = `Showing ${first === last ? `${noun} ${last}` : `${first} to ${last}`} of ${total} ${kind}${nouns}`;
+
+    // Three page numbers at a time, starting from the open page: 1 2 3, then 2 3 4, then 3 4 5.
+    const from = Math.max(1, Math.min(page, pageCount - 2));
+    const pages = [from, from + 1, from + 2].filter((n) => n <= pageCount);
+    const button = (target, label, content, attrs = "") =>
+      `<button type="button" data-shop-page="${target}" aria-label="${label}"${attrs}>${content}</button>`;
+    nav.innerHTML =
+      button(page - 1, "Previous page", "&lsaquo;", page === 1 ? " disabled" : "") +
+      pages.map((n) => button(n, `Page ${n} of ${pageCount}`, n, n === page ? ' aria-current="page"' : "")).join("") +
+      button(page + 1, "Next page", "&rsaquo;", page === pageCount ? " disabled" : "");
+  }
+
+  function initShopPager(prefix, listId, goToPage) {
+    const nav = document.getElementById(`${prefix}-nav`);
+    if (!nav) return;
+    nav.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-shop-page]");
+      if (!btn || btn.disabled) return;
+      goToPage(Number(btn.dataset.shopPage));
+      nav.querySelector("[aria-current]")?.focus({ preventScroll: true });
+      document.getElementById(listId).scrollIntoView({ block: "start" });
     });
+  }
+
+  function getShopStatusMatches(bill) {
+    const balance = getBillPendingBalance(bill);
+    const paid = getBillPaidAmount(bill);
+    return {
+      paid: balance <= 0.01 && paid > 0,
+      partial: paid > 0.01 && balance > 0.01,
+      pending: paid <= 0.01 && balance > 0.01,
+      flagged: Boolean(bill.exceeds_50_percent_advance),
+    };
+  }
+
+  // The parts that shop cards on the Dashboard and on Monthly Bills have in common.
+  function getShopCardParts(bill) {
+    const balance = getBillPendingBalance(bill);
+    const paidAmt = getBillPaidAmount(bill);
+    const thisMonth = Number(bill.monthly_total || 0);
+    // Taken from the balance so the three lines always add up to it.
+    const fromEarlier = round2(balance + paidAmt - thisMonth);
+    const isDue = balance > 0.01;
+    const statusText = isDue
+      ? paidAmt > 0.01
+        ? "Partially paid"
+        : "Pending"
+      : paidAmt > 0
+        ? "Paid"
+        : "No dues";
+    return {
+      balance,
+      shopNums: (bill.shop_numbers || []).join(", ") || "-",
+      statusText,
+      pendingHtml: `
+            <div>
+              <span class="dash-label">${balance < -0.01 ? "Credit" : "Pending"}</span>
+              <strong class="dash-money dash-shop-pending">${dashMoney(Math.abs(balance))}</strong>
+            </div>`,
+      linesHtml: `
+          <dl class="dash-shop-lines">
+            <div><dt>This month</dt><dd class="dash-money">${dashMoney(thisMonth)}</dd></div>
+            <div><dt>From earlier months</dt><dd class="dash-money">${dashMoney(fromEarlier, fromEarlier < 0 ? "" : "+")}</dd></div>
+            <div><dt>Collected</dt><dd class="dash-money is-collected">${dashMoney(paidAmt, "\u2212")}</dd></div>
+          </dl>`,
+    };
+  }
+
+  // Flagged: the pending amount is more than half of the advance. Only the MD and the manager see it.
+  const isFlaggedBill = (bill) => canViewAdvanceAlerts() && Boolean(bill.exceeds_50_percent_advance);
+
+  function flagHtml() {
+    return `<span class="dash-flag" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h13l-3 4.5L18 13H5"/></svg></span>`;
+  }
+
+  // The name of a flagged shop is red. The hidden word says the same to a screen reader.
+  function shopNameButton(bill) {
+    const isFlagged = isFlaggedBill(bill);
+    return `<button type="button" class="dash-row-open${isFlagged ? " is-flagged-name" : ""}">${escapeHtml(bill.shop_name)}${isFlagged ? `<span class="dash-hide">, flagged</span>` : ""}</button>`;
+  }
+
+  function flagReason(bill) {
+    const advance = Number(bill.advance_amount || 0);
+    return advance > 0
+      ? `Pending is ${Math.round((getBillPendingBalance(bill) / advance) * 100)}% of the advance`
+      : "Pending is more than half of the advance";
+  }
+
+  function shopStatusHtml(bill) {
+    const text = getShopCardParts(bill).statusText;
+    const look = { Paid: "paid", "Partially paid": "partial", Pending: "pending" }[text] || "none";
+    return `<span class="dash-status dash-status--${look}">${text}</span>`;
+  }
+
+  function getLastPayment(shopId) {
+    if (dashPast.key !== dashPastKey()) return null;
+    return (dashPast.payments || [])
+      .filter((p) => p.shop_id === shopId && Number(p.total) > 0 && paymentDay(p))
+      .sort((a, b) => paymentDay(b).localeCompare(paymentDay(a)))[0];
+  }
+
+  // This month beside last month for one shop, in the box beside the mouse.
+  function shopRowTip(bill) {
+    const c = dashCompare;
+    const old = c.shops.get(bill.shop_id);
+    const paid = getBillPaidAmount(bill);
+    const pending = getBillPendingBalance(bill);
+    const earlier = round2(pending + paid - Number(bill.monthly_total || 0));
+    const money = (value) => (value < -0.004 ? `${plainMoney(-value)} credit` : plainMoney(value));
+    const line = (label, now, before, good, isFair) =>
+      `<tr><th scope="row">${label}</th><td>${old ? money(before) : "-"}</td><td><b>${money(now)}</b></td><td>${old ? changeHtml(now, before, good, isFair) : ""}</td></tr>`;
+    const last = getLastPayment(bill.shop_id);
+    const notes = [
+      !c.isLoaded ? `Loading ${c.name}.` : !old ? `No bill in ${c.name}.` : c.isRunning ? c.isFair ? `Collected and pending as ${c.pendingWhen}.` : `${c.name} is shown as a whole month.` : "",
+      isFlaggedBill(bill) ? `${flagReason(bill)}.` : "",
+      last ? `Last payment ${plainMoney(last.total)} on ${graphDateLabel(paymentDay(last))}.` : "",
+    ].filter(Boolean);
+    return `
+      <strong${isFlaggedBill(bill) ? ` class="is-flagged-name"` : ""}>${escapeHtml(bill.shop_name)}</strong>
+      <table>
+        <tr><td></td><th scope="col">${c.name}</th><th scope="col">${longMonth(state.billingMonth)}</th><th scope="col">Change</th></tr>
+        ${line("Bill", Number(bill.monthly_total || 0), old?.billed, "up", true)}
+        ${line("Collected", paid, old?.collected, "up", c.isFair)}
+        ${line("Pending", pending, old?.pending, "down", c.isFair)}
+      </table>
+      ${Math.abs(earlier) >= 0.01 ? `<div><span>${earlier < 0 ? "Credit from" : "From"} earlier months</span><b>${plainMoney(Math.abs(earlier))}</b></div>` : ""}
+      ${notes.length ? `<p>${notes.join(" ")}</p>` : ""}`;
+  }
+
+  // One shop as a card. The ring is the paid part of everything the shop has to pay.
+  function shopCardHtml(bill, i) {
+    const pending = getBillPendingBalance(bill);
+    const paid = Math.max(0, getBillPaidAmount(bill));
+    const dues = paid + Math.max(0, pending);
+    const share = dues > 0 ? (paid / dues) * 100 : 100;
+    // 100% only when nothing is left to pay.
+    const percent = pending > 0.01 ? Math.min(99, Math.round(share)) : 100;
+    return `
+        <div class="shop-card-plain" data-quick-shop-id="${escapeHtml(bill.shop_id)}" ${tipAttr(`shop-${i}`, shopRowTip(bill))}>
+          <svg class="shop-card-ring" viewBox="0 0 96 96" aria-hidden="true">
+            <circle cx="48" cy="48" r="40"/>
+            ${percent > 0 ? `<circle class="is-paid" cx="48" cy="48" r="40" pathLength="100" stroke-dasharray="${percent} 100" transform="rotate(-90 48 48)"/>` : ""}
+            <text x="48" y="50">${percent}%</text>
+            <text class="is-small" x="48" y="65">paid</text>
+          </svg>
+          <div class="shop-card-text">
+            <div class="shop-card-top">
+              <div>
+                ${shopNameButton(bill)}
+                <small>${escapeHtml(withBranch((bill.shop_numbers || []).join(", ") || "-", bill))}</small>
+              </div>
+              <div class="shop-card-status">${shopStatusHtml(bill)}</div>
+            </div>
+            <div class="shop-card-money">
+              <div><small>${pending < -0.01 ? "Credit" : "Pending"}</small><strong class="dash-money">${plainMoney(Math.abs(pending))}</strong></div>
+            </div>
+          </div>
+        </div>`;
   }
 
   function renderDashboardQuickShopsList() {
     const grid = document.getElementById("dashboard-quick-shops-grid");
-    if (!grid) return;
-
-    const filterGroup = document.getElementById("quick-shops-filter-group");
-    if (filterGroup && !filterGroup.dataset.bound) {
-      filterGroup.dataset.bound = "true";
-      filterGroup.querySelectorAll(".shop-filter-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          state.quickShopFilter = btn.dataset.quickFilter || "all";
-          filterGroup.querySelectorAll(".shop-filter-btn").forEach((b) => {
-            b.classList.toggle("active", b === btn);
-          });
-          renderDashboardQuickShopsList();
-        });
-      });
-    }
-
-    const activeCount = (state.shops || []).filter(
-      (s) => s.agreement_status === "Active"
-    ).length;
-    const countPill = document.getElementById("quick-shops-count-pill");
-    if (countPill) {
-      countPill.textContent = `${activeCount || (state.bills || []).length} Active`;
-    }
+    renderShopPager("dashboard-shop-pager", 1, 0);
+    const listCard = document.getElementById("dashboard-quick-shops-card");
+    listCard.classList.remove("is-cards");
+    const view = DASH_VIEWS[state.quickShopView];
+    document.getElementById("dash-list-title").textContent = view ? view.title : "All shops";
+    document.getElementById("btn-dash-show-all").classList.toggle("hidden", !view);
+    const showEmpty = (text) => {
+      grid.innerHTML = `<div class="shop-overview-empty">${escapeHtml(text)}</div>`;
+    };
 
     if (!state.bills || state.bills.length === 0) {
-      grid.innerHTML = `<div class="shop-overview-empty">No bills generated for ${escapeHtml(state.billingMonth)}.</div>`;
+      showEmpty(`No bills for ${formatMonthFull(state.billingMonth)}.`);
       return;
     }
 
     const showAdvAlerts = canViewAdvanceAlerts();
-    const quickFlaggedBtn = document.getElementById("quick-filter-flagged-btn");
-    if (quickFlaggedBtn) quickFlaggedBtn.classList.toggle("hidden", !showAdvAlerts);
-
-    const activeFilter = state.quickShopFilter || "all";
-    const filteredBills = state.bills.filter((bill) => {
-      const balance = getBillPendingBalance(bill);
-      const paid = getBillPaidAmount(bill);
-      if (activeFilter === "paid") return balance <= 0.01 && paid > 0;
-      if (activeFilter === "partial") return paid > 0.01 && balance > 0.01;
-      if (activeFilter === "pending") return paid <= 0.01 && balance > 0.01;
-      if (activeFilter === "flagged") return showAdvAlerts && Boolean(bill.exceeds_50_percent_advance);
-      return true;
+    document.querySelector("#shop-filter .shop-filter-flagged").classList.toggle("hidden", !showAdvAlerts);
+    const filters = state.quickShopFilters.filter((f) => f !== "flagged" || showAdvAlerts);
+    const query = state.quickShopSearch.trim().toLowerCase();
+    const matchingBills = state.bills.filter((bill) => {
+      const matches = getShopStatusMatches(bill);
+      if (view && !view.has(bill)) return false;
+      if (filters.length > 0 && !filters.some((f) => matches[f])) return false;
+      return `${bill.shop_name || ""} ${(bill.shop_numbers || []).join(" ")}`.toLowerCase().includes(query);
     });
-
-    if (filteredBills.length === 0) {
-      grid.innerHTML = `<div class="shop-overview-empty">No ${escapeHtml(activeFilter)} shops found for ${escapeHtml(state.billingMonth)}.</div>`;
+    const bills =
+      view && !state.quickShopSort
+        ? [...matchingBills].sort((a, b) => view.value(b) - view.value(a))
+        : state.quickShopSort
+          ? sortBillsByPending(matchingBills, state.quickShopSort)
+          : orderByShopNumber(matchingBills);
+    if (bills.length === 0) {
+      showEmpty(view && !query && !filters.length ? "No shops here." : "No shops match.");
       return;
     }
 
-    grid.innerHTML = filteredBills
-      .map((bill, idx) => {
-        const balance = getBillPendingBalance(bill);
-        const totalBilled = Number(bill.monthly_total || 0);
-        const paidAmt = getBillPaidAmount(bill);
-        const isCredit = balance < -0.01;
-        const isPaid = !isCredit && balance <= 0.01 && paidAmt > 0;
-        const isPartial = paidAmt > 0.01 && balance > 0.01;
-        const isAdvanceExceeded =
-          showAdvAlerts && Boolean(bill.exceeds_50_percent_advance);
-        const shopNums = (bill.shop_numbers || []).join(", ") || "-";
-        const statusPill = isCredit
-          ? `<span class="shop-overview-status-pill shop-overview-status-pill--paid">Credit</span>`
-          : isPaid
-            ? `<span class="shop-overview-status-pill shop-overview-status-pill--paid">Paid</span>`
-            : isPartial
-              ? `<span class="shop-overview-status-pill shop-overview-status-pill--partial">Partially Paid</span>`
-              : `<span class="shop-overview-status-pill shop-overview-status-pill--pending">Pending</span>`;
-        const pendingClass = isPaid
-          ? "shop-overview-fin-pending shop-overview-fin-pending--zero"
-          : "shop-overview-fin-pending";
-        const warningBadge = isAdvanceExceeded
-          ? `<span class="billing-flagged-warning-badge" data-tooltip="Pending balance exceeds 50% of Security Advance" aria-label="Pending balance exceeds 50% of Security Advance"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>`
-          : "";
-        const monogram = getShopMonogram(bill.shop_name);
-        const themeClass = SHOP_MONOGRAM_THEMES[idx % SHOP_MONOGRAM_THEMES.length];
+    // The filter covers every shop first; only its result is split into pages.
+    const pageKey = [state.billingMonth, state.quickShopView, state.quickShopLook, state.quickShopSort, query, ...filters].join("|");
+    if (state.quickShopPageKey !== pageKey) {
+      state.quickShopPageKey = pageKey;
+      state.quickShopPage = 1;
+    }
+    const perPage = DASH_SHOPS_PER_PAGE[state.quickShopLook];
+    state.quickShopPage = Math.min(state.quickShopPage, Math.ceil(bills.length / perPage));
+    const start = (state.quickShopPage - 1) * perPage;
+    renderShopPager("dashboard-shop-pager", state.quickShopPage, bills.length, filters, { perPage });
+    if (state.quickShopLook === "cards") {
+      listCard.classList.add("is-cards");
+      grid.innerHTML = `<div class="shop-cards-plain">${bills.slice(start, start + perPage).map(shopCardHtml).join("")}</div>`;
+      return;
+    }
 
-        return `
-        <article class="shop-overview-card ${isAdvanceExceeded ? "billing-card--flagged" : ""}" data-quick-shop-id="${escapeHtml(bill.shop_id)}" tabindex="0" role="button" aria-label="View financial details for ${escapeHtml(bill.shop_name)}">
-          <div class="shop-monogram-tile ${themeClass}" aria-hidden="true">${escapeHtml(monogram)}</div>
-          <div class="shop-overview-card-info">
-            <div class="shop-overview-card-top">
-              <span class="shop-overview-num-pill">${escapeHtml(shopNums)}</span>
-              <div class="billing-card-top-right">
-                ${warningBadge}
-                ${statusPill}
-              </div>
-            </div>
-            <h3 class="shop-overview-card-name" title="${escapeHtml(bill.shop_name)}">${escapeHtml(bill.shop_name)}</h3>
-            <div class="shop-overview-fin-stack">
-              <div class="shop-overview-fin-row">
-                <span class="shop-overview-fin-label">Total</span>
-                <span class="shop-overview-fin-total">${formatCurrency(totalBilled)}</span>
-              </div>
-              <div class="shop-overview-fin-row">
-                <span class="shop-overview-fin-label">Paid</span>
-                <span class="shop-overview-fin-paid">${formatCurrency(paidAmt)}</span>
-              </div>
-              <div class="shop-overview-fin-row">
-                <span class="shop-overview-fin-label">${cleanMojibake("Total Balance Due (\u20b9)")}</span>
-                <span class="${isCredit ? "shop-overview-fin-paid" : pendingClass}">${isCredit ? `Credit ${formatCurrency(Math.abs(balance))}` : formatCurrency(balance)}</span>
-              </div>
-            </div>
-          </div>
-        </article>`;
-      })
-      .join("");
+    const c = dashCompare;
+    const isPendingView = state.quickShopView === "pending";
+    // Always with paise, so that the rupees of all shops stand exactly below each other.
+    const money = (value) => (value < -0.004 ? `<span class="is-credit">Credit</span> ${dashMoney(-value)}` : dashMoney(value));
+    // Without a single bill in the month before there is nothing to compare, so its two columns are left out.
+    const hasPast = !c.isLoaded || state.bills.some((bill) => c.shops.has(bill.shop_id));
+    const isShown = (look) => hasPast || !["old", "change"].includes(look);
+    const heads = isPendingView
+      ? ["From this month", "From earlier months", `Pending ${c.pendingWhen}`, "Pending now", "Change"]
+      : [c.name, longMonth(state.billingMonth), "Change", "Collected", "Pending"];
+    const cells = (bill) => {
+      const old = c.shops.get(bill.shop_id);
+      const pending = getBillPendingBalance(bill);
+      const none = `<span class="is-none">${c.isLoaded ? "No bill" : "-"}</span>`;
+      if (isPendingView) {
+        const earlier = getEarlierPending(bill);
+        return [
+          ["wide", money(round2(pending - earlier))],
+          ["wide", money(earlier)],
+          ["old", old ? money(old.pending) : none],
+          ["main", money(pending)],
+          ["change", old ? changeHtml(pending, old.pending, "down", c.isFair) : ""],
+        ];
+      }
+      return [
+        ["old", old ? money(old.billed) : none],
+        ["bill", money(Number(bill.monthly_total || 0))],
+        ["change", old ? changeHtml(Number(bill.monthly_total || 0), old.billed) : ""],
+        ["wide", money(getBillPaidAmount(bill))],
+        ["main", money(pending)],
+      ];
+    };
+    const looks = isPendingView ? ["wide", "wide", "old", "main", "change"] : ["old", "bill", "change", "wide", "main"];
 
-    grid.querySelectorAll(".shop-overview-card[data-quick-shop-id]").forEach((card) => {
-      const openDetails = () => {
-        const sid = card.dataset.quickShopId;
-        if (sid) openShopFinancialModal(sid);
-      };
-      card.addEventListener("click", openDetails);
-      card.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          openDetails();
-        }
+    grid.innerHTML = `
+      <table class="dash-table">
+        <thead><tr><th scope="col">Shop</th>${heads.map((head, i) => (isShown(looks[i]) ? `<th scope="col" class="is-${looks[i]}">${head}</th>` : "")).join("")}<th scope="col" class="is-status">Status</th><th class="is-go"><span class="dash-hide">Open</span></th></tr></thead>
+        <tbody>
+          ${bills
+            .slice(start, start + perPage)
+            .map((bill) => {
+              const isFlagged = isFlaggedBill(bill);
+              return `
+          <tr class="dash-row" data-quick-shop-id="${escapeHtml(bill.shop_id)}">
+            <td><div class="dash-shop-cell">${shopNameButton(bill)}<small>${escapeHtml(withBranch((bill.shop_numbers || []).join(", ") || "-", bill))}${isFlagged ? `<b>${flagReason(bill).replace(/^Pending is /, "<span>$&</span>")}</b>` : ""}</small></div></td>
+            ${cells(bill).filter(([look]) => isShown(look)).map(([look, html]) => `<td class="is-${look}">${html}</td>`).join("")}
+            <td class="is-status">${shopStatusHtml(bill)}</td>
+            <td class="is-go"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></td>
+          </tr>`;
+            })
+            .join("")}
+        </tbody>
+      </table>`;
+  }
+
+  // Lowest or highest pending amount first, as shown on the cards; without an order the bills stay as they are.
+  function sortBillsByPending(bills, order) {
+    if (!order) return bills;
+    const direction = order === "asc" ? 1 : -1;
+    return [...bills].sort((a, b) => direction * (getBillPendingBalance(a) - getBillPendingBalance(b)));
+  }
+
+  // One Filter button with tick boxes and a sort order. Returns a function that ticks the given statuses from outside.
+  function initShopFilter(wrapId, onChange) {
+    const wrap = document.getElementById(wrapId);
+    if (!wrap) return null;
+    const btn = wrap.querySelector(".shop-filter-toggle");
+    const menu = wrap.querySelector(".shop-filter-menu");
+    const label = wrap.querySelector(".shop-filter-label");
+    const boxes = [...menu.querySelectorAll("input[type=checkbox]")];
+    const sorts = [...menu.querySelectorAll("input[type=radio]")];
+
+    const setOpen = (open) => {
+      menu.classList.toggle("hidden", !open);
+      btn.setAttribute("aria-expanded", String(open));
+    };
+    const apply = () => {
+      const picked = boxes.filter((box) => box.checked);
+      const sort = sorts.find((option) => option.checked && option.value);
+      const active = sort ? [...picked, sort] : picked;
+      label.textContent =
+        active.length === 0
+          ? "Filter"
+          : active.length === 1
+            ? active[0].nextElementSibling.textContent
+            : `${active.length} selected`;
+      btn.classList.toggle("is-active", active.length > 0);
+      onChange(picked.map((box) => box.value), sort ? sort.value : "");
+    };
+    const setPicked = (statuses) => {
+      boxes.forEach((box) => {
+        box.checked = statuses.includes(box.value);
       });
+      apply();
+    };
+
+    btn.addEventListener("click", () => setOpen(menu.classList.contains("hidden")));
+    menu.addEventListener("change", apply);
+    wrap.querySelector(".shop-filter-clear").addEventListener("click", () => {
+      sorts.forEach((option) => {
+        option.checked = !option.value;
+      });
+      setPicked([]);
+      setOpen(false);
+      btn.focus();
+    });
+    document.addEventListener("click", (e) => {
+      if (!wrap.contains(e.target)) setOpen(false);
+    });
+    wrap.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      btn.focus();
+    });
+    return setPicked;
+  }
+
+  // "View" beside "Filter": all shops as a list or as cards.
+  function initShopViewMenu() {
+    const wrap = document.getElementById("shop-view");
+    const btn = document.getElementById("btn-shop-view");
+    const menu = document.getElementById("shop-view-menu");
+    const looks = [...menu.querySelectorAll("[data-shop-look]")];
+
+    const setOpen = (open) => {
+      menu.classList.toggle("hidden", !open);
+      btn.setAttribute("aria-expanded", String(open));
+    };
+    const markLook = () => looks.forEach((look) => look.setAttribute("aria-checked", String(look.dataset.shopLook === state.quickShopLook)));
+
+    btn.addEventListener("click", () => setOpen(menu.classList.contains("hidden")));
+    looks.forEach((look) =>
+      look.addEventListener("click", () => {
+        state.quickShopLook = look.dataset.shopLook;
+        localStorage.setItem(SHOP_LOOK_KEY, state.quickShopLook);
+        markLook();
+        setOpen(false);
+        btn.focus();
+        hideDashTip();
+        renderDashboardQuickShopsList();
+      })
+    );
+    document.addEventListener("click", (e) => {
+      if (!wrap.contains(e.target)) setOpen(false);
+    });
+    wrap.addEventListener("keydown", (e) => {
+      if (menu.classList.contains("hidden")) return;
+      if (e.key === "Escape") {
+        setOpen(false);
+        btn.focus();
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const step = e.key === "ArrowDown" ? 1 : -1;
+        const from = looks.indexOf(document.activeElement);
+        looks[from < 0 ? 0 : (from + step + looks.length) % looks.length].focus();
+      }
+    });
+    markLook();
+  }
+
+  function initDashboardShopList() {
+    document.getElementById("dash-branches").addEventListener("click", (e) => {
+      const card = e.target.closest("[data-open-branch]");
+      if (card) openBranch(card.dataset.openBranch);
+    });
+    const renderList = () => {
+      hideDashTip();
+      markDashView();
+      renderDashboardStatusCounts();
+      renderDashboardQuickShopsList();
+    };
+    const setPicked = initShopFilter("shop-filter", (statuses, sort) => {
+      state.quickShopFilters = statuses;
+      state.quickShopSort = sort;
+      if (statuses.length === 0 && !sort) state.quickShopView = "";
+      renderList();
+    });
+    initShopViewMenu();
+    // A click on Collected, Pending or Flagged shows its shops in the list below. A second click shows all shops again.
+    document.getElementById("dash-boxes").addEventListener("click", (e) => {
+      const box = e.target.closest("[data-dash-view]");
+      if (!box) return;
+      // The total belongs to every shop, so that box always shows all of them.
+      const isSame = box.dataset.dashView === state.quickShopView;
+      const view = isSame || box.dataset.dashView === "revenue" ? "" : box.dataset.dashView;
+      setPicked([]);
+      state.quickShopView = view;
+      renderList();
+      const list = document.getElementById("dashboard-quick-shops-card");
+      if (view && list.getBoundingClientRect().top > window.innerHeight * 0.6) list.scrollIntoView({ block: "start" });
+    });
+    document.getElementById("btn-dash-show-all").addEventListener("click", () => {
+      state.quickShopView = "";
+      setPicked([]);
+    });
+    document.getElementById("dash-search-input").addEventListener("input", (e) => {
+      state.quickShopSearch = e.target.value;
+      renderDashboardQuickShopsList();
+    });
+    const grid = document.getElementById("dashboard-quick-shops-grid");
+    grid.addEventListener("click", (e) => {
+      const row = e.target.closest("[data-quick-shop-id]");
+      if (row) openShopFinancialModal(row.dataset.quickShopId);
+    });
+    grid.addEventListener("focusin", (e) => {
+      const row = e.target.closest(".shop-card-plain");
+      if (row && e.target.matches(":focus-visible")) showDashTip(row);
+    });
+    initShopPager("dashboard-shop-pager", "dashboard-quick-shops-card", (page) => {
+      state.quickShopPage = page;
+      renderDashboardQuickShopsList();
     });
   }
 
   function openShopFinancialModal(shopId) {
-    const bill = state.bills.find((b) => b.shop_id === shopId);
-    const shop = state.shops.find((s) => s.id === shopId);
-    if (!bill) return;
-
-    const titleEl = document.getElementById("shop-financial-modal-title");
-    const subEl = document.getElementById("shop-financial-modal-sub");
-    const bodyEl = document.getElementById("shop-financial-modal-body");
-    const shopNums = (bill.shop_numbers || shop?.shop_numbers || []).join(", ") || "-";
-    const rawMonth = bill.billing_month || state.billingMonth || "";
-    const shortMonths = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
-    let formattedMonth = rawMonth;
-    if (/^\d{4}-\d{2}$/.test(rawMonth)) {
-      const [yStr, mStr] = rawMonth.split("-");
-      const mIdx = parseInt(mStr, 10) - 1;
-      if (mIdx >= 0 && mIdx < 12) {
-        formattedMonth = `${shortMonths[mIdx]}-${yStr.slice(-2)}`;
-      }
-    }
-
-    const totalBilled = Number(bill.monthly_total || 0);
-    const totalPaid = getBillPaidAmount(bill);
-    const pendingBalance = Math.max(0, getBillPendingBalance(bill));
-    const monthTotal = round2(
-      Number(bill.rs_licensing_fee || 0) +
-      Number(bill.gst_18_percent || 0) +
-      Number(bill.maintenance || 0) +
-      Number(bill.eb_charges || 0)
-    );
-    const isPaid = pendingBalance <= 0;
-    const paidPct = totalBilled > 0
-      ? Math.min(100, Math.max(0, (totalPaid / totalBilled) * 100))
-      : (isPaid ? 100 : 0);
-
-    if (titleEl) titleEl.textContent = bill.shop_name || "Shop Financial Summary";
-    if (subEl) {
-      subEl.innerHTML = `
-        <span class="wallet-meta-shop-pill">${escapeHtml(shopNums)}</span>
-        <span class="wallet-meta-dot-sep" aria-hidden="true">&middot;</span>
-        <span class="wallet-meta-month">${escapeHtml(formattedMonth)}</span>
-        <span class="wallet-meta-status-pill ${isPaid ? "wallet-meta-status-pill--paid" : "wallet-meta-status-pill--pending"}">
-          <span class="wallet-meta-status-dot" aria-hidden="true"></span>
-          ${isPaid ? "Paid" : "Pending"}
-        </span>
-      `;
-    }
-
-    if (bodyEl) {
-      bodyEl.innerHTML = `
-        <div class="wallet-hero-card ${isPaid ? "wallet-hero-card--paid" : "wallet-hero-card--pending"}">
-          <span class="wallet-hero-label">OVERALL TOTAL</span>
-          <strong class="wallet-hero-amount">${formatCurrency(totalBilled)}</strong>
-          <div class="wallet-progress-track" role="progressbar" aria-valuenow="${Math.round(paidPct)}" aria-valuemin="0" aria-valuemax="100">
-            <div class="wallet-progress-fill" style="width: ${paidPct.toFixed(1)}%;"></div>
-          </div>
-          <div class="wallet-hero-totals">
-            <div class="wallet-mini-stat">
-              <span class="wallet-mini-label">PENDING BALANCE</span>
-              <strong class="wallet-mini-val ${isPaid ? "wallet-mini-val--paid" : "wallet-mini-val--pending"}">${formatCurrency(pendingBalance)}</strong>
-            </div>
-            <div class="wallet-mini-stat wallet-mini-stat--right">
-              <span class="wallet-mini-label">TOTAL PAID</span>
-              <strong class="wallet-mini-val wallet-mini-val--paid">${formatCurrency(totalPaid)}</strong>
-            </div>
-          </div>
-        </div>
-
-        <div class="wallet-breakdown-list">
-          <div class="wallet-breakdown-row">
-            <div class="wallet-breakdown-left">
-              <span class="wallet-row-icon wallet-row-icon--indigo">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="9" y1="22" x2="9" y2="12"/><line x1="15" y1="22" x2="15" y2="12"/></svg>
-              </span>
-              <span class="wallet-row-label">Rent / RS Licensing Fee</span>
-            </div>
-            <strong class="wallet-row-value">${formatCurrency(bill.rs_licensing_fee)}</strong>
-          </div>
-
-          <div class="wallet-breakdown-row">
-            <div class="wallet-breakdown-left">
-              <span class="wallet-row-icon wallet-row-icon--violet">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
-              </span>
-              <span class="wallet-row-label">GST (18%)</span>
-            </div>
-            <strong class="wallet-row-value">${formatCurrency(bill.gst_18_percent)}</strong>
-          </div>
-
-          <div class="wallet-breakdown-row">
-            <div class="wallet-breakdown-left">
-              <span class="wallet-row-icon wallet-row-icon--cyan">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-              </span>
-              <span class="wallet-row-label">Maintenance</span>
-            </div>
-            <strong class="wallet-row-value">${formatCurrency(bill.maintenance)}</strong>
-          </div>
-
-          <div class="wallet-breakdown-row">
-            <div class="wallet-breakdown-left">
-              <span class="wallet-row-icon wallet-row-icon--yellow">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-              </span>
-              <span class="wallet-row-label">EB Charges</span>
-            </div>
-            <strong class="wallet-row-value">${formatCurrency(bill.eb_charges)}</strong>
-          </div>
-
-          <div class="wallet-breakdown-row wallet-breakdown-row--total">
-            <div class="wallet-breakdown-left">
-              <span class="wallet-row-icon wallet-row-icon--slate">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>
-              </span>
-              <span class="wallet-row-label wallet-row-label--total">Month Total <span class="wallet-month-sub">(${escapeHtml(formattedMonth)})</span></span>
-            </div>
-            <strong class="wallet-row-value wallet-row-value--total">${formatCurrency(monthTotal)}</strong>
-          </div>
-
-          <div class="wallet-breakdown-row">
-            <div class="wallet-breakdown-left">
-              <span class="wallet-row-icon wallet-row-icon--slate">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-              </span>
-              <span class="wallet-row-label">Billed Days</span>
-            </div>
-            <span class="wallet-days-badge">${escapeHtml(String(bill.billed_days ?? "-"))} / ${escapeHtml(String(bill.total_days_in_month ?? "-"))} days</span>
-          </div>
-        </div>
-      `;
-    }
-
+    if (!state.bills.some((b) => b.shop_id === shopId)) return;
+    hideDashTip();
+    dashPanelShopId = shopId;
+    renderShopPanel();
     openModal("shop-financial-modal");
+    document.getElementById("shop-financial-modal-body").scrollTop = 0;
+  }
+
+  // The charges of one bill, in the same order everywhere.
+  function getBillCharges(bill) {
+    const order = ["rent", "cash", "gst", "maint", "eb", "other"];
+    return getRevenueParts([bill], Number(bill.monthly_total || 0))
+      .filter((p) => Math.abs(p.value) > 0.004)
+      .sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+  }
+
+  // The pop-up with everything about one shop.
+  function renderShopPanel() {
+    const bill = state.bills.find((b) => b.shop_id === dashPanelShopId);
+    if (!bill) {
+      closeModal("shop-financial-modal");
+      return;
+    }
+    const month = state.billingMonth;
+    const total = Number(bill.monthly_total || 0);
+    const paid = getBillPaidAmount(bill);
+    const balance = getBillPendingBalance(bill);
+    // Taken from the balance so the amounts always add up to it.
+    const fromEarlier = round2(balance + paid - total);
+    const isDue = balance > 0.01;
+
+    const names = { gst: "GST (18%)" };
+    const signed = (value) => `${value < -0.004 ? "\u2212" : ""}${plainMoney(Math.abs(value))}`;
+    const row = (label, value, icon = "") => `<li>${icon}<span>${label}</span><b>${signed(value)}</b></li>`;
+    const charges = getBillCharges(bill).map((p) => row(names[p.key] || p.label, p.value, chargeIcon(p.key)));
+    if (Math.abs(fromEarlier) > 0.01) charges.push(row(fromEarlier > 0 ? "From earlier months" : "Credit from earlier months", fromEarlier));
+    if (balance < -0.01) charges.push(row("Paid too much", -balance));
+
+    const days = Number(bill.total_days_in_month || getDaysInMonth(month));
+    const billedDays = Number(bill.billed_days ?? days);
+    const [label, amount] = isDue ? ["Pending", balance] : paid > 0.01 ? ["Fully paid", paid] : ["Nothing to pay", 0];
+
+    document.getElementById("shop-financial-modal-title").textContent = bill.shop_name || "Shop";
+    document.getElementById("shop-financial-modal-sub").textContent = [
+      withBranch((bill.shop_numbers || []).join(", "), bill),
+      formatMonthFull(month),
+    ]
+      .filter(Boolean)
+      .join(", ");
+    // The green box already says that it is paid.
+    document.getElementById("shop-financial-modal-status").innerHTML = isDue ? shopStatusHtml(bill) : "";
+    document.getElementById("shop-financial-modal-body").innerHTML = `
+      <div class="shop-pop-main${isDue ? "" : " is-paid"}">
+        <span>${label}</span>
+        <strong class="dash-money">${plainMoney(amount)}</strong>
+        ${isFlaggedBill(bill) ? `<p>${flagHtml()}${flagReason(bill)}</p>` : ""}
+      </div>
+      <ul class="shop-pop-charges">${charges.join("")}</ul>
+      ${billedDays < days ? `<p class="shop-pop-days">Billed for ${billedDays} of ${days} days</p>` : ""}
+      ${isDue ? `<p class="shop-pop-paid"><span>Paid so far</span><span><b>${plainMoney(paid)}</b> of <b>${plainMoney(round2(balance + paid))}</b></span></p>` : ""}`;
+
+    // With "Both" the shop can be in the other branch, so its bill is opened from the page of that branch.
+    const canOpen = !showsAllBranches() && canSeeBillPayments();
+    const foot = document.getElementById("shop-financial-modal-foot");
+    foot.classList.toggle("hidden", !canOpen);
+    foot.innerHTML = canOpen ? `<button type="button" class="is-main" data-panel-open="bill">Open bill</button>` : "";
+  }
+
+  function initShopPanel() {
+    document.getElementById("shop-financial-modal-foot").addEventListener("click", (e) => {
+      if (e.target.closest("[data-panel-open=bill]")) openBillView(dashPanelShopId);
+    });
+    document.getElementById("bill-view-modal").addEventListener("click", (e) => {
+      const target = e.target.closest("[data-bill-view]")?.dataset.billView;
+      if (target === "back") closeModal("bill-view-modal");
+      if (target === "close") closeBillAndShop();
+      if (target === "retry") loadBillPayments();
+      if (target === "edit") openShopBillingDashboard(billView.shopId).catch((err) => showToast(err.message, "error"));
+    });
+  }
+
+  // --- The opened bill: the charges and how it was paid ---
+  const PAY_ICONS = {
+    Cash: CHARGE_ICONS.cash,
+    UPI: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18h2"/>',
+    Card: '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 9.5h19M6.5 15h4"/>',
+    "Bank transfer": '<path d="M3 9.5 12 4l9 5.5zM5.5 10v7M10 10v7M14 10v7M18.5 10v7M3.5 20h17"/>',
+  };
+  const billView = { shopId: "", month: "", paid: 0, payments: null, error: "", loadId: 0 };
+
+  // Only the MD sees how a bill was paid, until the MD gives a role more on the Access page.
+  // Money is never collected here, only on the Collections page.
+  function canSeeBillPayments() {
+    const { billing, payment_details: level = "none" } = getEffectivePermissions();
+    return billing !== "none" && level !== "none";
+  }
+
+  const isBillViewOpen = () => !document.getElementById("bill-view-modal").classList.contains("hidden");
+  const getBillViewBill = () =>
+    state.bills.find((b) => b.shop_id === billView.shopId && b.billing_month === billView.month);
+
+  function openBillView(shopId) {
+    Object.assign(billView, { shopId, month: state.billingMonth });
+    if (!getBillViewBill()) return;
+    loadBillPayments();
+    openModal("bill-view-modal");
+    document.getElementById("bill-view-body").scrollTop = 0;
+  }
+
+  // The bill lies on top of the shop, so both leave together, with one step back for each in the browser.
+  function closeBillAndShop() {
+    const isTop = window.history.state?.modalId === "bill-view-modal";
+    closeModal("bill-view-modal", true);
+    closeModal("shop-financial-modal", true);
+    if (!isTop) return;
+    _ignoringGlobalPopstate = true;
+    window.history.go(-2);
+  }
+
+  async function loadBillPayments() {
+    const loadId = (billView.loadId += 1);
+    Object.assign(billView, { payments: null, error: "", paid: getBillPaidAmount(getBillViewBill()) });
+    renderBillView();
+    const params = new URLSearchParams({ shop_id: billView.shopId, billing_month: billView.month });
+    let answer = null;
+    let error = "";
+    try {
+      answer = await apiRequest(`${API_BASE}/payments/of-bill?${params}`, { showLoader: false, cache: "no-store" });
+    } catch (err) {
+      error = err.message || "Request failed";
+    }
+    if (loadId !== billView.loadId) return;
+    Object.assign(billView, { payments: answer?.items || [], error });
+    if (isBillViewOpen()) renderBillView();
+  }
+
+  // After a payment or a change in the bill the payments are read again.
+  function refreshBillView() {
+    const bill = getBillViewBill();
+    if (!bill || !canSeeBillPayments()) closeModal("bill-view-modal");
+    else if (Math.abs(getBillPaidAmount(bill) - billView.paid) > 0.004) loadBillPayments();
+    else renderBillView();
+  }
+
+  function getBillPaymentRows(paid) {
+    const rows = billView.payments.map((p) => ({
+      how: getPaidHowText(p).replace(/^UPI.*/, "UPI"),
+      when: p.received_at ? `${graphDateLabel(paymentDay(p))}, ${formatCollectionTime(p.received_at)}` : "Not recorded",
+      who: p.collector || "Not recorded",
+      amount: Number(p.total || 0),
+    }));
+    // Money from an Excel file, or from before payments were saved one by one.
+    const missing = round2(paid - sumOf(rows, (row) => row.amount));
+    if (Math.abs(missing) > 0.01) {
+      rows.push({ how: missing > 0 ? "Not recorded" : "Lowered in the bill", when: "Not recorded", who: "Not recorded", amount: missing });
+    }
+    return rows;
+  }
+
+  function billPaymentsHtml(paid) {
+    if (!billView.payments) return `<h4>Payments</h4><p class="bill-view-note" role="status">Loading the payments.</p>`;
+    if (billView.error) {
+      return `<h4>Payments</h4><p class="bill-view-note" role="alert">The payments could not be loaded. ${escapeHtml(billView.error)} <button type="button" data-bill-view="retry">Try again</button></p>`;
+    }
+    const rows = getBillPaymentRows(paid);
+    const parts = rows.filter((row) => row.amount > 0).length;
+    if (!rows.length) return `<h4>Payments</h4><p class="bill-view-note">Nothing is paid yet.</p>`;
+    let no = 0;
+    return `
+      <h4>Paid in ${parts} ${parts === 1 ? "part" : "parts"}</h4>
+      <table class="bill-view-table">
+        <thead><tr><th scope="col">Part</th><th scope="col">Date and time</th><th scope="col">Paid by</th><th scope="col">Paid to</th><th scope="col">Amount</th></tr></thead>
+        <tbody>
+          ${rows
+            .map(
+              (row) => `
+          <tr>
+            <td class="is-no">${row.amount > 0 ? (no += 1) : ""}</td>
+            <td class="is-when">${row.when}</td>
+            <td class="is-how"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PAY_ICONS[row.how] || CHARGE_ICONS.other}</svg>${escapeHtml(row.how)}</td>
+            <td class="is-who">${escapeHtml(row.who)}</td>
+            <td class="is-amount">${row.amount < 0 ? "\u2212" : ""}${plainMoney(Math.abs(row.amount))}</td>
+          </tr>`
+            )
+            .join("")}
+        </tbody>
+      </table>`;
+  }
+
+  function renderBillView() {
+    const bill = getBillViewBill();
+    const paid = getBillPaidAmount(bill);
+    const balance = getBillPendingBalance(bill);
+    const fromEarlier = round2(balance + paid - Number(bill.monthly_total || 0));
+    const charges = getBillCharges(bill);
+    if (Math.abs(fromEarlier) > 0.01) charges.push({ key: "other", label: fromEarlier > 0 ? "Earlier months" : "Earlier credit", value: fromEarlier });
+    const totals = [
+      ["Bill total", round2(balance + paid)],
+      ["Paid", paid],
+      [balance < -0.01 ? "Paid too much" : "Pending", Math.abs(balance)],
+    ];
+
+    document.getElementById("bill-view-title").textContent = bill.shop_name || "Shop";
+    document.getElementById("bill-view-sub").textContent = [(bill.shop_numbers || []).join(", "), formatMonthFull(billView.month)].filter(Boolean).join(", ");
+    document.getElementById("bill-view-status").innerHTML = shopStatusHtml(bill);
+    document.getElementById("bill-view-body").innerHTML = `
+      <dl class="bill-view-totals">${totals.map(([label, amount]) => `<div><dt>${label}</dt><dd>${plainMoney(amount)}</dd></div>`).join("")}</dl>
+      <ul class="bill-view-charges">
+        ${charges.map((p) => `<li>${chargeIcon(p.key)}<span>${p.label}</span><b>${p.value < 0 ? "\u2212" : ""}${plainMoney(Math.abs(p.value))}</b></li>`).join("")}
+      </ul>
+      ${billPaymentsHtml(paid)}`;
+    document.getElementById("bill-view-edit").classList.toggle("hidden", !canEditBills());
   }
 
   // --- Excel Upload ---
@@ -1556,14 +2915,6 @@
 
     initShopImportConflictModal();
 
-    document.addEventListener("click", (e) => {
-      if (!e.target.closest("#col-cat-popover") && !e.target.closest("[data-col-cat-view-id]")) {
-        closeCategoryBreakdownPopover();
-      }
-    });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeCategoryBreakdownPopover();
-    });
   }
 
   const shopImportState = {
@@ -1954,14 +3305,6 @@
       }
     });
 
-    document.addEventListener("click", (e) => {
-      if (!e.target.closest("#col-cat-popover") && !e.target.closest("[data-col-cat-view-id]")) {
-        closeCategoryBreakdownPopover();
-      }
-    });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeCategoryBreakdownPopover();
-    });
   }
 
 
@@ -2015,7 +3358,8 @@
       }
     });
 
-    const totalVisible = state.shops.length;
+    const matchingShops = getMatchingShops();
+    const matchingSelected = matchingShops.filter((s) => state.selectedShopIds.has(s.id)).length;
     const selectedCount = state.selectedShopIds.size;
 
     const selectToggleBtn = document.getElementById("btn-toggle-shop-select");
@@ -2026,10 +3370,8 @@
       state.selectedShopIds.clear();
     }
     if (selectToggleBtn) {
-      selectToggleBtn.classList.toggle(
-        "hidden",
-        !canWriteShops || state.isShopSelectionMode
-      );
+      selectToggleBtn.classList.toggle("hidden", !canWriteShops);
+      selectToggleBtn.setAttribute("aria-pressed", String(state.isShopSelectionMode));
     }
     if (selectionControls) {
       selectionControls.classList.toggle(
@@ -2039,22 +3381,18 @@
     }
 
     const selectAllEl = document.getElementById("select-all-shops");
-    const selectAllLabel = document.getElementById("select-all-label");
     const deleteBtn = document.getElementById("btn-delete-selected-shops");
 
     if (selectAllEl) {
-      selectAllEl.disabled = totalVisible === 0;
-      selectAllEl.checked = totalVisible > 0 && selectedCount === totalVisible;
-      selectAllEl.indeterminate =
-        selectedCount > 0 && selectedCount < totalVisible;
-    }
-    if (selectAllLabel) {
-      selectAllLabel.textContent = `${selectedCount} / ${totalVisible}`;
+      selectAllEl.disabled = matchingShops.length === 0;
+      selectAllEl.checked = matchingShops.length > 0 && matchingSelected === matchingShops.length;
+      selectAllEl.indeterminate = matchingSelected > 0 && matchingSelected < matchingShops.length;
     }
     if (deleteBtn) {
-      deleteBtn.textContent = `Delete Selected (${selectedCount})`;
       deleteBtn.disabled = selectedCount === 0;
     }
+    document.getElementById("selected-shops-count").textContent =
+      selectedCount === 0 ? "Click the shops" : `${selectedCount} ${selectedCount === 1 ? "shop" : "shops"} selected`;
   }
 
   let newDataExpiryTimer = null;
@@ -2067,134 +3405,124 @@
     return ageMs >= 0 && ageMs <= 60000;
   }
 
+  function isShopVacated(shop) {
+    return (shop.agreement_status || "Active") === "Vacated";
+  }
+
+  // The shops that match both the filter and the search, on all pages.
+  function getMatchingShops() {
+    const statuses = state.shopStatusFilters || [];
+    const query = (state.shopSearchQuery || "").trim().toLowerCase();
+    return state.shops.filter((shop) => {
+      if (statuses.length && !statuses.includes(isShopVacated(shop) ? "vacated" : "active")) return false;
+      return `${shop.shop_name || ""} ${(shop.shop_numbers || []).join(" ")} ${shop.shop_numbers_raw || ""}`
+        .toLowerCase()
+        .includes(query);
+    });
+  }
+
   function renderShopsCards() {
     const countPill = document.getElementById("sidebar-shops-count");
     if (countPill) {
       countPill.textContent = String(state.shops.length);
     }
+    const vacatedCount = state.shops.filter(isShopVacated).length;
+    document.getElementById("shops-active-count").textContent = state.shops.length - vacatedCount;
+    document.getElementById("shops-vacated-count").textContent = vacatedCount;
+
+    clearTimeout(newDataExpiryTimer);
+    newDataExpiryTimer = null;
+
+    const matching = getMatchingShops();
+    const pageCount = Math.max(1, Math.ceil(matching.length / SHOPS_PER_PAGE));
+    state.shopPage = Math.max(1, Math.min(state.shopPage || 1, pageCount));
+    const pageStart = (state.shopPage - 1) * SHOPS_PER_PAGE;
+    renderShopPager("shops-pager", state.shopPage, matching.length, state.shopStatusFilters);
+    syncShopSelectionUI();
+
     const grid = document.getElementById("shops-card-grid");
-    if (newDataExpiryTimer) {
-      clearTimeout(newDataExpiryTimer);
-      newDataExpiryTimer = null;
-    }
-    if (state.shops.length === 0) {
-      state.selectedShopIds.clear();
-      syncShopSelectionUI();
-      grid.innerHTML = `<p class="muted">No shops found. Upload an Excel file or click "+ Add Shop".</p>`;
+    if (matching.length === 0) {
+      grid.innerHTML = `<div class="shop-overview-empty">${
+        state.shops.length === 0
+          ? "No shops yet. Add a shop or import an Excel file."
+          : "No shop matches the filter or the search."
+      }</div>`;
       return;
     }
 
-    const searchQ = (state.shopSearchQuery || "").trim().toLowerCase();
-    const visibleShops = state.shops.filter((s) => {
-      if (!searchQ) return true;
-      const hay = `${s.shop_name || ""} ${(s.shop_numbers || []).join(" ")} ${s.shop_numbers_raw || ""}`.toLowerCase();
-      return hay.includes(searchQ);
-    });
-
-    if (visibleShops.length === 0) {
-      grid.innerHTML = `<p class="muted">No matching shops found.</p>`;
-      syncShopSelectionUI();
-      return;
-    }
-
-    const storefrontThemes = [
-      "shop-storefront--rose",
-      "shop-storefront--indigo",
-      "shop-storefront--mint",
-      "shop-storefront--amber",
-      "shop-storefront--violet",
-      "shop-storefront--cyan",
-    ];
-    const STOREFRONT_SVG = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`;
-
+    const selecting = state.isShopSelectionMode;
     let minRemainingMs = Infinity;
-    grid.innerHTML = visibleShops
-      .map((shop, idx) => {
-        const isSelected =
-          state.isShopSelectionMode && state.selectedShopIds.has(shop.id);
-        const checkboxHtml = state.isShopSelectionMode
-          ? `<input
-                type="checkbox"
-                class="shop-select-checkbox"
-                aria-label="Select ${escapeHtml(shop.shop_name)}"
-                ${isSelected ? "checked" : ""}
-              />`
-          : "";
-        const hasNewData = isShopRecentlyUpdated(shop);
-        if (hasNewData) {
-          const remaining =
-            60000 - (Date.now() - new Date(shop.last_updated_at).getTime());
-          if (remaining > 0 && remaining < minRemainingMs) {
-            minRemainingMs = remaining;
-          }
+    grid.innerHTML = matching
+      .slice(pageStart, pageStart + SHOPS_PER_PAGE)
+      .map((shop) => {
+        const name = escapeHtml(shop.shop_name);
+        const isVacated = isShopVacated(shop);
+        const isSelected = selecting && state.selectedShopIds.has(shop.id);
+        const isNew = isShopRecentlyUpdated(shop);
+        if (isNew) {
+          const remaining = 60000 - (Date.now() - new Date(shop.last_updated_at).getTime());
+          if (remaining > 0) minRemainingMs = Math.min(minRemainingMs, remaining);
         }
-        const isVacated = (shop.agreement_status || "Active") === "Vacated";
         const shopNums = (shop.shop_numbers || []).join(", ") || shop.shop_numbers_raw || "-";
-        const themeClass = storefrontThemes[idx % storefrontThemes.length];
-        const statusBadgeHtml = isVacated
-          ? `<span class="shop-status-pill shop-status-pill--vacated"><span class="shop-status-pill-dot"></span>Vacated</span>`
-          : `<span class="shop-status-pill shop-status-pill--active"><span class="shop-status-pill-dot"></span>Active</span>`;
-
         return `
-        <article class="shop-card ${isVacated ? "shop-card--vacated" : "shop-card--active"}${isSelected ? " shop-card-selected" : ""}" data-shop-id="${escapeHtml(shop.id)}" tabindex="0" role="button" aria-label="Shop ${escapeHtml(shop.shop_name)}">
-          <div class="shop-card-left">
-            <span class="shop-storefront-badge ${themeClass}" aria-hidden="true">${STOREFRONT_SVG}</span>
-            <div class="shop-card-text">
-              <h3 class="shop-card-title" title="${escapeHtml(shop.shop_name)}">${escapeHtml(shop.shop_name)}${hasNewData ? `<span class="new-data-badge">NEW</span>` : ""}</h3>
-              <p class="shop-card-num">${escapeHtml(shopNums)}</p>
-            </div>
+        <article class="shop-tile${isVacated ? " is-vacated" : ""}${isSelected ? " is-selected" : ""}" data-shop-id="${escapeHtml(shop.id)}" tabindex="0" role="button" aria-label="${selecting ? `Select ${name}` : name}, ${isVacated ? "vacated" : "active"}"${selecting ? ` aria-pressed="${isSelected}"` : ""}>
+          <span class="shop-tile-picture" aria-hidden="true"><svg><use href="#shop-picture-${isVacated ? "closed" : "open"}"/></svg></span>
+          <div class="shop-tile-text">
+            <h3 title="${name}">${name}</h3>
+            <p>${escapeHtml(shopNums)}</p>
+            <span class="shop-tile-status"><i></i>${isVacated ? "Vacated" : "Active"}</span>${isNew ? '<span class="shop-tile-new">New</span>' : ""}
           </div>
-          <div class="shop-card-right">
-            ${statusBadgeHtml}
-            ${checkboxHtml}
-          </div>
+          ${selecting ? `<span class="shop-tile-check" aria-hidden="true">${ICON_CHECK_SVG}</span>` : ""}
         </article>`;
       })
       .join("");
 
     if (minRemainingMs < Infinity) {
-      newDataExpiryTimer = setTimeout(() => {
-        renderShopsCards();
-      }, minRemainingMs + 250);
+      newDataExpiryTimer = setTimeout(renderShopsCards, minRemainingMs + 250);
     }
+  }
 
-    syncShopSelectionUI();
-
-    grid.querySelectorAll(".shop-select-checkbox").forEach((checkbox) => {
-      checkbox.addEventListener("click", (e) => {
-        e.stopPropagation();
-      });
-      checkbox.addEventListener("change", (e) => {
-        const card = checkbox.closest(".shop-card");
-        const shopId = card.dataset.shopId;
-        if (checkbox.checked) {
-          state.selectedShopIds.add(shopId);
-          card.classList.add("shop-card-selected");
-        } else {
-          state.selectedShopIds.delete(shopId);
-          card.classList.remove("shop-card-selected");
-        }
-        syncShopSelectionUI();
-      });
-    });
-
-    grid.querySelectorAll(".shop-card").forEach((card) => {
-      card.addEventListener("click", (e) => {
-        if (e.target.closest(".shop-select-checkbox")) {
-          return;
-        }
-        if (state.isShopSelectionMode) {
-          const cb = card.querySelector(".shop-select-checkbox");
-          if (cb) {
-            cb.checked = !cb.checked;
-            cb.dispatchEvent(new Event("change"));
-          }
-          return;
-        }
-        const shopId = card.dataset.shopId;
+  function initShopsList() {
+    const grid = document.getElementById("shops-card-grid");
+    const openOrSelect = (tile) => {
+      const shopId = tile.dataset.shopId;
+      if (!state.isShopSelectionMode) {
         const shop = state.shops.find((s) => s.id === shopId);
         if (shop) openShopViewModal(shop);
-      });
+        return;
+      }
+      const isSelected = !state.selectedShopIds.has(shopId);
+      if (isSelected) state.selectedShopIds.add(shopId);
+      else state.selectedShopIds.delete(shopId);
+      tile.classList.toggle("is-selected", isSelected);
+      tile.setAttribute("aria-pressed", String(isSelected));
+      syncShopSelectionUI();
+    };
+    grid.addEventListener("click", (e) => {
+      const tile = e.target.closest(".shop-tile");
+      if (tile) openOrSelect(tile);
+    });
+    grid.addEventListener("keydown", (e) => {
+      const tile = e.target.closest(".shop-tile");
+      if (!tile || (e.key !== "Enter" && e.key !== " ")) return;
+      e.preventDefault();
+      openOrSelect(tile);
+    });
+
+    const shopSearchEl = document.getElementById("shop-search-input");
+    shopSearchEl.addEventListener("input", () => {
+      state.shopSearchQuery = shopSearchEl.value;
+      state.shopPage = 1;
+      renderShopsCards();
+    });
+    initShopFilter("shops-status-filter", (statuses) => {
+      state.shopStatusFilters = statuses;
+      state.shopPage = 1;
+      renderShopsCards();
+    });
+    initShopPager("shops-pager", "tab-shops", (page) => {
+      state.shopPage = page;
+      renderShopsCards();
     });
   }
 
@@ -2221,62 +3549,704 @@
     }
   }
 
-  function openShopViewModal(shop) {
-    state.activeShopModalId = shop.id;
-    document.getElementById("shop-modal-title").textContent = shop.shop_name;
-    document.getElementById("shop-view-container").classList.remove("hidden");
-    document.getElementById("shop-form").classList.add("hidden");
-    syncShopDockState(false, false);
+  // --- Shop window: one form for adding, looking at and editing a shop ---
+  const SHOP_WINDOW_FIELDS = {
+    "shop-name": "shop_name",
+    "shop-agreement-date": "agreement_date",
+    "shop-size": "shop_size",
+    "shop-owner-name": "owner_name",
+    "shop-owner-id-proof": "owner_id_proof",
+    "shop-contact": "contact_number",
+    "shop-email": "email_id",
+    "shop-address": "address",
+    "shop-gst-number": "gst_number",
+    "shop-advance": "advance_amount",
+    "shop-fixed-rs": "fixed_rs_licensing_fee",
+    "shop-rev-share": "revenue_share_percent",
+    "shop-default-gst": "default_gst_licensing_fee",
+    "shop-default-maint": "default_maintenance",
+  };
+  const SHOP_REQUIRED_FIELDS = [
+    ["shop-numbers-raw", "shop number"],
+    ["shop-name", "shop name"],
+    ["shop-agreement-date", "joining date"],
+    ["shop-menu-highlights", "menu"],
+    ["shop-owner-id-proof", "Aadhaar number"],
+    ["shop-address", "address"],
+  ];
+  const SHOP_AGREEMENT_MONTHS = 11;
+  const SHOP_SAVED_MS = 1200;
+  let shopSavedTimer = null;
 
-    const maintText =
-      shop.default_maintenance !== null && shop.default_maintenance !== undefined
-        ? formatCurrency(shop.default_maintenance)
-        : "Missing (Alert Active)";
+  let shopMenu = null;
 
-    const recentFields = new Set(
-      isShopRecentlyUpdated(shop) ? shop.last_updated_fields || [] : []
-    );
+  function isShopWindowEditing() {
+    return document.getElementById("shop-win").dataset.mode !== "view";
+  }
 
-    const details = [
-      ["Shop Name", shop.shop_name, false, "shop_name"],
-      ["Shop Numbers", (shop.shop_numbers || []).join(", ") || shop.shop_numbers_raw || "-", false, "shop_numbers"],
-      ["Owner Name", shop.owner_name || "-", false, "owner_name"],
-      ["ID Proof", shop.owner_id_proof || "-", false, "owner_id_proof"],
-      ["Address", shop.address || "-", true, "address"],
-      ["Contact Number", shop.contact_number || "Not provided", false, "contact_number"],
-      ["Email ID", shop.email_id || "-", false, "email_id"],
-      ["GST Number", shop.gst_number || "-", false, "gst_number"],
-      ["Shop Size", shop.shop_size || "-", false, "shop_size"],
-      ["Menu Highlights", shop.menu_highlights || "-", true, "menu_highlights"],
-      ["Agreement Date", shop.agreement_date || "-", false, "agreement_date"],
-      ["11-Month Expiry Date", shop.agreement_expiry_date || "-", false, "agreement_expiry_date"],
-      ["Agreement Status", shop.agreement_status || "-", false, "agreement_status"],
-      ["Advance Amount", formatCurrency(shop.advance_amount ?? 0), false, "advance_amount"],
-      ["Fixed RS Fee", formatCurrency(shop.fixed_rs_licensing_fee ?? 0), false, "fixed_rs_licensing_fee"],
-      ["Revenue Share %", `${Number(shop.revenue_share_percent || 0).toFixed(2)}%`, false, "revenue_share_percent"],
-      ["Default GST Fee", formatCurrency(shop.default_gst_licensing_fee ?? 0), false, "default_gst_licensing_fee"],
-      ["Default Maintenance", maintText, false, "default_maintenance"],
-    ];
+  function splitFoods(text) {
+    return String(text || "")
+      .split(/[,;\n]+/)
+      .map((food) => food.trim())
+      .filter(Boolean);
+  }
 
-    const customEntries = Object.entries(shop.custom_fields || {});
-    customEntries.forEach(([k, v]) => {
-      details.push([k, String(v), false, k]);
+  // Same rule as the server: 11 months later, or the last day of that month if it is shorter.
+  function getVacateDate(joiningDate) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(joiningDate || "")) return "";
+    const [year, month, day] = joiningDate.split("-").map(Number);
+    const lastDay = new Date(Date.UTC(year, month + SHOP_AGREEMENT_MONTHS, 0)).getUTCDate();
+    return new Date(Date.UTC(year, month - 1 + SHOP_AGREEMENT_MONTHS, Math.min(day, lastDay)))
+      .toISOString()
+      .slice(0, 10);
+  }
+
+  function fillShopWindow(shop, mode) {
+    const isView = mode === "view";
+    document.getElementById("shop-win").dataset.mode = mode;
+    document.getElementById("shop-modal-title").textContent = {
+      add: "Add shop",
+      edit: "Edit shop",
+      view: "Shop details",
+    }[mode];
+    document.getElementById("btn-save-shop").textContent = mode === "add" ? "Add shop" : "Save shop";
+    document.getElementById("shop-form-id").value = shop?.id ?? "";
+
+    Object.entries(SHOP_WINDOW_FIELDS).forEach(([id, key]) => {
+      const el = document.getElementById(id);
+      const isNumber = el.dataset.type === "number";
+      let value = shop?.[key] ?? (isNumber && key !== "default_maintenance" ? 0 : "");
+      if (isView && value !== "") {
+        if (isNumber) value = Number(value).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+        else if (el.dataset.type === "date") value = graphDateLabel(value);
+        else if (key === "owner_id_proof") value = hideIdProof(value);
+      }
+      el.type = isView ? "text" : el.dataset.type;
+      el.readOnly = isView;
+      el.placeholder = isView ? "Not given" : "";
+      el.value = value;
+      el.title = isView ? value : "";
     });
 
-    document.getElementById("shop-view-grid").innerHTML = details
-      .map(([label, val, full, fieldKey]) => {
-        const isNew = recentFields.has(fieldKey);
-        return `
-        <div class="shop-detail-item${full ? " span-2" : ""}${isNew ? " shop-detail-item-new" : ""
-          }">
-          <span>${escapeHtml(label)}${isNew ? `<span class="new-data-badge">NEW DATA</span>` : ""
-          }</span>
-          <strong>${escapeHtml(val)}</strong>
-        </div>`;
-      })
-      .join("");
+    const status = document.getElementById("shop-status-text");
+    status.value = shop?.agreement_status || "";
+    status.closest(".shop-win-field").classList.toggle("hidden", !shop);
 
+    const recent = new Set(
+      isView && isShopRecentlyUpdated(shop) ? shop.last_updated_fields || [] : []
+    );
+    document.querySelectorAll("#shop-form [data-shop-field]").forEach((field) => {
+      field.classList.toggle("is-new", recent.has(field.dataset.shopField));
+      field.classList.remove("is-missing");
+    });
+    document.getElementById("shop-form-message").textContent = "";
+
+    // Extra columns that came with an Excel upload.
+    const others = isView ? Object.entries(shop.custom_fields || {}) : [];
+    const otherBox = document.getElementById("shop-other-details");
+    otherBox.classList.toggle("hidden", others.length === 0);
+    otherBox.innerHTML = `<h4>Other details</h4>${others
+      .map(
+        ([label, value]) =>
+          `<label class="shop-win-field${recent.has(label) ? " is-new" : ""}">${escapeHtml(label)}<input type="text" readonly value="${escapeHtml(String(value))}" /></label>`
+      )
+      .join("")}`;
+
+    shopMenu.reset(shop?.menu_highlights ?? "");
+    renderShopNameWarning();
+    renderAadhaarWarning(document.getElementById("shop-owner-id-proof"), shop?.owner_id_proof);
+    document.getElementById("shop-form").scrollTop = 0;
+  }
+
+  function openShopViewModal(shop) {
+    state.activeShopModalId = shop.id;
+    syncShopDockState(false, false);
+    fillShopWindow(shop, "view");
+    document.getElementById("shop-numbers-select").classList.add("hidden");
+    const numInput = document.getElementById("shop-numbers-raw");
+    numInput.classList.remove("hidden");
+    numInput.readOnly = true;
+    numInput.value = (shop.shop_numbers || []).join(", ") || shop.shop_numbers_raw || "-";
+    renderShopPreview();
     openModal("shop-modal");
+  }
+
+  // --- Food list for the Menu box ---
+  // Wrong spellings and other names: see food-search.js, which the enquiry form of the customers uses too.
+  const { COMMON_WORDS: COMMON_FOOD_WORDS, toKey: foodKey, getNames: foodNames } = window.FoodSearch;
+  const findFood = (name) => window.FoodSearch.find(state.foods || [], name);
+  const searchFoods = (text, isExact) => window.FoodSearch.search(state.foods, text, isExact);
+
+  // From 0 to 1: how many pairs of letters two names share.
+  function nameLikeness(a, b) {
+    const pairs = (text) => Array.from({ length: Math.max(0, text.length - 1) }, (_, i) => text.slice(i, i + 2));
+    const left = pairs(a);
+    const right = pairs(b);
+    const total = left.length + right.length;
+    const shared = left.filter((pair) => {
+      const at = right.indexOf(pair);
+      if (at >= 0) right.splice(at, 1);
+      return at >= 0;
+    }).length;
+    return total ? (2 * shared) / total : 0;
+  }
+
+  function getCloseFoods(name) {
+    const key = foodKey(name);
+    if (key.length < 3) return [];
+    const words = key.split(" ").filter((word) => word.length > 2 && !COMMON_FOOD_WORDS.has(word));
+    const score = (food) =>
+      Math.max(
+        ...foodNames(food).map((n) => {
+          const other = foodKey(n);
+          const likeness = nameLikeness(key, other);
+          return words.some((word) => other.split(" ").includes(word)) ? 0.6 + 0.4 * likeness : likeness;
+        })
+      );
+    return (state.foods || [])
+      .map((food) => [score(food), food])
+      .filter(([s]) => s >= 0.6)
+      .sort((a, b) => b[0] - a[0])
+      .slice(0, 3)
+      .map(([, food]) => food);
+  }
+
+  async function loadFoods() {
+    try {
+      const [foods, categories] = await Promise.all([
+        apiRequest(`${API_BASE}/foods`, { showLoader: false }),
+        // Without them the types come from the foods.
+        apiRequest(`${API_BASE}/foods/categories`, { showLoader: false }).catch(() => []),
+      ]);
+      state.foods = foods;
+      state.foodCategories = categories;
+    } catch (err) {
+      // Without the list the Menu boxes still take typed foods.
+      state.foods = null;
+    }
+    foodPickers.forEach((picker) => picker.refreshList());
+  }
+
+  // The types of menu, also the ones that have no food yet. "Other" comes last.
+  function getFoodCategories() {
+    const names = [...(state.foodCategories || []), ...(state.foods || []).map((food) => food.category)];
+    const types = [...new Set(names)];
+    return [...types.filter((type) => type !== "Other"), ...types.filter((type) => type === "Other")];
+  }
+
+  const foodPickers = [];
+
+  // A Menu box: chips, the list of foods, and "Others" for a food that is not in the list.
+  // The page holds #<prefix>-field with the hidden #<prefix>-highlights and #<prefix>-chips.
+  function createFoodPicker(
+    prefix,
+    { canEdit, onChange, setMessage, getCategory = () => "", describeFood = null, onOpen = () => {}, staysOpen = () => false }
+  ) {
+    const el = (part) => document.getElementById(`${prefix}-${part}`);
+    const field = el("field");
+    const stored = el("highlights");
+    const chips = el("chips");
+    chips.innerHTML = `<input type="text" id="${prefix}-input" class="shop-win-food-input" role="combobox" aria-expanded="false" aria-controls="${prefix}-list" aria-autocomplete="list" autocomplete="off" />`;
+    chips.insertAdjacentHTML(
+      "afterend",
+      `<div id="${prefix}-list" class="food-panel food-list hidden" role="listbox" aria-label="Foods"></div>
+      <div id="${prefix}-new" class="food-panel food-new hidden" role="group" aria-label="New food">
+        <div>
+          <label class="food-new-name">Food name<input type="text" id="${prefix}-new-name" maxlength="60" autocomplete="off" /></label>
+          <div class="food-new-same"></div>
+        </div>
+        <div class="food-new-where">
+          <p>Where does it belong?</p>
+          <div class="food-new-categories"></div>
+        </div>
+        <div class="food-new-actions">
+          <button type="button" class="food-new-back">Back</button>
+          <button type="button" class="food-new-save" disabled>Save food</button>
+        </div>
+      </div>`
+    );
+    const input = el("input");
+    const list = el("list");
+    const panel = el("new");
+    const nameInput = el("new-name");
+    const sameBox = panel.querySelector(".food-new-same");
+    const whereBox = panel.querySelector(".food-new-where");
+    const categoryBox = panel.querySelector(".food-new-categories");
+    const saveBtn = panel.querySelector(".food-new-save");
+    const isListOpen = () => !list.classList.contains("hidden");
+    const isAdding = () => !panel.classList.contains("hidden");
+    const getOptions = () => [...list.querySelectorAll("[role=option]")];
+
+    const getFoods = () => splitFoods(stored.value);
+
+    function render() {
+      const foods = getFoods();
+      chips.querySelectorAll(":scope > span").forEach((chip) => chip.remove());
+      input.insertAdjacentHTML(
+        "beforebegin",
+        foods
+          .map(
+            (food, i) =>
+              `<span>${escapeHtml(food)}<button type="button" data-food-index="${i}" aria-label="Remove ${escapeHtml(food)}">&times;</button></span>`
+          )
+          .join("")
+      );
+      const isView = !canEdit();
+      input.readOnly = isView;
+      input.classList.toggle("hidden", isView && foods.length > 0);
+      input.placeholder = isView ? "Not given" : foods.length ? "Add a food" : "Choose or type a food";
+    }
+
+    function setFoods(foods) {
+      stored.value = foods
+        .filter((food, i) => foods.findIndex((other) => other.toLowerCase() === food.toLowerCase()) === i)
+        .join(", ");
+      render();
+      onChange();
+    }
+
+    function reset(text = "") {
+      stored.value = text;
+      input.value = "";
+      close();
+      render();
+    }
+
+    function close() {
+      list.classList.add("hidden");
+      panel.classList.add("hidden");
+      input.setAttribute("aria-expanded", "false");
+      input.removeAttribute("aria-activedescendant");
+    }
+
+    function openList() {
+      if (!canEdit() || !state.foods || isAdding()) return;
+      onOpen();
+      const groups = new Map();
+      const category = input.value.trim() ? "" : getCategory();
+      searchFoods(input.value).forEach((food) => {
+        if (category && food.category !== category) return;
+        if (!groups.has(food.category)) groups.set(food.category, []);
+        groups.get(food.category).push(food);
+      });
+      const picked = new Set(getFoods().map(foodKey));
+      let count = 0;
+      const option = (food) => `
+        <button type="button" id="${prefix}-option-${count++}" role="option" tabindex="-1" aria-selected="false" data-food="${escapeHtml(food.name)}"${picked.has(foodKey(food.name)) ? ' class="is-picked"' : ""}>
+          ${escapeHtml(food.name)}
+          ${describeFood ? describeFood(food) : food.other_names.length ? `<small>Also ${escapeHtml(food.other_names.join(", ").toLowerCase())}</small>` : ""}
+        </button>`;
+      const found = [...groups]
+        .map(([name, foods]) => `${category ? "" : `<p>${escapeHtml(name)}</p>`}${foods.map(option).join("")}`)
+        .join("");
+      list.innerHTML = `
+        <div class="food-options">${found || `<p>${category ? "No food here yet. Add one with Others." : "This food is not in the list yet."}</p>`}</div>
+        <button type="button" id="${prefix}-option-${count}" role="option" tabindex="-1" aria-selected="false" class="food-others" data-food-others>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Others
+        </button>`;
+      list.classList.remove("hidden");
+      input.setAttribute("aria-expanded", "true");
+      // Enter takes the first food, but not one that is only related to the typed words.
+      markOption(input.value.trim() && (!found || searchFoods(input.value, true).length) ? 0 : -1);
+    }
+
+    function markOption(index) {
+      const options = getOptions();
+      options.forEach((option, i) => option.setAttribute("aria-selected", String(i === index)));
+      if (options[index]) {
+        input.setAttribute("aria-activedescendant", options[index].id);
+        options[index].scrollIntoView({ block: "nearest" });
+      } else {
+        input.removeAttribute("aria-activedescendant");
+      }
+    }
+
+    function pick(name) {
+      input.value = "";
+      close();
+      setFoods([...getFoods(), name]);
+    }
+
+    function openNewFood() {
+      // A typed food may belong anywhere, also when a type is chosen above the list.
+      const chosen = (!input.value.trim() && getCategory()) || "Other";
+      nameInput.value = input.value.trim();
+      input.value = "";
+      close();
+      const categories = getFoodCategories().filter((c) => c !== "Other");
+      categoryBox.innerHTML = [...categories, "Other"]
+        .map(
+          (category) =>
+            `<button type="button" data-food-category="${escapeHtml(category)}" aria-pressed="${category === chosen}">${escapeHtml(category)}</button>`
+        )
+        .join("");
+      panel.classList.remove("hidden");
+      renderCloseFoods();
+      nameInput.focus();
+    }
+
+    function renderCloseFoods() {
+      const closeFoods = getCloseFoods(nameInput.value.trim());
+      const wanted = closeFoods.map((food) => food.name).join("|");
+      if (sameBox.dataset.foods !== wanted) {
+        sameBox.dataset.foods = wanted;
+        const choice = (value, title, note = "") => `
+          <button type="button" data-food-same="${escapeHtml(value)}" aria-pressed="false"><i></i><span>${escapeHtml(title)}${note ? `<small>${escapeHtml(note)}</small>` : ""}</span></button>`;
+        sameBox.innerHTML = closeFoods.length
+          ? `<p>Is it the same as one of these?</p>${closeFoods
+              .map((food) =>
+                choice(
+                  food.name,
+                  `Yes, same as ${food.name.toLowerCase()}`,
+                  food.other_names.length ? `Also ${food.other_names.join(", ").toLowerCase()}` : ""
+                )
+              )
+              .join("")}${choice("", "No, it is a new food")}`
+          : "";
+      }
+      syncNewFood();
+    }
+
+    function syncNewFood() {
+      const chosen = sameBox.querySelector('[aria-pressed="true"]');
+      const isNew = !sameBox.dataset.foods || chosen?.dataset.foodSame === "";
+      whereBox.classList.toggle("hidden", !isNew);
+      saveBtn.disabled = !nameInput.value.trim() || (!isNew && !chosen);
+    }
+
+    async function saveNewFood() {
+      if (saveBtn.disabled) return;
+      const same = sameBox.querySelector('[aria-pressed="true"]')?.dataset.foodSame;
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Saving";
+      try {
+        const saved = await apiRequest(`${API_BASE}/foods`, {
+          method: "POST",
+          showLoader: false,
+          body: JSON.stringify({
+            name: nameInput.value,
+            ...(same
+              ? { same_as: same }
+              : { category: categoryBox.querySelector('[aria-pressed="true"]').dataset.foodCategory }),
+          }),
+        });
+        const at = state.foods.findIndex((food) => food.name === saved.name);
+        if (at >= 0) state.foods[at] = saved;
+        else state.foods.push(saved);
+        // The window may have been closed while the food was being saved.
+        if (isAdding()) {
+          setMessage("");
+          pick(saved.name);
+          input.focus();
+          close();
+        }
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        saveBtn.textContent = "Save food";
+        syncNewFood();
+      }
+    }
+
+    function addTyped() {
+      const typed = splitFoods(input.value);
+      input.value = "";
+      if (typed.length) setFoods([...getFoods(), ...typed]);
+    }
+
+    // Takes what is still typed when the window is saved. False: a food must be finished first.
+    function finishTyped() {
+      const typed = input.value.trim();
+      if (!isAdding() && (!typed || !state.foods)) {
+        addTyped();
+        return true;
+      }
+      const known = !isAdding() && findFood(typed);
+      if (known) {
+        pick(known.name);
+        return true;
+      }
+      if (!isAdding()) openNewFood();
+      setMessage("Please save the new food first, or press Back.");
+      return false;
+    }
+
+    chips.addEventListener("click", (e) => {
+      const remove = e.target.closest("[data-food-index]");
+      if (remove) {
+        const foods = getFoods();
+        foods.splice(Number(remove.dataset.foodIndex), 1);
+        setFoods(foods);
+      }
+      if (canEdit()) {
+        input.focus();
+        openList(); // The box may already have the cursor.
+      }
+    });
+    input.addEventListener("focus", openList);
+    input.addEventListener("input", openList);
+    input.addEventListener("keydown", (e) => {
+      if (!canEdit()) return;
+      if (e.key === "Backspace" && !input.value) {
+        setFoods(getFoods().slice(0, -1));
+        openList();
+      } else if (e.key === "Escape" && isListOpen() && !staysOpen()) {
+        e.stopPropagation();
+        close();
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (!isListOpen()) openList();
+        const options = getOptions();
+        const at = options.findIndex((option) => option.getAttribute("aria-selected") === "true");
+        const step = e.key === "ArrowDown" ? 1 : -1;
+        const next = at < 0 && step < 0 ? options.length - 1 : (at + step + options.length) % options.length;
+        if (options.length) markOption(next);
+      } else if (e.key === "Enter" || e.key === ",") {
+        e.preventDefault();
+        if (!state.foods) addTyped();
+        else if (isListOpen()) list.querySelector('[aria-selected="true"]')?.click();
+      }
+    });
+    // Keeps the cursor in the Menu box while the list is used with the mouse.
+    list.addEventListener("mousedown", (e) => {
+      if (e.target.closest("button")) e.preventDefault();
+    });
+    list.addEventListener("click", (e) => {
+      const option = e.target.closest("[role=option]");
+      if (!option) return;
+      if (option.hasAttribute("data-food-others")) {
+        openNewFood();
+        return;
+      }
+      pick(option.dataset.food);
+      input.focus();
+      close(); // The cursor may have come back from another button, which opens the list.
+    });
+    field.addEventListener("focusout", (e) => {
+      if (isListOpen() && !staysOpen() && !field.contains(e.relatedTarget)) close();
+    });
+
+    nameInput.addEventListener("input", renderCloseFoods);
+    panel.addEventListener("click", (e) => {
+      const choice = e.target.closest("[aria-pressed]");
+      if (choice) {
+        choice.parentElement.querySelectorAll("[aria-pressed]").forEach((other) => {
+          other.setAttribute("aria-pressed", String(other === choice));
+        });
+        syncNewFood();
+      } else if (e.target.closest(".food-new-save")) {
+        saveNewFood();
+      } else if (e.target.closest(".food-new-back")) {
+        input.value = nameInput.value.trim();
+        setMessage("");
+        close();
+        input.focus();
+      }
+    });
+    panel.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        panel.querySelector(".food-new-back").click();
+      } else if (e.key === "Enter" && e.target === nameInput) {
+        e.preventDefault();
+        saveNewFood();
+      }
+    });
+
+    const picker = {
+      focus: () => {
+        input.focus();
+        if (staysOpen()) openList();
+      },
+      open: openList,
+      clearTyped: () => {
+        input.value = "";
+      },
+      getFoods,
+      setFoods,
+      reset,
+      finishTyped,
+      refreshList: () => {
+        if (isListOpen() || (document.activeElement === input && !getFoods().length)) openList();
+      },
+    };
+    foodPickers.push(picker);
+    return picker;
+  }
+
+  function renderShopPreview() {
+    const value = (id) => document.getElementById(id).value.trim();
+    const shop = state.shops.find((s) => s.id === value("shop-form-id"));
+    const isView = !isShopWindowEditing();
+    const joining = isView ? shop?.agreement_date : value("shop-agreement-date");
+    const vacate = isView ? shop?.agreement_expiry_date : getVacateDate(joining);
+    const foods = splitFoods(value("shop-menu-highlights"));
+
+    document.getElementById("shop-preview-name").textContent = value("shop-name") || "Shop name";
+    document.getElementById("shop-preview-number").textContent = value("shop-numbers-raw");
+    document.getElementById("shop-preview-foods").innerHTML = foods.length
+      ? foods.map((food) => `<span>${escapeHtml(food)}</span>`).join("")
+      : '<span class="is-empty">No menu yet</span>';
+    document.getElementById("shop-preview-proof").textContent = hideIdProof(value("shop-owner-id-proof")) || "-";
+    document.getElementById("shop-preview-owner").textContent = value("shop-owner-name") || "-";
+
+    document.getElementById("shop-vacate-date").value = vacate ? graphDateLabel(vacate) : "";
+    document.getElementById("shop-vacate-date").placeholder = isView ? "Not given" : "Fills by itself";
+    document.getElementById("shop-preview-term").classList.toggle("is-empty", !vacate);
+    document.getElementById("shop-preview-join").textContent = vacate ? graphDateLabel(joining) : "-";
+    document.getElementById("shop-preview-vacate").textContent = vacate ? graphDateLabel(vacate) : "-";
+    const daysLeft = shop && vacate ? getDaysUntil(vacate) : null;
+    document.getElementById("shop-preview-left").textContent =
+      daysLeft === null || daysLeft < 0
+        ? `${SHOP_AGREEMENT_MONTHS} months`
+        : `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`;
+  }
+
+  // Marks the empty required fields and returns their names.
+  function showMissingShopFields() {
+    const missing = SHOP_REQUIRED_FIELDS.filter(([id]) => {
+      const el = document.getElementById(id);
+      const isMissing = !el.value.trim();
+      el.closest(".shop-win-field").classList.toggle("is-missing", isMissing);
+      return isMissing;
+    });
+    document.getElementById("shop-form-message").textContent = missing.length
+      ? `Please fill in: ${missing.map(([, label]) => label).join(", ")}.`
+      : "";
+    if (missing.length) {
+      const first = missing[0][0];
+      document.getElementById(first === "shop-menu-highlights" ? "shop-menu-input" : first).focus();
+    }
+    return missing;
+  }
+
+  // The active shop that already has the typed name. A vacated shop's name can be used again.
+  function getShopWithSameName() {
+    const key = (name) => String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const name = key(document.getElementById("shop-name").value);
+    const vacate = getVacateDate(document.getElementById("shop-agreement-date").value);
+    if (!name || !isShopWindowEditing() || (vacate && getDaysUntil(vacate) < 0)) return null;
+    const ownId = document.getElementById("shop-form-id").value;
+    return state.shops.find((s) => s.id !== ownId && !isShopVacated(s) && key(s.shop_name) === name) || null;
+  }
+
+  // --- Aadhaar number of the owner ---
+  const getAadhaarDigits = (value) => String(value || "").replace(/[\s-]/g, "");
+
+  // Same rule as the server. Another ID proof that was saved before may stay as it is.
+  function getAadhaarError(value, saved) {
+    const text = String(value || "").trim();
+    if (!text || text === String(saved || "").trim()) return "";
+    const digits = getAadhaarDigits(text);
+    return /^[0-9]{12}$/.test(digits) ? "" : "The Aadhaar number must have 12 digits.";
+  }
+
+  // "XXXX XXXX 9012": only the last 4 letters or digits of a number stay readable.
+  function hideIdProof(value) {
+    const text = String(value || "");
+    const isInNumber = [...text].map(() => false);
+    for (const word of text.matchAll(/[a-z0-9]*[0-9][a-z0-9]*/gi)) isInNumber.fill(true, word.index, word.index + word[0].length);
+    let left = isInNumber.filter(Boolean).length - 4;
+    return [...text].map((letter, i) => (isInNumber[i] && left-- > 0 ? "X" : letter)).join("");
+  }
+
+  // Writes the digits in groups of four and keeps the cursor behind the same digit.
+  function groupAadhaarDigits(input) {
+    if (/[^0-9\s-]/.test(input.value)) return;
+    const digitsBefore = getAadhaarDigits(input.value.slice(0, input.selectionStart)).length;
+    const grouped = getAadhaarDigits(input.value).replace(/([0-9]{4})(?=[0-9])/g, "$1 ");
+    if (grouped === input.value) return;
+    input.value = grouped;
+    const cursor = digitsBefore + Math.floor(Math.max(0, digitsBefore - 1) / 4);
+    input.setSelectionRange(cursor, cursor);
+  }
+
+  function renderFieldWarning(warning, text) {
+    warning.classList.toggle("hidden", !text);
+    warning.innerHTML = text
+      ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.2M12 16.4v.1"/></svg><span>${escapeHtml(text)}</span>`
+      : "";
+    warning.closest(".shop-win-field").classList.toggle("is-taken", Boolean(text));
+  }
+
+  // Waits for all 12 digits, so that nobody is warned while typing.
+  function renderAadhaarWarning(input, saved) {
+    const isComplete = getAadhaarDigits(input.value).length >= 12;
+    const isShown = isComplete && !input.readOnly;
+    renderFieldWarning(document.getElementById(`${input.id}-warning`), isShown ? getAadhaarError(input.value, saved) : "");
+  }
+
+  function getSavedShopIdProof() {
+    const shopId = document.getElementById("shop-form-id").value;
+    return state.shops.find((shop) => shop.id === shopId)?.owner_id_proof || "";
+  }
+
+  function renderShopNameWarning() {
+    const other = getShopWithSameName();
+    renderFieldWarning(
+      document.getElementById("shop-name-warning"),
+      other
+        ? `${(other.shop_numbers || []).join(", ") || "Another shop"} is already using this name. Please choose another name.`
+        : ""
+    );
+    return other;
+  }
+
+  function onShopFormInput(e) {
+    const aadhaar = document.getElementById("shop-owner-id-proof");
+    if (e?.target === aadhaar) groupAadhaarDigits(aadhaar);
+    renderAadhaarWarning(aadhaar, getSavedShopIdProof());
+    renderShopPreview();
+    renderShopNameWarning();
+    document.querySelectorAll("#shop-form .is-missing").forEach((field) => {
+      const id = SHOP_REQUIRED_FIELDS.map(([el]) => el).find((el) =>
+        field.contains(document.getElementById(el))
+      );
+      if (document.getElementById(id).value.trim()) field.classList.remove("is-missing");
+    });
+    if (!document.querySelector("#shop-form .is-missing")) {
+      document.getElementById("shop-form-message").textContent = "";
+    }
+  }
+
+  function initShopWindow() {
+    const form = document.getElementById("shop-form");
+    form.addEventListener("input", onShopFormInput);
+    form.addEventListener("change", onShopFormInput);
+    shopMenu = createFoodPicker("shop-menu", {
+      canEdit: isShopWindowEditing,
+      onChange: onShopFormInput,
+      setMessage: (text) => {
+        document.getElementById("shop-form-message").textContent = text;
+      },
+    });
+    document.getElementById("shop-saved-modal").addEventListener("click", dismissShopSavedPopup);
+  }
+
+  function showShopSavedPopup(step, shopName, title = step === "saved" ? "Shop saved" : "Saving the shop") {
+    const popup = document.getElementById("shop-saved-modal");
+    clearTimeout(shopSavedTimer);
+    popup.dataset.step = step;
+    document.getElementById("shop-saved-title").textContent = title;
+    document.getElementById("shop-saved-name").textContent = shopName;
+    popup.classList.remove("hidden");
+    document.body.classList.add("modal-open");
+    if (step === "saved") shopSavedTimer = setTimeout(hideShopSavedPopup, SHOP_SAVED_MS);
+  }
+
+  function hideShopSavedPopup() {
+    clearTimeout(shopSavedTimer);
+    document.getElementById("shop-saved-modal").classList.add("hidden");
+    if (!document.querySelector(".modal:not(.hidden)")) {
+      document.body.classList.remove("modal-open");
+    }
+  }
+
+  function dismissShopSavedPopup() {
+    const popup = document.getElementById("shop-saved-modal");
+    if (popup.classList.contains("hidden")) return false;
+    if (popup.dataset.step === "saved") hideShopSavedPopup();
+    return true;
   }
 
   function computeShopNumberSlots() {
@@ -2300,6 +4270,10 @@
         if (val > maxNum) maxNum = val;
       }
     });
+    // An approved person already holds these numbers.
+    (state.shopSlots || [])
+      .filter((slot) => slot.booked_by)
+      .forEach((slot) => (slot.shop_number.match(/\d+/g) || []).forEach((n) => usedNums.add(Number(n))));
     const nextNumber = maxNum + 1;
     const vacantNumbers = [];
     for (let i = 1; i < maxNum; i += 1) {
@@ -2325,17 +4299,12 @@
   }
 
   function openShopEditForm(shop = null) {
+    state.joiningEnquiryId = null;
     state.activeShopModalId = shop ? shop.id : null;
-    document.getElementById("shop-modal-title").textContent = shop
-      ? `Edit ${shop.shop_name}`
-      : "Add Shop";
-    document.getElementById("shop-view-container").classList.add("hidden");
-    document.getElementById("shop-form").classList.remove("hidden");
     syncShopDockState(true, !shop);
 
     const numInput = document.getElementById("shop-numbers-raw");
     const numSelect = document.getElementById("shop-numbers-select");
-    const numLockIcon = document.getElementById("shop-num-lock-icon");
     const lockTooltip = "Primary identifier — cannot be edited after creation (delete shop to free this number).";
     let defaultSno = shop?.sno ?? "";
     let defaultNumRaw = shop?.shop_numbers_raw ?? "";
@@ -2347,7 +4316,6 @@
         numInput.classList.remove("input-readonly-locked");
         numInput.removeAttribute("title");
       }
-      if (numLockIcon) numLockIcon.classList.add("hidden");
       const { nextNumber, vacantNumbers } = computeShopNumberSlots();
       defaultSno = nextNumber;
       defaultNumRaw = `Shop ${nextNumber}`;
@@ -2377,36 +4345,15 @@
       numInput.tabIndex = -1;
       numInput.classList.add("input-readonly-locked");
       numInput.title = lockTooltip;
-      if (numLockIcon) numLockIcon.classList.remove("hidden");
     }
 
-    document.getElementById("shop-form-id").value = shop ? shop.id : "";
     document.getElementById("shop-sno").value = defaultSno;
-    document.getElementById("shop-name").value = shop?.shop_name ?? "";
-    document.getElementById("shop-numbers-raw").value = defaultNumRaw;
-    document.getElementById("shop-agreement-date").value =
-      shop?.agreement_date ?? "";
-    document.getElementById("shop-owner-name").value = shop?.owner_name ?? "";
-    document.getElementById("shop-owner-id-proof").value =
-      shop?.owner_id_proof ?? "";
-    document.getElementById("shop-address").value = shop?.address ?? "";
-    document.getElementById("shop-contact").value = shop?.contact_number ?? "";
-    document.getElementById("shop-email").value = shop?.email_id ?? "";
-    document.getElementById("shop-gst-number").value = shop?.gst_number ?? "";
-    document.getElementById("shop-size").value = shop?.shop_size ?? "";
-    document.getElementById("shop-menu-highlights").value =
-      shop?.menu_highlights ?? "";
-    document.getElementById("shop-advance").value = shop?.advance_amount ?? 0;
-    document.getElementById("shop-fixed-rs").value =
-      shop?.fixed_rs_licensing_fee ?? 0;
-    document.getElementById("shop-rev-share").value =
-      shop?.revenue_share_percent ?? 0;
-    document.getElementById("shop-default-gst").value =
-      shop?.default_gst_licensing_fee ?? 0;
-    document.getElementById("shop-default-maint").value =
-      shop?.default_maintenance ?? "";
+    fillShopWindow(shop, shop ? "edit" : "add");
+    numInput.value = defaultNumRaw;
+    renderShopPreview();
     state.shopInitialSnapshot = getShopFormSnapshot();
     openModal("shop-modal");
+    loadFoods();
   }
 
   function getShopFormSnapshot() {
@@ -2446,9 +4393,7 @@
   }
 
   function attemptCloseShopModal() {
-    const shopFormEl = document.getElementById("shop-form");
-    const isEditing = shopFormEl && !shopFormEl.classList.contains("hidden");
-    if (isEditing && hasShopFormChanges()) {
+    if (isShopWindowEditing() && hasShopFormChanges()) {
       state.unsavedGuardContext = "shop";
       openModal("unsaved-changes-modal");
       return;
@@ -2456,9 +4401,44 @@
     closeModal("shop-modal");
   }
 
-  async function saveShopForm(skipConfirm = false, closeAfterSave = false) {
+  function applySavedShop(saved) {
+    const old = state.shops.find((shop) => shop.id === saved.id);
+    if (old) {
+      // Only the full load works out the advance warnings.
+      const { exceeds_50_percent_advance, advance_50_threshold, advance_50_alert_sent } = old;
+      const shop = { ...saved, exceeds_50_percent_advance, advance_50_threshold, advance_50_alert_sent };
+      state.shops = state.shops.map((item) => (item === old ? shop : item));
+    } else {
+      state.shops = [...state.shops, saved].sort((a, b) => (a.sno ?? -1) - (b.sno ?? -1));
+    }
+    renderShopsCards();
+    populateShopDropdowns();
+  }
+
+  function applyDeletedShops(ids) {
+    state.shops = state.shops.filter((shop) => !ids.includes(shop.id));
+    state.bills = state.bills.filter((bill) => !ids.includes(bill.shop_id));
+    state.allEbRecords = state.allEbRecords.filter((record) => !ids.includes(record.shop_id));
+    renderShopsCards();
+    populateShopDropdowns();
+  }
+
+  async function saveShopForm(closeAfterSave = false) {
     const formEl = document.getElementById("shop-form");
-    if (formEl && !formEl.reportValidity()) return false;
+    if (!shopMenu.finishTyped()) return false;
+    if (showMissingShopFields().length > 0 || !formEl.reportValidity()) return false;
+    if (renderShopNameWarning()) {
+      document.getElementById("shop-name").focus();
+      return false;
+    }
+    const aadhaar = document.getElementById("shop-owner-id-proof");
+    const aadhaarError = getAadhaarError(aadhaar.value, getSavedShopIdProof());
+    if (aadhaarError) {
+      aadhaar.closest(".shop-win-field").classList.add("is-missing");
+      document.getElementById("shop-form-message").textContent = aadhaarError;
+      aadhaar.focus();
+      return false;
+    }
 
     const shopId = document.getElementById("shop-form-id").value;
     const snoVal = document.getElementById("shop-sno").value;
@@ -2502,17 +4482,10 @@
         .value.trim();
     }
 
-    if (!skipConfirm) {
-      const ok = await confirmAction(
-        `Are you sure you want to save shop details for "${payload.shop_name}"?`,
-        "Confirm Save Shop",
-        "Confirm"
-      );
-      if (!ok) return false;
-    }
-
+    showShopSavedPopup("saving", payload.shop_name);
     try {
       let savedShop;
+      let enquiryClosed = null;
       if (shopId) {
         savedShop = await apiRequest(
           `${API_BASE}/shops/${encodeURIComponent(shopId)}`,
@@ -2520,18 +4493,25 @@
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload),
+            showLoader: false,
           }
         );
-        showToast("Shop updated.");
       } else {
         savedShop = await apiRequest(`${API_BASE}/shops`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
+          showLoader: false,
         });
-        showToast("Shop created.");
+        // The shop of an approved person is open now, so they leave the enquiries.
+        if (state.joiningEnquiryId) {
+          enquiryClosed = postEnquiry(`/${state.joiningEnquiryId}/close`, { result: "joined" }).catch((err) =>
+            showToast(err.message, "error")
+          );
+        }
       }
-      await loadAllData(false);
+      applySavedShop(savedShop);
+      Promise.resolve(enquiryClosed).then(refreshInBackground);
       loadAuditLogs("shops", 1);
       if (closeAfterSave) {
         closeModal("shop-modal");
@@ -2540,18 +4520,3373 @@
           state.shops.find((s) => s.id === savedShop.id) || savedShop;
         openShopViewModal(refreshed);
       }
+      showShopSavedPopup("saved", payload.shop_name);
       return true;
     } catch (err) {
+      hideShopSavedPopup();
       showToast(err.message, "error");
       return false;
     }
+  }
+
+  // --- Enquiries: people who want to open a shop, and the waiting line for each food ---
+  const SHOP_ICON_PATH =
+    '<path d="M4 10v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9M3 9l2-5h14l2 5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/>';
+  let enquiryMenu = null;
+
+  async function loadEnquiries() {
+    if (getEffectivePermissions().enquiries === "none") {
+      Object.assign(state, { enquiries: [], unsentRejections: [], shopSlots: [], foodSellers: null });
+      return;
+    }
+    try {
+      const answers = await requestEachBranch(`${API_BASE}/enquiries`, { showLoader: false });
+      const join = (key) => answers.flatMap((data) => data[key] || []);
+      state.enquiries = join("enquiries");
+      if (!showsAllBranches()) countNewEnquiries(state.branch, state.enquiries);
+      else getBranches().forEach(({ id }) => countNewEnquiries(id, state.enquiries.filter((e) => e.branch?.id === id)));
+      state.isEnquiryLoadFailed = false;
+      state.foodSellers = answers[0].sellers;
+      state.unsentRejections = join("unsent_rejections");
+      state.shopSlots = join("shops");
+    } catch (err) {
+      state.isEnquiryLoadFailed = true;
+      if (document.getElementById("tab-enquiries").classList.contains("active")) showToast(err.message, "error");
+    }
+    renderEnquiriesPage();
+    renderVacateNotices();
+    renderComingShops();
+    renderEnquiryDetails();
+    if (isEnquiriesPageOpen()) loadEnquiryLog();
+    if (booking && !document.getElementById("enquiry-modal").classList.contains("hidden")) {
+      enquiryMenu.refreshList();
+      renderBooking();
+    }
+  }
+
+  // --- Live: a new enquiry is shown at once, without loading the page again (Socket.IO) ---
+  // An open connection uses paid server time, so there is one only while somebody looks at the Enquiries page.
+  const LIVE_IDLE_MS = 30 * 60 * 1000;
+  const LIVE_RETRY_MS = 60 * 1000;
+  // The list is also loaded now and then, so an enquiry is never hidden for long when the connection fails.
+  const LIVE_CHECK_MS = 30 * 1000;
+  const live = { socket: null, token: "", lastMoveAt: Date.now(), retryTimer: 0, isLoading: false, isStale: false };
+  // For each branch: the enquiries on the last list, and how many nobody has opened yet.
+  // `opened` are the ones opened here, also while the server does not know it yet.
+  const newEnquiries = { known: new Map(), counts: new Map(), opened: new Set(), at: 0 };
+  const NEW_COUNT_MS = 60 * 1000;
+
+  const isEnquiriesPageOpen = () => document.querySelector(".nav-tab.active")?.dataset.tab === "enquiries";
+
+  // Nobody has opened it yet. The ones that this user typed in are not new to them.
+  function isNewEnquiry(enquiry) {
+    return (
+      enquiry.status === "waiting" &&
+      !enquiry.seen_at &&
+      !newEnquiries.opened.has(enquiry.id) &&
+      (!enquiry.created_by?.email || enquiry.created_by.email !== state.currentUser?.email)
+    );
+  }
+
+  function countNewEnquiries(branch, enquiries) {
+    newEnquiries.known.set(branch, new Set(enquiries.map(({ id }) => id)));
+    newEnquiries.counts.set(branch, enquiries.filter(isNewEnquiry).length);
+    renderNewEnquiries();
+  }
+
+  // The red number beside Enquiries in the side menu, and on the button of the other branch.
+  function renderNewEnquiries() {
+    const branches = canChangeBranch() ? getBranches().map(({ id }) => id) : [state.branch];
+    const count = branches.reduce((sum, id) => sum + (newEnquiries.counts.get(id) || 0), 0);
+    const badge = document.getElementById("sidebar-enquiries-count");
+    badge.innerHTML = `${count}<span class="sr-only"> new</span>`;
+    badge.classList.toggle("hidden", !count);
+    if (state.currentUser) renderBranch();
+  }
+
+  // On the other pages only the number is asked, and only while somebody uses the website.
+  async function loadNewCounts() {
+    const isWanted =
+      state.authToken &&
+      state.currentUser &&
+      !document.hidden &&
+      getEffectivePermissions().enquiries !== "none" &&
+      Date.now() - live.lastMoveAt < LIVE_IDLE_MS;
+    if (!isWanted || Date.now() - newEnquiries.at < NEW_COUNT_MS / 2) return;
+    newEnquiries.at = Date.now();
+    const branches = canChangeBranch() ? getBranches().map(({ id }) => id) : [state.branch];
+    await Promise.all(
+      branches.map(async (branch) => {
+        try {
+          const url = `${API_BASE}/enquiries/new-count?check=${Date.now()}`; // Never a kept answer.
+          const { count } = await apiRequest(url, { ...(branch ? { branch } : {}), showLoader: false });
+          newEnquiries.counts.set(branch, count);
+        } catch (_err) {
+          // The next check tries it again.
+        }
+      })
+    );
+    if (state.currentUser) renderNewEnquiries();
+  }
+
+  function markEnquirySeen(enquiry) {
+    if (!isNewEnquiry(enquiry)) return;
+    newEnquiries.opened.add(enquiry.id);
+    if (!showsAllBranches()) countNewEnquiries(state.branch, state.enquiries || []);
+    renderEnquiriesPage();
+    postEnquiry(`/${enquiry.id}/seen`).catch(() => newEnquiries.opened.delete(enquiry.id));
+  }
+
+  function wantsLiveEnquiries() {
+    return (
+      Boolean(state.authToken && state.currentUser) &&
+      !document.hidden &&
+      document.querySelector(".nav-tab.active")?.dataset.tab === "enquiries" &&
+      getEffectivePermissions().enquiries !== "none" &&
+      Date.now() - live.lastMoveAt < LIVE_IDLE_MS
+    );
+  }
+
+  function updateLiveEnquiries() {
+    const isWanted = wantsLiveEnquiries();
+    if (live.socket && (!isWanted || live.token !== state.authToken)) {
+      clearTimeout(live.retryTimer);
+      live.socket.disconnect();
+      live.socket = null;
+    }
+    if (!isWanted || live.socket || !window.io) return;
+    const socket = window.io(API_BASE_URL || window.location.origin, {
+      transports: ["websocket"],
+      auth: { token: state.authToken },
+      forceNew: true,
+      reconnectionDelayMax: 30000,
+    });
+    // The server also sends this after every new connection, so nothing from the time before is missed.
+    socket.on("enquiries_changed", ({ branch }) => {
+      if (showsAllBranches() || branch === state.branch) refreshEnquiries();
+      else checkOtherBranch(branch);
+    });
+    socket.on("connect_error", () => {
+      // After a refusal, Socket.IO does not try again by itself.
+      if (socket.active || live.socket !== socket) return;
+      clearTimeout(live.retryTimer);
+      live.retryTimer = setTimeout(() => socket.connect(), LIVE_RETRY_MS);
+    });
+    Object.assign(live, { socket, token: state.authToken });
+  }
+
+  // One after the other, so that an older answer never replaces a newer one.
+  async function refreshEnquiries() {
+    live.isStale = true;
+    if (live.isLoading) return;
+    live.isLoading = true;
+    try {
+      while (live.isStale && state.authToken) {
+        live.isStale = false;
+        // Answers that were kept from before the change are out of date.
+        writeCount += 1;
+        apiCache.clear();
+        await loadEnquiries();
+      }
+    } finally {
+      live.isLoading = false;
+    }
+  }
+
+  // The page shows one branch. An enquiry for the other one is told, and counted on its button at the top.
+  async function checkOtherBranch(branch) {
+    if (!canChangeBranch()) return;
+    try {
+      const url = `${API_BASE}/enquiries?check=${Date.now()}`; // Never a kept answer.
+      const { enquiries } = await apiRequest(url, { branch, showLoader: false });
+      const before = newEnquiries.known.get(branch);
+      countNewEnquiries(branch, enquiries);
+      const added = before ? enquiries.filter(({ id }) => !before.has(id)) : [];
+      if (!added.length || branch === state.branch) return;
+      const place = getBranches().find(({ id }) => id === branch)?.name;
+      showToast(added.length === 1 ? `New enquiry in ${place}: ${added[0].name}` : `${added.length} new enquiries in ${place}`);
+    } catch (_err) {
+      // The next check tries it again.
+    }
+  }
+
+  function checkEnquiries() {
+    if (!wantsLiveEnquiries()) return;
+    refreshEnquiries();
+    getBranches().forEach(({ id }) => {
+      if (id !== state.branch) checkOtherBranch(id);
+    });
+  }
+
+  function initLiveEnquiries() {
+    document.addEventListener("visibilitychange", () => {
+      live.lastMoveAt = Date.now();
+      updateLiveEnquiries();
+      // An enquiry may have come while another tab was in front.
+      checkEnquiries();
+    });
+    setInterval(checkEnquiries, LIVE_CHECK_MS);
+    // On the Enquiries page the list itself is loaded all the time.
+    setInterval(() => !isEnquiriesPageOpen() && loadNewCounts(), NEW_COUNT_MS);
+    ["pointermove", "pointerdown", "keydown", "wheel", "touchstart"].forEach((type) =>
+      document.addEventListener(
+        type,
+        () => {
+          const wasIdle = Date.now() - live.lastMoveAt >= LIVE_IDLE_MS;
+          live.lastMoveAt = Date.now();
+          if (wasIdle) updateLiveEnquiries();
+        },
+        { passive: true }
+      )
+    );
+    setInterval(updateLiveEnquiries, 60 * 1000);
+  }
+
+  function canWriteEnquiries() {
+    return getEffectivePermissions().enquiries === "write";
+  }
+
+  // The MD chooses on the Access page who sends links. It needs the Enquiries page.
+  function canSendLinks() {
+    const { enquiries, send_enquiry_link: level } = getEffectivePermissions();
+    return enquiries !== "none" && level === "write";
+  }
+
+  function shortDate(isoDate) {
+    return graphDateLabel(String(isoDate).slice(0, 10));
+  }
+
+  function daysLeftText(days) {
+    if (days <= 0) return "today";
+    if (days <= 60) return `in ${days} ${days === 1 ? "day" : "days"}`;
+    return `in ${Math.round(days / 30.4)} months`;
+  }
+
+  const enquiryIcon = (path) =>
+    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+
+  const enquiryInitial = (name) => escapeHtml([...name.trim()][0]?.toUpperCase() || "?");
+
+  // --- The Enquiries page: Approval (who waits) and Enquiry (everything that came in, and the links) ---
+  const APPROVAL_PEOPLE_PER_PAGE = 7;
+  const APPROVAL_SHOPS_PER_PAGE = 5;
+  const APPROVAL_FOODS_SHOWN = 14;
+  const ENQUIRY_ROWS_PER_PAGE = 9;
+  // The person who is open by itself counts as opened after this time on the screen.
+  const SEEN_AFTER_MS = 2500;
+  const ENQUIRY_SOURCES = [
+    ["all", "All"],
+    ["link", "From the link"],
+    ["staff", "By staff"],
+  ];
+  const desk = {};
+  // The shop that the approver chose for a person: enquiry id -> shop number.
+  const chosenShops = new Map();
+  let seenTimer = 0;
+
+  function resetEnquiryDesk() {
+    clearTimeout(seenTimer);
+    chosenShops.clear();
+    removedFoods.clear();
+    resetTerms();
+    Object.assign(desk, {
+      tab: "enquiry",
+      search: "",
+      from: "all",
+      status: "all",
+      // From the bell: only the people who asked for this shop.
+      shop: "",
+      peoplePage: 0,
+      rowPage: 1,
+      stripPage: 0,
+      tilePage: 0,
+      personId: "",
+      // Phones show the list first, and one person after a tap.
+      isPersonOpen: false,
+      showsAllFoods: false,
+      // Every enquiry and every link of the branch, or null until it is loaded.
+      log: null,
+      logError: "",
+    });
+    document.getElementById("enquiry-search").value = "";
+  }
+
+  // Draws only what changed, so a refresh does not take the focus away.
+  const drawn = new WeakMap();
+  function draw(id, html) {
+    const box = document.getElementById(id);
+    if (drawn.get(box) === html && (box.firstChild || !html)) return;
+    drawn.set(box, html);
+    const active = box.contains(document.activeElement) ? document.activeElement : null;
+    const [key, value] = Object.entries(active?.dataset || {})[0] || [];
+    box.innerHTML = html;
+    const attribute = key && `data-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
+    if (attribute) box.querySelector(`[${attribute}="${CSS.escape(value)}"]:not(:disabled)`)?.focus({ preventScroll: true });
+  }
+
+  // Only who can approve has the Approval tab.
+  const getDeskTab = () => (canApproveEnquiries() ? desk.tab : "enquiry");
+  const isFromLink = (entry) => entry.source === "link";
+  const isPhoneView = () => window.innerWidth <= 860;
+
+  // The name of the MD's login is "MD / Owner".
+  const staffName = (name) => (!name ? "staff" : ["MD / Owner", "Owner"].includes(name) ? "MD" : name);
+
+  function describeSource(entry) {
+    if (isFromLink(entry)) return "From the link";
+    return entry.created_by?.role ? formatRoleLabel(entry.created_by.role) : "Staff";
+  }
+
+  function matchesDesk(entry) {
+    const text = [entry.name, entry.phone, entry.email, entry.shop_name, entry.shop_number, ...entry.foods].join(" ").toLowerCase();
+    return desk.search
+      .toLowerCase()
+      .split(/\s+/)
+      .every((word) => text.includes(word));
+  }
+
+  const isFromChosenSource = (entry) => desk.from === "all" || isFromLink(entry) === (desk.from === "link");
+
+  function renderSourceFilter(id, entries) {
+    const count = (source) => entries.filter((e) => source === "all" || isFromLink(e) === (source === "link")).length;
+    draw(
+      id,
+      ENQUIRY_SOURCES.map(
+        ([source, label]) =>
+          `<button type="button" data-desk-from="${source}" aria-pressed="${source === desk.from}">${label} ${count(source)}</button>`
+      ).join("")
+    );
+  }
+
+  async function loadEnquiryLog() {
+    const { branch } = state;
+    try {
+      const { log } = await apiRequest(`${API_BASE}/enquiries/log`, { showLoader: false });
+      if (branch !== state.branch) return;
+      Object.assign(desk, { log, logError: "" });
+    } catch (err) {
+      if (branch !== state.branch) return;
+      desk.logError = err.message;
+    }
+    renderEnquiriesPage();
+    renderEnquiryDetails();
+  }
+
+  function renderEnquiriesPage() {
+    const tab = getDeskTab();
+    const waiting = (state.enquiries || []).filter((e) => e.status === "waiting");
+    document.getElementById("enquiry-tabs").classList.toggle("hidden", !canApproveEnquiries());
+    document.querySelectorAll("[data-desk-tab]").forEach((button) => {
+      button.setAttribute("aria-selected", String(button.dataset.deskTab === tab));
+      button.tabIndex = button.dataset.deskTab === tab ? 0 : -1;
+    });
+    document.getElementById("desk-approval").classList.toggle("hidden", tab !== "approval");
+    document.getElementById("desk-enquiry").classList.toggle("hidden", tab !== "enquiry");
+    document.getElementById("approval-count").textContent = waiting.length;
+    document.getElementById("enquiry-count").textContent = desk.log?.length ?? "";
+    document.getElementById("btn-new-enquiry").classList.toggle("hidden", !canWriteEnquiries() || tab !== "enquiry");
+    document.getElementById("btn-enquiry-link").classList.toggle("hidden", !canSendLinks() || tab !== "enquiry");
+    if (tab === "approval") renderApprovalTab(waiting);
+    else renderEnquiryTab();
+  }
+
+  // --- The Approval tab ---
+  function renderApprovalTab(waiting) {
+    const people = waiting
+      .filter((e) => matchesDesk(e) && (!desk.shop || isSameShopNumber(e.shop_number, desk.shop)))
+      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    renderSourceFilter("approval-filter", people);
+    const shop = document.getElementById("approval-shop");
+    shop.classList.toggle("hidden", !desk.shop);
+    shop.querySelector("span").textContent = `Asked for ${desk.shop}`;
+
+    const shown = people.filter(isFromChosenSource);
+    let at = shown.findIndex((e) => e.id === desk.personId);
+    if (at < 0) {
+      at = 0;
+      Object.assign(desk, { personId: shown[0]?.id || "", isPersonOpen: false, tilePage: 0, showsAllFoods: false });
+    }
+    const page = getPage(shown, desk.peoplePage, APPROVAL_PEOPLE_PER_PAGE);
+    desk.peoplePage = page.at;
+    draw("approval-list", page.shown.map(renderApprovalRow).join(""));
+    draw("approval-list-nav", page.pageCount > 1 ? `<span>${page.at + 1} of ${page.pageCount}</span>${lineArrows("people-page", page.at, page.pageCount, "people")}` : "");
+    const split = document.getElementById("desk-approval");
+    split.classList.toggle("is-person-open", desk.isPersonOpen);
+    split.classList.toggle("is-empty", !shown.length);
+    split.inert = Boolean(decisionRun);
+    document.getElementById("approval-empty").textContent = state.isEnquiryLoadFailed
+      ? "The enquiries could not be loaded. They are asked again by themselves."
+      : waiting.length
+        ? "Nobody waiting matches this."
+        : "Nobody is waiting for an approval.";
+    const enquiry = shown[at];
+    draw("approval-person", enquiry ? renderApprovalPerson(enquiry) : "");
+    watchOpenPerson(enquiry);
+  }
+
+  // The first person is open by itself, so it needs a moment on the screen before it counts as opened.
+  function watchOpenPerson(enquiry) {
+    clearTimeout(seenTimer);
+    if (!enquiry || !isNewEnquiry(enquiry) || !isEnquiriesPageOpen() || (isPhoneView() && !desk.isPersonOpen)) return;
+    seenTimer = setTimeout(() => {
+      if (document.hidden || !isEnquiriesPageOpen() || getDeskTab() !== "approval" || desk.personId !== enquiry.id) return;
+      markEnquirySeen(enquiry);
+    }, SEEN_AFTER_MS);
+  }
+
+  function renderApprovalRow(enquiry) {
+    const isLink = isFromLink(enquiry);
+    return `
+      <button type="button" data-ask-person="${escapeHtml(enquiry.id)}" aria-pressed="${enquiry.id === desk.personId}">
+        <b aria-hidden="true">${enquiryInitial(enquiry.name)}</b>
+        <span><strong>${escapeHtml(enquiry.name)}</strong><small>${escapeHtml(isLink ? "From the link" : `By staff, ${describeSource(enquiry)}`)}</small></span>
+        ${isNewEnquiry(enquiry) ? '<em class="desk-new">New</em>' : `<time>${agoTime(enquiry.created_at)}</time>`}
+      </button>`;
+  }
+
+  // The chosen shop, the day on which this person can start there, and the foods that are sold on that day.
+  function getApproval(enquiry) {
+    const shops = getAvailableShops();
+    const asked = shops.find((slot) => isSameShopNumber(slot.shop_number, enquiry.shop_number));
+    const slot = shops.find((one) => one.shop_number === chosenShops.get(enquiry.id)) || asked || null;
+    const joinsOn = [getTodayLocalDateStr(), slot?.free_from || "", enquiry.joining_date || ""].sort().pop();
+    const isThere = ({ vacates_on: day }) => !day || day >= joinsOn || getDaysUntil(day) > VACATE_NOTICE_DAYS;
+    const getSellers = (food) => (state.foodSellers?.[food] || []).filter(isThere);
+    const taken = new Map(enquiry.foods.map((food) => [food, getSellers(food)]).filter(([, sellers]) => sellers.length));
+    const kept = getKeptFoods(enquiry);
+    const sold = kept.filter((food) => taken.has(food));
+    const problem = !slot
+      ? `Choose a shop for ${enquiry.name}.`
+      : kept.length
+        ? ""
+        : "Keep at least one food, or reject the enquiry.";
+    return { shops, asked, slot, joinsOn, taken, kept, sold, problem };
+  }
+
+  const describeSellers = ([first, ...others]) =>
+    `${first.shop_number || first.name || "Food Town"}${others.length ? ` and ${others.length} more` : ""}`;
+
+  // Only a hint: the approver decides whether a sold food stays in the menu.
+  function describeSold(sold) {
+    if (!sold.length) return "";
+    const names = sold.length > 2 ? `${sold.length} foods` : sold.join(" and ");
+    return `${names} ${sold.length > 1 ? "are" : "is"} already sold in Food Town.`;
+  }
+
+  function renderApprovalFoods(enquiry, { taken, kept, sold }) {
+    // The sold ones first: the approver keeps or removes them.
+    const foods = [...enquiry.foods].sort((a, b) => taken.has(b) - taken.has(a));
+    const shown = desk.showsAllFoods ? foods : foods.slice(0, Math.max(APPROVAL_FOODS_SHOWN, taken.size > 40 ? 0 : taken.size));
+    const chips = shown.map((food) => {
+      const name = escapeHtml(food);
+      if (!kept.includes(food)) return `<li class="is-removed"><s>${name}</s><button type="button" data-food-toggle="${name}" aria-label="Add ${name} back">Add back</button></li>`;
+      if (!taken.has(food)) return `<li>${name}</li>`;
+      return `<li class="is-sold">${name}, already in ${escapeHtml(describeSellers(taken.get(food)))}<button type="button" data-food-toggle="${name}" aria-label="Remove ${name}">Remove</button></li>`;
+    });
+    const more = foods.length - shown.length;
+    if (more || (desk.showsAllFoods && foods.length > APPROVAL_FOODS_SHOWN)) {
+      chips.push(`<li class="is-more"><button type="button" data-all-foods="1">${more ? `Show ${more} more` : "Show fewer"}</button></li>`);
+    }
+    const removeAll = sold.length > 1 ? `<button type="button" data-remove-sold="1">Remove all ${sold.length} sold foods</button>` : "";
+    return `<h4>Foods${removeAll}</h4><ul class="desk-foods">${chips.join("")}</ul>`;
+  }
+
+  function renderApprovalShops(enquiry, { shops, asked, slot }) {
+    const wish = enquiry.shop_number;
+    const sorted = asked ? [asked, ...shops.filter((one) => one !== asked)] : shops;
+    const page = getPage(sorted, desk.tilePage, APPROVAL_SHOPS_PER_PAGE);
+    desk.tilePage = page.at;
+    const hint = !shops.length
+      ? "No shop is empty or vacates in the next 30 days"
+      : wish && !asked
+        ? `They asked for ${wish}, which cannot be given now. Choose another shop`
+        : wish
+          ? "Keep the customer’s choice or give another shop"
+          : "The customer takes any shop";
+    const tiles = page.shown.map(
+      (one) => `
+        <button type="button" role="radio" aria-checked="${one === slot}" data-give-shop="${escapeHtml(one.shop_number)}">
+          <strong>${escapeHtml(one.shop_number)}</strong><small class="${one.free_from ? "is-later" : "is-empty"}">${escapeHtml(describeSlot(one))}</small>
+          ${one === asked ? `<small class="is-wish">${isFromLink(enquiry) ? "Customer chose this" : "Asked for this"}</small>` : ""}
+        </button>`
+    );
+    const nav = page.pageCount > 1 ? `<span class="line-nav">${lineArrows("tile-page", page.at, page.pageCount, "shops")}</span>` : "";
+    return `<h4>Shop<small>${escapeHtml(hint)}</small>${nav}</h4><div class="desk-tiles" role="radiogroup" aria-label="Shop">${tiles.join("")}</div>`;
+  }
+
+  function renderFacts(facts) {
+    return facts
+      .map(([label, value, href]) => {
+        const text = escapeHtml(value || "Not given");
+        return `<div><dt>${label}</dt><dd${value ? "" : ' class="is-none"'}>${value && href ? `<a href="${escapeHtml(href)}">${text}</a>` : text}</dd></div>`;
+      })
+      .join("");
+  }
+
+  const phoneLink = (phone) => `tel:${String(phone || "").replace(/[^\d+]/g, "")}`;
+  const PHOTO_ICON = '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m4 17 5-5 4 4 3-3 4 4"/>';
+
+  function renderApprovalPerson(enquiry) {
+    const approval = getApproval(enquiry);
+    const { slot, sold, problem } = approval;
+    const soldText = problem ? "" : describeSold(sold);
+    const isRunning = decisionRun?.id === enquiry.id;
+    const others = slot
+      ? (state.enquiries || []).filter((e) => e.status === "waiting" && e.id !== enquiry.id && isSameShopNumber(e.shop_number, slot.shop_number)).length
+      : 0;
+    const note =
+      problem ||
+      (soldText && `${soldText} You can keep or remove ${sold.length > 1 ? "them" : "it"}.`) ||
+      `${slot.shop_number} for ${enquiry.name}. ${others ? `${others} more ${others === 1 ? "person" : "people"} asked for it and ${others === 1 ? "keeps" : "keep"} waiting.` : "Next: agreement details and rent."}`;
+    const from = isFromLink(enquiry) ? "from the enquiry link" : `added by ${staffName(enquiry.created_by?.name)}`;
+    const about = [enquiry.shop_name, from, recentTime(enquiry.created_at).replace(/^[TY]/, (letter) => letter.toLowerCase())].filter(Boolean).join(", ");
+    const place = getBranches().find(({ id }) => id === state.branch)?.name || "";
+    return `
+      <button type="button" class="desk-back" data-desk-back="1">${enquiryIcon('<path d="m15 6-6 6 6 6"/>')}All people</button>
+      <header>
+        <b aria-hidden="true">${enquiryInitial(enquiry.name)}</b>
+        <div><h3>${escapeHtml(enquiry.name)}</h3><p>${escapeHtml(about[0].toUpperCase() + about.slice(1))}</p></div>
+        ${enquiry.menu_photo_id ? `<button type="button" data-line-action="photo" data-id="${escapeHtml(enquiry.id)}">${enquiryIcon(PHOTO_ICON)}Menu photo</button>` : ""}
+        ${canWriteEnquiries() ? `<button type="button" data-line-action="edit" data-id="${escapeHtml(enquiry.id)}">Change</button>` : ""}
+      </header>
+      <dl>${renderFacts([
+        ["Phone", enquiry.phone, phoneLink(enquiry.phone)],
+        ["Email", enquiry.email, `mailto:${enquiry.email}`],
+        ["Wants to start", enquiry.joining_date && shortDate(enquiry.joining_date)],
+        ["Place", place],
+      ])}</dl>
+      ${renderApprovalFoods(enquiry, approval)}
+      ${renderApprovalShops(enquiry, approval)}
+      <footer>
+        <p${problem || soldText ? ' class="is-problem"' : ""}>${escapeHtml(note)}</p>
+        ${
+          isRunning
+            ? renderDecisionRun()
+            : `<button type="button" data-line-action="reject" data-id="${escapeHtml(enquiry.id)}">Reject</button>
+               <button type="button" class="is-main" data-line-action="approve" data-id="${escapeHtml(enquiry.id)}"${problem ? " disabled" : ""}>Approve</button>`
+        }
+      </footer>`;
+  }
+
+  // --- The Enquiry tab ---
+  const ENQUIRY_STATUS_FILTERS = {
+    all: () => true,
+    waiting: (e) => e.status === "waiting",
+    approved: (e) => ["approved", "joined"].includes(e.status),
+    rejected: (e) => e.status === "rejected",
+    not_filled: (e) => e.status === "not_filled",
+    not_interested: (e) => e.status === "not_interested",
+  };
+
+  // The text and the colour of the status.
+  function describeStatus(entry) {
+    const shop = entry.shop_number ? `, ${entry.shop_number}` : "";
+    const { link } = entry;
+    return {
+      waiting: () => ["Waiting", ""],
+      approved: () => [entry.mail_error ? `Approved${shop}, no mail` : `Approved${shop}`, "is-green"],
+      joined: () => [`Joined${shop}`, "is-green"],
+      rejected: () => [entry.mail_error ? "Rejected, no mail" : "Rejected", "is-red"],
+      not_interested: () => ["Booking removed", "is-grey"],
+      not_filled: () => link.is_expired ? ["Link expired", "is-red"] : [entry.mail_error ? "Mail not sent" : link.opened_at ? "Not filled yet" : "Not opened yet", entry.mail_error ? "is-red" : "is-grey"],
+    }[entry.status]();
+  }
+
+  // What the person wished for. Older approvals did not keep it.
+  function getAskedShop(entry) {
+    if (entry.status === "not_filled") return "";
+    return (entry.asked_shop_number ?? entry.shop_number) || "Any shop";
+  }
+
+  function renderShopStrip() {
+    const shops = getAvailableShops();
+    const page = getPage(shops, desk.stripPage, APPROVAL_SHOPS_PER_PAGE);
+    desk.stripPage = page.at;
+    const place = getBranches().find(({ id }) => id === state.branch)?.name;
+    const canAdd = canWriteEnquiries();
+    const cards = page.shown.map((slot) => {
+      const asked = slot.enquiry_count ? `<em>${slot.enquiry_count} asked</em>` : "";
+      const inner = `<b>${escapeHtml(slot.shop_number)}${asked}</b><small class="${slot.free_from ? "is-later" : "is-empty"}">${escapeHtml(describeSlot(slot))}</small>`;
+      return canAdd
+        ? `<button type="button" data-ask-shop="${escapeHtml(slot.shop_number)}" title="New enquiry for ${escapeHtml(slot.shop_number)}">${inner}</button>`
+        : `<div>${inner}</div>`;
+    });
+    draw(
+      "enquiry-shops",
+      `<strong>Available shops<small>${shops.length}${place ? ` in ${escapeHtml(place)}` : ""}</small></strong>
+      ${cards.join("") || "<p>No shop is empty or vacates in the next 30 days.</p>"}
+      ${page.pageCount > 1 ? `<span class="line-nav">${lineArrows("strip-page", page.at, page.pageCount, "shops")}</span>` : ""}`
+    );
+  }
+
+  function renderEnquiryTab() {
+    renderShopStrip();
+    const entries = (desk.log || []).filter((entry) => matchesDesk(entry) && ENQUIRY_STATUS_FILTERS[desk.status](entry));
+    renderSourceFilter("enquiry-filter", entries);
+    const shown = entries.filter(isFromChosenSource);
+    const pageCount = Math.max(1, Math.ceil(shown.length / ENQUIRY_ROWS_PER_PAGE));
+    desk.rowPage = Math.min(desk.rowPage, pageCount);
+    const from = (desk.rowPage - 1) * ENQUIRY_ROWS_PER_PAGE;
+    const isLog = desk.from === "link";
+    const heads = isLog
+      ? ["Customer", "Link sent to", "Shop asked", "Sent", "Opened", "Filled", "Status"]
+      : ["Customer", "Foods", "Shop asked", "Enquired by", "Received", "Status"];
+    document.getElementById("enquiry-table").classList.toggle("is-log", isLog);
+    draw("enquiry-heads", `${heads.map((head) => `<span>${head}</span>`).join("")}<span></span>`);
+    const empty = desk.logError
+      ? `The enquiries could not be loaded. ${desk.logError}`
+      : !desk.log
+        ? "Loading the enquiries"
+        : desk.log.length
+          ? "Nothing matches this."
+          : "Nobody has enquired yet. Press New enquiry, or generate an enquiry link.";
+    draw(
+      "enquiry-rows",
+      shown.length
+        ? shown.slice(from, from + ENQUIRY_ROWS_PER_PAGE).map((entry) => renderEnquiryRow(entry, isLog)).join("")
+        : `<p>${escapeHtml(empty)}</p>`
+    );
+    renderShopPager("enquiry-pager", desk.rowPage, shown.length, [], {
+      perPage: ENQUIRY_ROWS_PER_PAGE,
+      noun: "enquiry",
+      nouns: "enquiries",
+    });
+  }
+
+  function renderEnquiryRow(entry, isLog) {
+    const cell = (label, text, none = "Not yet") =>
+      `<span data-label="${label}"${text ? "" : ' class="is-none"'}>${escapeHtml(text || none)}</span>`;
+    const link = entry.link || {};
+    const [status, colour] = describeStatus(entry);
+    const cells = isLog
+      ? [
+          cell("Sent to", link.sent_at && getLinkTarget(link), "Not sent"),
+          cell("Shop asked", getAskedShop(entry)),
+          cell("Sent", recentTime(link.sent_at)),
+          cell("Opened", recentTime(link.opened_at)),
+          cell("Filled", recentTime(link.used_at)),
+        ]
+      : [
+          cell("Foods", [...entry.foods, ...(entry.removed_foods || [])].join(", ")),
+          cell("Shop asked", getAskedShop(entry)),
+          cell("Enquired by", describeSource(entry)),
+          cell("Received", entry.status === "not_filled" ? "" : recentTime(entry.created_at)),
+        ];
+    return `
+      <button type="button" data-open-enquiry="${escapeHtml(entry.id)}" aria-haspopup="dialog">
+        <strong><span>${escapeHtml(entry.name)}</span>${isNewEnquiry(entry) ? '<em class="desk-new">New</em>' : ""}</strong>
+        ${cells.join("")}
+        <em class="desk-tag ${colour}">${escapeHtml(status)}</em>
+        ${enquiryIcon('<path d="m9 6 6 6-6 6"/>')}
+      </button>`;
+  }
+
+  // --- Going from one place to the other ---
+  function showApprovalTab(changes) {
+    const filters = { search: "", from: "all", shop: "", peoplePage: 0, tilePage: 0, showsAllFoods: false };
+    Object.assign(desk, { ...filters, tab: "approval", ...changes });
+    document.getElementById("enquiry-search").value = "";
+    if (!isEnquiriesPageOpen()) document.querySelector('.nav-tab[data-tab="enquiries"]').click();
+    renderEnquiriesPage();
+  }
+
+  function showInApproval(enquiry) {
+    const newerFirst = (state.enquiries || []).filter((e) => e.status === "waiting" && String(e.created_at) > String(enquiry.created_at));
+    showApprovalTab({ personId: enquiry.id, isPersonOpen: true, peoplePage: Math.floor(newerFirst.length / APPROVAL_PEOPLE_PER_PAGE) });
+  }
+
+  // From the bell: the people who asked for one shop, or the person who has it.
+  function openShopRequests(shopNumber) {
+    const people = getShopPeople(shopNumber);
+    const booked = people.find((e) => e.status === "approved");
+    const isAsked = people.some((e) => e.status === "waiting");
+    showApprovalTab({ shop: isAsked && !booked ? shopNumber : "", personId: "", isPersonOpen: false });
+    if (booked) openEnquiryDetails(booked.id);
+  }
+
+  function openAskedPerson(id) {
+    const enquiry = (state.enquiries || []).find((e) => e.id === id);
+    Object.assign(desk, { personId: id, isPersonOpen: true, tilePage: 0, showsAllFoods: false });
+    if (enquiry && isNewEnquiry(enquiry)) markEnquirySeen(enquiry);
+    else renderEnquiriesPage();
+    if (isPhoneView()) document.getElementById("tab-enquiries").scrollIntoView({ block: "start" });
+  }
+
+  function initEnquiryDesk(onAction, step) {
+    const page = document.getElementById("tab-enquiries");
+    const search = document.getElementById("enquiry-search");
+    search.addEventListener("input", () => {
+      Object.assign(desk, { search: search.value.trim(), peoplePage: 0, rowPage: 1 });
+      renderEnquiriesPage();
+    });
+    document.getElementById("enquiry-status").addEventListener("change", (e) => {
+      Object.assign(desk, { status: e.target.value, rowPage: 1 });
+      renderEnquiriesPage();
+    });
+    document.getElementById("enquiry-tabs").addEventListener("keydown", (e) => {
+      if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+      const other = document.querySelector('[data-desk-tab][aria-selected="false"]');
+      other.click();
+      other.focus();
+    });
+    initShopPager("enquiry-pager", "tab-enquiries", (rowPage) => {
+      desk.rowPage = rowPage;
+      renderEnquiriesPage();
+    });
+    page.addEventListener("click", (e) => {
+      if (onAction(e)) return;
+      const button = e.target.closest("button");
+      if (!button) return;
+      const { deskTab, deskFrom, askPerson, openEnquiry, askShop, giveShop, foodToggle } = button.dataset;
+      if (openEnquiry) return void openEnquiryDetails(openEnquiry);
+      if (askPerson) return void openAskedPerson(askPerson);
+      if (askShop) return void openEnquiryWindow(null, askShop);
+      const enquiry = (state.enquiries || []).find((p) => p.id === desk.personId);
+      if (deskTab) Object.assign(desk, { tab: deskTab, isPersonOpen: false });
+      else if (deskFrom) Object.assign(desk, { from: deskFrom, peoplePage: 0, rowPage: 1 });
+      else if (button.id === "approval-shop") Object.assign(desk, { shop: "", peoplePage: 0 });
+      else if (button.dataset.deskBack) desk.isPersonOpen = false;
+      else if (button.dataset.allFoods) desk.showsAllFoods = !desk.showsAllFoods;
+      else if (giveShop) chosenShops.set(desk.personId, giveShop);
+      else if (foodToggle && enquiry) toggleFood(enquiry, foodToggle);
+      else if (button.dataset.removeSold && enquiry) getApproval(enquiry).sold.forEach((food) => toggleFood(enquiry, food));
+      desk.peoplePage += step(e, "people-page");
+      desk.tilePage += step(e, "tile-page");
+      desk.stripPage += step(e, "strip-page");
+      renderEnquiriesPage();
+    });
+    window.addEventListener("resize", () => isEnquiriesPageOpen() && getDeskTab() === "approval" && renderEnquiriesPage());
+  }
+
+  // --- The New enquiry window: menu, then the shop and the details ---
+  // With "Any shop" these are two rows.
+  const BOOKING_SHOPS_PER_PAGE = 9;
+  const MENU_FOODS_PER_PAGE = 2;
+  // Only these have to be filled in. The approver adds everything for the agreement.
+  const BOOKING_FIELDS = [
+    ["name", "customer name"],
+    ["phone", "phone number"],
+  ];
+  let booking = null;
+
+  const bookingField = (part) => document.getElementById(`enquiry-${part}`);
+
+  // Only the MD and the manager. The MD can switch it off for the manager on the Access page.
+  function canApproveEnquiries() {
+    const perms = getEffectivePermissions();
+    return ["Owner", "Manager"].includes(getAccessRole()) && perms.enquiries !== "none" && perms.approve_enquiries === "write";
+  }
+
+  function addDays(isoDate, days) {
+    return new Date(Date.parse(isoDate) + days * 86400000).toISOString().slice(0, 10);
+  }
+
+  function shopNumberKeys(shopNumber) {
+    return String(shopNumber || "")
+      .toLowerCase()
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean);
+  }
+
+  function isSameShopNumber(a, b) {
+    const keys = shopNumberKeys(b);
+    return shopNumberKeys(a).some((key) => keys.includes(key));
+  }
+
+  function getShopSlot(shopNumber) {
+    const matches = (state.shopSlots || []).filter((slot) => isSameShopNumber(slot.shop_number, shopNumber));
+    return matches.find((slot) => slot.shop_id) || matches[0] || null;
+  }
+
+  // "Shop 3, Shop 4" is "3, 4" in the small number boxes.
+  function shortShopNumber(shopNumber) {
+    return String(shopNumber || "").replace(/shop\s*/gi, "");
+  }
+
+  function countPeople(count) {
+    return `${count} ${count === 1 ? "person" : "people"}`;
+  }
+
+  // Who uses a food now. "free": nobody. "notice": all its shops are in the notice period.
+  // "taken": at least one shop stays longer. `ownId` is the enquiry that is being changed.
+  function getMenuUse(food, ownId = booking?.id) {
+    const sellers = (state.foodSellers?.[food] || [])
+      .filter((seller) => !seller.enquiry_id || seller.enquiry_id !== ownId)
+      .map((seller) => ({ ...seller, daysLeft: getDaysUntil(seller.vacates_on) }))
+      .sort((a, b) => (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity));
+    const isLeaving = (seller) =>
+      !seller.enquiry_id && seller.daysLeft !== null && seller.daysLeft <= VACATE_NOTICE_DAYS;
+    return { food, sellers, status: !sellers.length ? "free" : sellers.every(isLeaving) ? "notice" : "taken" };
+  }
+
+  // Which foods are already here, and from which day the whole menu is free.
+  function getMenuAnswer() {
+    const checks = enquiryMenu.getFoods().map((food) => getMenuUse(food));
+    const sold = checks.filter((check) => check.sellers.length);
+    if (!sold.length) return { result: "free", checks, sold };
+    if (sold.length < checks.length) return { result: "part", checks, sold };
+    const sellers = sold.flatMap((check) => check.sellers);
+    const last = sellers.reduce((a, b) => (!b.vacates_on || (a.vacates_on && b.vacates_on > a.vacates_on) ? b : a));
+    if (last.enquiry_id || !last.vacates_on) return { result: "booked", checks, sold, last };
+    const slot = getShopSlot(last.shop_number);
+    const isOpen = slot && !slot.booked_by;
+    const inNotice = sold.every((check) => check.status === "notice");
+    return {
+      result: !inNotice ? "later" : isOpen ? "confirm" : "elsewhere",
+      checks,
+      sold,
+      last,
+      from: addDays(last.vacates_on, 1),
+      slot: isOpen ? slot : null,
+    };
+  }
+
+  // Shops that can be given now: the empty ones, then those in their notice period.
+  function getAvailableShops() {
+    const open = (state.shopSlots || []).filter((slot) => !slot.booked_by);
+    const vacating = open.filter((slot) => slot.state === "vacating").sort((a, b) => a.days_left - b.days_left);
+    return [...open.filter((slot) => slot.state === "free"), ...vacating];
+  }
+
+  function getFirstJoiningDate() {
+    const slot = getShopSlot(booking.shop);
+    return [getTodayLocalDateStr(), slot?.free_from || "", booking.from || ""].sort().pop();
+  }
+
+  function openEnquiryWindow(enquiry = null, shop = null) {
+    booking = {
+      id: enquiry?.id || null,
+      name: enquiry?.name || "",
+      shopType: enquiry?.shop_type || null,
+      step: 0,
+      // A wish. Without one the approver chooses the shop.
+      shop: enquiry ? enquiry.shop_number || null : shop,
+      from: "",
+      page: 0,
+      type: "",
+      openFood: null,
+      foodPage: 0,
+      sellerPage: 0,
+      isChanged: false,
+      // The photo of the menu: { id, url }. The id comes when it is uploaded.
+      photo: null,
+      isReadingPhoto: false,
+    };
+    document.getElementById("enquiry-modal-title").textContent = enquiry ? "Change enquiry" : "New enquiry";
+    const values = {
+      name: enquiry?.name,
+      phone: enquiry?.phone,
+      email: enquiry?.email,
+      "shop-name": enquiry?.shop_name,
+    };
+    Object.entries(values).forEach(([part, value]) => {
+      bookingField(part).value = value ?? "";
+    });
+    setJoiningDate(enquiry?.joining_date || "");
+    document.querySelectorAll("#enquiry-form .is-missing").forEach((field) => field.classList.remove("is-missing"));
+    enquiryMenu.reset((enquiry?.foods || []).join(", "));
+    if (enquiry?.menu_photo_id) showSavedPhoto(enquiry);
+    showNewType(false);
+    openModal("enquiry-modal");
+    loadFoods();
+    loadEnquiries();
+    showBookingStep(enquiry ? 1 : 0);
+  }
+
+  function setEnquiryMessage(text) {
+    document.getElementById("enquiry-message").textContent = text;
+  }
+
+  function showBookingStep(step) {
+    booking.step = step;
+    setEnquiryMessage("");
+    closeJoiningCalendar();
+    if (step === 1) keepJoiningDatePossible();
+    renderBooking();
+    // With a menu chosen, the open food list would cover the answer below it.
+    const focusMenu = () => {
+      if (!enquiryMenu.getFoods().length) return enquiryMenu.focus();
+      return (document.querySelector("#booking-check .booking-sure button") || enquiryMenu).focus();
+    };
+    const focusAt = [focusMenu, () => bookingField("name").focus()];
+    // Phones would open the keyboard at once.
+    if (window.innerWidth > 860) focusAt[step]();
+    else if (step === 0 && !enquiryMenu.getFoods().length) enquiryMenu.open();
+  }
+
+  // The shop may be free later than the chosen day.
+  function keepJoiningDatePossible() {
+    const chosen = bookingField("joining-date").value;
+    if (chosen && chosen < getFirstJoiningDate()) setJoiningDate(getFirstJoiningDate());
+  }
+
+  function renderBooking() {
+    if (!booking) return;
+    const { step } = booking;
+    document.querySelectorAll("#enquiry-form [data-booking-step]").forEach((section) => {
+      section.classList.toggle("hidden", Number(section.dataset.bookingStep) !== step);
+    });
+    document.querySelectorAll("#booking-steps li").forEach((item, i) => {
+      item.classList.toggle("is-now", i === step);
+      item.classList.toggle("is-done", i < step);
+      item.toggleAttribute("aria-current", i === step);
+      item.querySelector("i").innerHTML = i < step ? enquiryIcon('<path d="m5 13 4.5 4.5L19 7"/>') : i + 1;
+    });
+
+    const answer = getMenuAnswer();
+    if (step === 0) {
+      renderMenuAnswer(answer);
+      renderBookingPhoto();
+    }
+    if (step === 1) renderBookingShops();
+
+    const show = (id, isShown) => document.getElementById(id).classList.toggle("hidden", !isShown);
+    const canGoOn = step === 0 && isPhotoList() && !booking.isReadingPhoto;
+    document.querySelector("#enquiry-form .shop-win-actions").classList.toggle("is-empty", step === 0 && !canGoOn);
+    show("btn-booking-back", step > 0);
+    show("btn-booking-next", canGoOn);
+    show("btn-booking-send", step === 1);
+    document.getElementById("btn-booking-send").textContent = booking.id ? "Save changes" : "Save enquiry";
+  }
+
+  // The types of menu above the food list. One row; the arrows move it.
+  function renderMenuTypes() {
+    const types = getFoodCategories();
+    if (!types.includes(booking.type)) booking.type = types[0] || "";
+    const row = document.getElementById("booking-types");
+    const hadFocus = row.contains(document.activeElement);
+    row.innerHTML = types
+      .map(
+        (type) =>
+          `<button type="button" data-booking-type="${escapeHtml(type)}" aria-pressed="${type === booking.type}">${escapeHtml(type)}</button>`
+      )
+      .join("");
+    const chosen = row.querySelector('[aria-pressed="true"]');
+    if (hadFocus) chosen?.focus({ preventScroll: true });
+    // The list is hidden until this call has ended, and a hidden row has no width.
+    requestAnimationFrame(() => {
+      const from = row.getBoundingClientRect();
+      const at = chosen?.getBoundingClientRect();
+      if (at?.width && (at.left < from.left || at.right > from.right)) {
+        row.scrollLeft += at.left < from.left ? at.left - from.left : at.right - from.right;
+      }
+      syncTypeArrows();
+    });
+  }
+
+  function syncTypeArrows() {
+    const row = document.getElementById("booking-types");
+    const end = row.scrollWidth - row.clientWidth;
+    const canGo = { "-1": row.scrollLeft > 1, 1: row.scrollLeft < end - 1 };
+    row.classList.toggle("has-before", canGo["-1"]);
+    row.classList.toggle("has-after", canGo[1]);
+    document.querySelectorAll("[data-type-step]").forEach((arrow) => {
+      arrow.disabled = !canGo[arrow.dataset.typeStep];
+    });
+  }
+
+  // Moves by as many whole types as fit, so the first hidden type comes into view.
+  function moveTypes(step) {
+    const row = document.getElementById("booking-types");
+    const view = row.getBoundingClientRect();
+    const spots = [...row.children].map((button) => button.getBoundingClientRect());
+    const next =
+      step > 0
+        ? spots.find((spot) => spot.right > view.right + 1)
+        : spots.filter((spot) => spot.left < view.left - 1).pop();
+    if (!next) return;
+    row.scrollBy({ left: step > 0 ? next.left - view.left : next.right - view.right, behavior: "smooth" });
+  }
+
+  function showNewType(isShown) {
+    document.getElementById("booking-type-new").classList.toggle("hidden", !isShown);
+    document.getElementById("booking-type-row").classList.toggle("hidden", isShown);
+    const input = document.getElementById("booking-type-name");
+    input.value = "";
+    document.getElementById("btn-type-save").disabled = true;
+    if (isShown) input.focus();
+  }
+
+  async function saveNewType() {
+    const button = document.getElementById("btn-type-save");
+    const name = document.getElementById("booking-type-name").value.trim();
+    if (!name || button.disabled) return;
+    button.disabled = true;
+    button.textContent = "Saving";
+    try {
+      const saved = await apiRequest(`${API_BASE}/foods/categories`, {
+        method: "POST",
+        showLoader: false,
+        body: JSON.stringify({ name }),
+      });
+      if (!getFoodCategories().includes(saved.name)) {
+        state.foodCategories = [...getFoodCategories().filter((type) => type !== "Other"), saved.name];
+      }
+      booking.type = saved.name;
+      showNewType(false);
+      enquiryMenu.open();
+    } catch (err) {
+      showToast(err.message, "error");
+      button.disabled = false;
+    } finally {
+      button.textContent = "Save type";
+    }
+  }
+
+  function countShops(count) {
+    return `${count} ${count === 1 ? "shop" : "shops"}`;
+  }
+
+  function daysLeftLabel(days) {
+    return `${days} ${days === 1 ? "day" : "days"} left`;
+  }
+
+  // The line under a food in the list: how many shops use it now.
+  function describeMenuUse(food) {
+    if (!state.foodSellers) return "";
+    const use = getMenuUse(food.name);
+    if (use.status === "free") return '<small class="menu-use is-free">Nobody uses it</small>';
+    const count = countShops(use.sellers.length);
+    const notice =
+      use.status === "notice" ? `, ${daysLeftLabel(use.sellers.at(-1).daysLeft)}` : use.sellers.length === 1 ? " uses it" : " use it";
+    return `<small class="menu-use is-${use.status}">${count}${notice}</small>`;
+  }
+
+  function renderMenuSeller(seller) {
+    const isLeaving = !seller.enquiry_id && seller.daysLeft !== null && seller.daysLeft <= VACATE_NOTICE_DAYS;
+    const text = seller.enquiry_id
+      ? "Booked, not joined yet"
+      : seller.vacates_on
+        ? `Vacates on ${shortDate(seller.vacates_on)}`
+        : "No vacate date";
+    return `
+      <li>
+        <b>${escapeHtml(shortShopNumber(seller.shop_number))}</b>
+        <div><strong>${escapeHtml(seller.name)}</strong><small>${escapeHtml(text)}</small></div>
+        ${seller.enquiry_id ? "" : `<em class="${isLeaving ? "is-notice" : ""}">${isLeaving ? "In notice period" : "Not in notice period"}</em>`}
+        ${seller.enquiry_id || seller.daysLeft === null ? "" : `<span class="booking-days"><b>${seller.daysLeft}</b><small>${seller.daysLeft === 1 ? "day left" : "days left"}</small></span>`}
+      </li>`;
+  }
+
+  // One food of the menu: how many shops use it. The open one also lists the shops.
+  function renderMenuFood(check, isOpen, sellersPerPage) {
+    const count = check.sellers.length;
+    const text = count
+      ? `${countShops(count)} ${count === 1 ? "uses" : "use"} this menu`
+      : "No one is using this menu";
+    const label = { free: "Can be used", notice: "In notice period", taken: "Already available" }[check.status];
+    const page = getPage(check.sellers, booking.sellerPage, sellersPerPage);
+    const nav = isOpen ? menuNav("sellerPage", page, "shops") : "";
+    const head = `
+      <i>${enquiryIcon(count ? SHOP_ICON_PATH : '<path d="m5 13 4.5 4.5L19 7"/>')}</i>
+      <span><strong>${escapeHtml(check.food)}</strong><small>${text}</small></span>
+      ${nav ? "" : `<em>${label}</em>`}`;
+    return `
+      <section class="menu-food is-${check.status}">
+        ${count ? `<button type="button" data-menu-food="${escapeHtml(check.food)}" aria-expanded="${isOpen}">${head}</button>` : `<div>${head}</div>`}
+        ${isOpen && count ? `<ul>${page.shown.map(renderMenuSeller).join("")}</ul>${nav}` : ""}
+      </section>`;
+  }
+
+  function menuNav(name, { at, pageCount }, noun) {
+    if (pageCount < 2) return "";
+    const arrow = (step, path, label, isOff) =>
+      `<button type="button" data-menu-page="${name}" data-step="${step}" aria-label="${label} ${noun}"${isOff ? " disabled" : ""}>${enquiryIcon(path)}</button>`;
+    return `<nav class="line-nav" aria-label="More ${noun}">
+      <span>${at + 1} of ${pageCount}</span>
+      ${arrow(-1, '<path d="m15 6-6 6 6 6"/>', "Previous", at === 0)}${arrow(1, '<path d="m9 6 6 6-6 6"/>', "Next", at === pageCount - 1)}
+    </nav>`;
+  }
+
+  // What the user can do with the menu. Only a menu that can be used leads to the shops.
+  function getMenuQuestion(answer) {
+    const before = answer.slot?.enquiry_count || 0;
+    const again = { choice: "again", label: "Choose another menu" };
+    const soldNames = answer.sold.map((check) => check.food.toLowerCase()).join(", ");
+    return {
+      free: () => ({
+        title: "This menu can be used in Food Town",
+        text: getNoMenuNote(),
+        buttons: [{ choice: "free", label: "Next" }],
+      }),
+      confirm: () => ({
+        title: `${answer.slot.shop_number} is available only from ${shortDate(answer.from)}`,
+        text: `${before ? `${countPeople(before)} enquired before. ` : ""}Do you want to confirm your enquiry?`,
+        buttons: [{ choice: "confirm", label: "Yes, confirm" }, again],
+      }),
+      elsewhere: () => ({
+        title: `This menu can be used from ${shortDate(answer.from)}`,
+        text: `${answer.last.shop_number} is already booked for the next person. Do you want another shop?`,
+        buttons: [{ choice: "elsewhere", label: "Choose another shop" }, again],
+      }),
+      later: () => ({
+        title: "Already available in Food Town",
+        text: `${answer.last.shop_number} stays until ${shortDate(answer.last.vacates_on)}. You can still take the enquiry. It can be approved when the menu is free.`,
+        buttons: [
+          { choice: "sold", label: "Next" },
+          ...(answer.slot ? [{ choice: "wait", label: `Wait for ${answer.slot.shop_number}` }] : []),
+          again,
+        ],
+      }),
+      part: () => ({
+        title: "You can continue",
+        text: `Already available: ${soldNames}. The MD or Manager can remove it before they approve.`,
+        buttons: [
+          { choice: "part", label: "Next" },
+          { choice: "without", label: `Remove ${answer.sold.length === 1 ? soldNames : "them"}` },
+        ],
+      }),
+      booked: () => ({
+        title: "Already available in Food Town",
+        text: "You can still take the enquiry. It can be approved when the menu is free.",
+        buttons: [{ choice: "sold", label: "Next" }, again],
+      }),
+    }[answer.result]();
+  }
+
+  // --- The photo of the menu: the foods are read from it ---
+  // The photo with its foods. While a food is being added, the usual Menu box is there instead.
+  function isPhotoList() {
+    return Boolean(booking.photo) && !booking.isAddingFood && (booking.isReadingPhoto || enquiryMenu.getFoods().length > 0);
+  }
+
+  function renderBookingPhoto() {
+    const { photo, isReadingPhoto } = booking;
+    const isList = isPhotoList();
+    document.querySelector('#enquiry-form [data-booking-step="0"]').classList.toggle("has-photo-list", isList);
+    document.getElementById("menu-photo-title").textContent = photo ? "Menu photo added" : "Upload the menu photo";
+    document.getElementById("menu-photo-text").textContent =
+      booking.photoNote || (photo ? "It is saved with the enquiry" : `Up to ${window.FOODS_PER_PHOTO} foods are read from the photo`);
+    document.getElementById("btn-menu-photo").textContent = photo ? "Change photo" : "Choose photo";
+    const image = document.getElementById("menu-photo-image");
+    image.classList.toggle("hidden", !photo?.url);
+    if (photo?.url) image.src = photo.url;
+    document.getElementById("menu-photo-reading").classList.toggle("hidden", !isReadingPhoto);
+    document.getElementById("btn-menu-photo-change").classList.toggle("hidden", isReadingPhoto);
+    document.getElementById("btn-photo-food").classList.toggle("hidden", isReadingPhoto);
+    if (!isList) return;
+    const more = document.getElementById("menu-photo-more");
+    more.classList.toggle("hidden", !booking.photoNote);
+    more.textContent = booking.photoNote || "";
+    document.getElementById("menu-photo-foods").innerHTML = enquiryMenu
+      .getFoods()
+      .map(
+        (food, i) => `<li><span>${escapeHtml(food)}</span>${getMenuUse(food).sellers.length ? "<em>Already available</em>" : ""}
+          <button type="button" data-photo-food="${i}" aria-label="Remove ${escapeHtml(food)}">${enquiryIcon('<path d="M18 6 6 18M6 6l12 12"/>')}</button></li>`
+      )
+      .join("");
+  }
+
+  // The answers of the photo belong to the window that asked for them, also when it was closed in between.
+  async function addMenuPhoto(file) {
+    const asked = booking;
+    let url;
+    try {
+      url = await window.shrinkMenuPhoto(file);
+    } catch (err) {
+      setEnquiryMessage(err.message);
+      return;
+    }
+    if (booking !== asked) return;
+    const before = asked.photo;
+    const typed = enquiryMenu.getFoods().filter((food) => !before?.foods?.includes(food));
+    const photo = { url, id: null, foods: [] };
+    Object.assign(asked, { photo, isReadingPhoto: true, isAddingFood: false, photoNote: "", isChanged: true });
+    enquiryMenu.reset(typed.join(", "));
+    setEnquiryMessage("");
+    renderBooking();
+    try {
+      const answer = await apiRequest(`${API_BASE}/enquiries/menu-photo`, {
+        method: "POST",
+        showLoader: false,
+        body: JSON.stringify({ photo: url }),
+      });
+      if (booking !== asked) return;
+      photo.id = answer.photo_id;
+      asked.isReadingPhoto = false;
+      const known = new Set(typed.map(foodKey));
+      photo.foods = (answer.foods || [])
+        .map((name) => (state.foods && window.FoodSearch.guess(state.foods, name)?.name) || name)
+        .filter((name) => !known.has(foodKey(name)) && known.add(foodKey(name)));
+      asked.photoNote = window.describeMissedFoods(answer);
+      if (photo.foods.length) enquiryMenu.setFoods([...typed, ...photo.foods]);
+      else asked.photoNote = "The foods could not be read. Please choose them below.";
+    } catch (err) {
+      if (booking !== asked) return;
+      Object.assign(asked, { photo: before, isReadingPhoto: false });
+      setEnquiryMessage(`The photo was not added. ${err.message}`);
+    }
+    renderBooking();
+    if (!enquiryMenu.getFoods().length) enquiryMenu.focus();
+  }
+
+  async function loadMenuPhoto(enquiry) {
+    return URL.createObjectURL(await apiRequest(`${API_BASE}/enquiries/${enquiry.id}/menu-photo`, { showLoader: false }));
+  }
+
+  async function showSavedPhoto(enquiry) {
+    const asked = booking;
+    asked.photo = { id: enquiry.menu_photo_id, isSaved: true, foods: [] };
+    try {
+      const url = await loadMenuPhoto(enquiry);
+      // Somebody may have chosen another photo in the meantime.
+      if (asked.photo.isSaved) asked.photo.url = url;
+      if (booking === asked) renderBooking();
+    } catch {
+      // The foods are there without the photo too.
+    }
+  }
+
+  async function openPersonPhoto(enquiry) {
+    const url = await loadMenuPhoto(enquiry);
+    document.getElementById("photo-title").textContent = `Menu of ${enquiry.name}`;
+    document.getElementById("photo-large").src = url;
+    openModal("photo-modal");
+  }
+
+  function initBookingPhoto() {
+    const file = document.getElementById("menu-photo-file");
+    ["btn-menu-photo", "btn-menu-photo-change"].forEach((id) => {
+      document.getElementById(id).addEventListener("click", () => file.click());
+    });
+    file.addEventListener("change", () => {
+      const [photo] = file.files;
+      file.value = "";
+      if (photo && booking) addMenuPhoto(photo);
+    });
+    document.getElementById("btn-photo-food").addEventListener("click", () => {
+      booking.isAddingFood = true;
+      renderBooking();
+      enquiryMenu.focus();
+      enquiryMenu.open();
+    });
+    document.getElementById("menu-photo-foods").addEventListener("click", (e) => {
+      const button = e.target.closest("[data-photo-food]");
+      if (!button) return;
+      const foods = enquiryMenu.getFoods();
+      foods.splice(Number(button.dataset.photoFood), 1);
+      enquiryMenu.setFoods(foods);
+    });
+  }
+
+  // --- Generate enquiry link: the customer fills in the form themselves. One link takes one enquiry. ---
+  const LINKS_PER_PAGE = 3;
+  const LINK_STATES = {
+    filled: ["Filled", "is-green"],
+    opened: ["Opened", "is-violet"],
+    sent: ["Sent", "is-orange"],
+    not_sent: ["Not sent", "is-orange"],
+    expired: ["Expired", "is-red"],
+  };
+  const sentLinks = { list: null, page: 0, error: "" };
+  const linkMessage = (text) => {
+    document.getElementById("link-message").textContent = text;
+  };
+
+  // The form lies beside this page. On a test computer that can be in a folder, such as /CFT-Frontend/.
+  const linksUrl = (path = "") =>
+    `${API_BASE}/enquiry-links${path}?folder=${encodeURIComponent(new URL(".", window.location.href).pathname)}`;
+
+  async function loadSentLinks() {
+    try {
+      sentLinks.list = await apiRequest(linksUrl(), { showLoader: false });
+      sentLinks.error = "";
+    } catch (err) {
+      sentLinks.error = err.message;
+    }
+    renderSentLinks();
+  }
+
+  // Links from a test website lead to that computer, which no customer can open.
+  function renderLinkTestNote() {
+    const isLocal = (host) => ["localhost", "127.0.0.1"].includes(host);
+    const [link] = sentLinks.list || [];
+    const note = document.getElementById("link-test-note");
+    note.classList.toggle("hidden", !isLocal(window.location.hostname));
+    note.textContent = `This is the test website. The link opens only on this computer${link && !isLocal(new URL(link.url).hostname) ? " and on phones in the same Wi-Fi" : ""}.`;
+  }
+
+  function renderSentLinks() {
+    const links = sentLinks.list || [];
+    renderLinkTestNote();
+    const page = getPage(links, sentLinks.page, LINKS_PER_PAGE);
+    sentLinks.page = page.at;
+    const again = (link) => {
+      if (link.state === "filled" || !canSendLinks()) return "";
+      return `<button type="button" class="mail-btn mail-btn--small" data-link-again="${escapeHtml(link.id)}">${SEND_BTN_ICON}<span class="mail-btn-label" aria-live="polite">Send again</span></button>`;
+    };
+    document.getElementById("sent-links").classList.toggle("hidden", !links.length && !sentLinks.error);
+    document.getElementById("sent-links-list").innerHTML = sentLinks.error
+      ? `<li><p>The sent links could not be loaded. ${escapeHtml(sentLinks.error)}</p></li>`
+      : page.shown
+          .map((link) => {
+            const [label, colour] = LINK_STATES[link.state];
+            const day = ["sent", "opened"].includes(link.state)
+              ? `Works until ${shortDate(link.last_day)}`
+              : link.sent_at ? `Sent on ${shortDate(link.sent_at)}` : `Made on ${shortDate(link.created_at)}`;
+            return `<li><div><strong>${escapeHtml(link.name)}</strong><small>${link.mail_error ? "The mail was not sent" : day}</small></div>${again(link)}<em class="enquiry-tag ${colour}">${label}</em></li>`;
+          })
+          .join("");
+    document.getElementById("sent-links-nav").innerHTML = lineNav("links-page", page, "links");
+  }
+
+  function openLinkWindow() {
+    document.getElementById("link-form").reset();
+    linkMessage("");
+    Object.assign(sentLinks, { page: 0 });
+    renderSentLinks();
+    openModal("link-modal");
+    document.getElementById("link-name").focus();
+    getMailReady();
+    loadSentLinks();
+  }
+
+  function sendLink(path, customer = {}) {
+    return apiRequest(linksUrl(path), { method: "POST", showLoader: false, body: JSON.stringify(customer) });
+  }
+
+  // The number as WhatsApp needs it, with the country code. Ten digits are an Indian mobile number.
+  function getWhatsAppNumber(phone) {
+    const isForeign = /^\s*(\+|00)/.test(phone);
+    const digits = phone.replace(/\D/g, "").replace(/^0+/, "");
+    if (!isForeign && digits.length === 10) return /^[6-9]/.test(digits) ? `91${digits}` : "";
+    return digits.length >= 11 && digits.length <= 15 ? digits : "";
+  }
+
+  // The tab has to open with the click, because browsers block a tab that opens later.
+  function openWhatsAppTab() {
+    const tab = window.open("about:blank", "_blank");
+    if (!tab) throw new Error("Your browser did not open WhatsApp. Please allow pop-ups for this website.");
+    tab.document.title = "WhatsApp";
+    tab.document.body.textContent = "WhatsApp opens in a moment.";
+    return tab;
+  }
+
+  // The chat opens with the text ready. Without a number the staff choose the chat.
+  function showWhatsAppChat(tab, link) {
+    tab.opener = null;
+    tab.location.href = `https://wa.me/${getWhatsAppNumber(link.phone || "")}?text=${encodeURIComponent(link.whatsapp_text)}`;
+  }
+
+  // The first links did not save the way. They went by mail, or without a mail ID on WhatsApp.
+  const usesWhatsApp = ({ email, send_by: way }) => way === "whatsapp" || !email;
+
+  // Where the link went, for the lists.
+  const getLinkTarget = (link) => (usesWhatsApp(link) ? `WhatsApp ${link.phone || ""}`.trim() : link.email);
+
+  // Runs one of the buttons, and nothing else can be pressed until it has ended.
+  async function runLink(task) {
+    const win = document.getElementById("link-win");
+    if (win.inert) return;
+    win.inert = true;
+    linkMessage("");
+    try {
+      await task();
+    } catch (err) {
+      linkMessage(err.message);
+    }
+    win.inert = false;
+    await Promise.all([loadSentLinks(), loadEnquiryLog()]);
+  }
+
+  // The mail goes out, or the WhatsApp chat opens. A failed mail shows its reason, and the button comes back.
+  async function deliverLink(btn, customer, request) {
+    const tab = usesWhatsApp(customer) ? openWhatsAppTab() : null;
+    const label = btn.querySelector(".mail-btn-label").textContent;
+    setMailButton(btn, "sending", "Sending");
+    try {
+      const link = await waitForMail(request()).catch((err) => {
+        tab?.close();
+        throw err;
+      });
+      if (tab) showWhatsAppChat(tab, link);
+      if (link.mail_error) throw new Error(`The mail to ${link.name} was not sent. ${link.mail_error}`);
+      setMailButton(btn, "sent", tab ? "Opened" : "Mail sent");
+      await new Promise((resolve) => setTimeout(resolve, MAIL_SENT_MS));
+    } finally {
+      setMailButton(btn, "", label);
+    }
+  }
+
+  function initLinkWindow() {
+    const form = document.getElementById("link-form");
+    const name = document.getElementById("link-name");
+    const email = document.getElementById("link-email");
+    const phone = document.getElementById("link-phone");
+    const button = document.getElementById("btn-link-send");
+    const read = () => {
+      const stop = (field, text) => {
+        linkMessage(text);
+        field.focus();
+        return null;
+      };
+      const way = form.elements.send_by.value;
+      const customer = { name: name.value.trim(), email: email.value.trim() || null, phone: phone.value.trim() || null, send_by: way };
+      if (!customer.name) return stop(name, "Please type the customer name.");
+      if (way === "whatsapp" && !customer.phone) return stop(phone, "Please type the mobile number.");
+      if (way === "mail" && !customer.email) return stop(email, "Please type the mail ID.");
+      if (customer.email && !email.checkValidity()) return stop(email, "Please check the mail ID.");
+      if (customer.phone && !getWhatsAppNumber(customer.phone)) return stop(phone, "Please check the mobile number.");
+      return customer;
+    };
+    document.getElementById("btn-enquiry-link").addEventListener("click", openLinkWindow);
+    button.innerHTML = `${SEND_BTN_ICON}<span class="mail-btn-label" aria-live="polite">Generate and send</span>`;
+    form.addEventListener("input", () => linkMessage(""));
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const customer = read();
+      if (!customer) return;
+      runLink(async () => {
+        await deliverLink(button, customer, () => sendLink("", customer));
+        form.reset();
+      });
+    });
+    document.getElementById("sent-links").addEventListener("click", (e) => {
+      const arrow = e.target.closest("[data-links-page]");
+      if (arrow) {
+        sentLinks.page += Number(arrow.dataset.linksPage);
+        renderSentLinks();
+      }
+      const again = e.target.closest("[data-link-again]");
+      const link = again && sentLinks.list.find(({ id }) => id === again.dataset.linkAgain);
+      if (link) runLink(() => deliverLink(again, link, () => sendLink(`/${link.id}/send`)));
+    });
+  }
+
+  // Shops without a saved menu could be selling the food too.
+  function getNoMenuNote() {
+    const count = (state.shops || []).filter(
+      (shop) => (shop.agreement_status || "Active") === "Active" && !(shop.menu_highlights || "").trim()
+    ).length;
+    return count ? `${countShops(count)} ${count === 1 ? "has" : "have"} no menu saved, so please check ${count === 1 ? "it" : "them"} too.` : "";
+  }
+
+  function renderMenuAnswer(answer) {
+    const box = document.getElementById("booking-check");
+    if (!answer.checks.length) {
+      box.innerHTML = "";
+      return;
+    }
+    if (!state.foodSellers) {
+      box.innerHTML = state.isEnquiryLoadFailed
+        ? `<div class="booking-sure"><strong>The shops could not be checked</strong>
+          <p>Please start the backend again.</p>
+          <div><button type="button" class="is-main" data-booking-answer="retry">Try again</button></div></div>`
+        : '<p class="booking-wait">Checking the shops</p>';
+      return;
+    }
+    // The used foods first: they are what the person has to know.
+    const checks = [...answer.checks].sort((a, b) => (b.sellers.length > 0) - (a.sellers.length > 0));
+    const page = getPage(checks, booking.foodPage, MENU_FOODS_PER_PAGE);
+    booking.foodPage = page.at;
+    const open = page.shown.find((check) => check.food === booking.openFood) || page.shown.find((check) => check.sellers.length);
+    // As many shops as the window can show without scrolling.
+    const getRoom = (check) => (answer.checks.length > 1 ? 1 : check.sellers.length > 3 ? 2 : 3);
+    const foods = page.shown.map((check) => renderMenuFood(check, check === open, getRoom(check)));
+    const ask = getMenuQuestion(answer);
+    box.innerHTML = `${foods.join("")}
+      <div class="booking-sure">
+        ${menuNav("foodPage", page, "foods")}
+        <strong>${escapeHtml(ask.title)}</strong>
+        ${ask.text ? `<p>${escapeHtml(ask.text)}</p>` : ""}
+        <div>${ask.buttons
+          .map(({ choice, label }, i) => `<button type="button"${i ? "" : ' class="is-main"'} data-booking-answer="${choice}">${escapeHtml(label)}</button>`)
+          .join("")}</div>
+      </div>`;
+  }
+
+  function answerMenuQuestion(choice) {
+    const answer = getMenuAnswer();
+    if (choice === "retry") {
+      loadEnquiries();
+    } else if (choice === "again") {
+      enquiryMenu.setFoods([]);
+      enquiryMenu.focus();
+    } else if (choice === "confirm" || choice === "wait") {
+      booking.from = answer.from;
+      booking.shop = answer.slot.shop_number;
+      showBookingStep(1);
+    } else {
+      if (choice === "without") {
+        enquiryMenu.setFoods(answer.checks.filter((check) => !check.sellers.length).map((check) => check.food));
+      }
+      // A sold menu does not decide the joining date: the enquiry is taken for any shop.
+      goToShops(choice === "sold" ? "" : answer.from || "");
+    }
+  }
+
+  function goToShops(from) {
+    booking.from = from;
+    showBookingStep(1);
+  }
+
+  function describeSlot(slot) {
+    return slot.free_from ? `From ${shortDate(slot.free_from).replace(/ \d{4}$/, "")}` : "Empty now";
+  }
+
+  function renderBookingShops() {
+    const shops = getAvailableShops();
+    // The wish of before stays, also when that shop is not free soon.
+    const chosen = getShopSlot(booking.shop);
+    if (chosen && !shops.some((slot) => slot.shop_number === chosen.shop_number)) shops.unshift(chosen);
+    const page = getPage(shops, booking.page, BOOKING_SHOPS_PER_PAGE);
+    booking.page = page.at;
+    const tile = (value, name, text, look, isChosen) =>
+      `<button type="button" role="radio" aria-checked="${isChosen}" data-booking-shop="${escapeHtml(value)}"><strong>${escapeHtml(name)}</strong><small class="${look}">${escapeHtml(text)}</small></button>`;
+    draw(
+      "booking-shops",
+      page.shown
+        .map((slot) => tile(slot.shop_number, slot.shop_number, describeSlot(slot), slot.free_from ? "is-later" : "is-empty", slot === chosen))
+        .join("") + tile("", "Any shop", shops.length ? "Chosen at the approval" : "No shop is free now", "", !chosen)
+    );
+    document.getElementById("booking-shops-nav").innerHTML =
+      page.pageCount > 1 ? lineArrows("booking-page", page.at, page.pageCount, "shops") : "";
+  }
+
+  // Arrow buttons for the lists of the enquiry windows.
+  function lineArrows(name, page, pageCount, noun) {
+    const arrow = (step, label, path, isOff) =>
+      `<button type="button" data-${name}="${step}" aria-label="${label} ${noun}"${isOff ? " disabled" : ""}>${enquiryIcon(path)}</button>`;
+    return `${arrow(-1, "Previous", '<path d="m15 6-6 6 6 6"/>', page === 0)}${arrow(1, "Next", '<path d="m9 6 6 6-6 6"/>', page >= pageCount - 1)}`;
+  }
+
+  // --- Joining date: days before the shop is free cannot be chosen ---
+  function setJoiningDate(isoDate) {
+    bookingField("joining-date").value = isoDate;
+    const button = document.getElementById("btn-joining-date");
+    button.querySelector("span").textContent = isoDate ? shortDate(isoDate) : "Not chosen";
+    button.classList.toggle("is-empty", !isoDate);
+  }
+
+  function closeJoiningCalendar() {
+    document.getElementById("joining-calendar").classList.add("hidden");
+    document.getElementById("btn-joining-date").setAttribute("aria-expanded", "false");
+  }
+
+  function openJoiningCalendar() {
+    booking.month = (bookingField("joining-date").value || getFirstJoiningDate()).slice(0, 7);
+    renderJoiningCalendar();
+    document.getElementById("joining-calendar").classList.remove("hidden");
+    document.getElementById("btn-joining-date").setAttribute("aria-expanded", "true");
+    document.querySelector("#joining-calendar [data-joining-day]:not(:disabled)")?.focus();
+  }
+
+  function renderJoiningCalendar() {
+    const first = getFirstJoiningDate();
+    const chosen = bookingField("joining-date").value;
+    const [year, month] = booking.month.split("-").map(Number);
+    const dayCount = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const blanks = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % 7;
+    const days = Array.from({ length: dayCount }, (_, i) => {
+      const iso = `${booking.month}-${String(i + 1).padStart(2, "0")}`;
+      return `<button type="button" data-joining-day="${iso}" aria-label="${shortDate(iso)}"${iso === chosen ? ' aria-pressed="true"' : ""}${iso < first ? " disabled" : ""}>${i + 1}</button>`;
+    });
+    document.getElementById("joining-calendar").innerHTML = `
+      <header>
+        <strong>${escapeHtml(graphMonthName(booking.month, { month: "long", year: "numeric" }))}</strong>
+        ${lineArrows("joining-month", booking.month <= first.slice(0, 7) ? 0 : 1, 3, "month")}
+      </header>
+      <div>${["M", "T", "W", "T", "F", "S", "S"].map((day) => `<i>${day}</i>`).join("")}${"<span></span>".repeat(blanks)}${days.join("")}</div>
+      ${chosen ? '<button type="button" class="booking-no-date" data-joining-day="">No date yet</button>' : ""}`;
+  }
+
+  // --- Saving ---
+  function hasEnquiryChanges() {
+    return Boolean(booking && (booking.isChanged || (!booking.id && enquiryMenu.getFoods().length)));
+  }
+
+  function attemptCloseEnquiryModal() {
+    if (!document.getElementById("joining-calendar").classList.contains("hidden")) {
+      closeJoiningCalendar();
+      return;
+    }
+    if (hasEnquiryChanges()) {
+      state.unsavedGuardContext = "enquiry";
+      openModal("unsaved-changes-modal");
+      return;
+    }
+    closeModal("enquiry-modal");
+  }
+
+  // The active shop, or approved person, that has this shop name on the joining date.
+  function getEnquiryNameUser(shopName, joiningDate) {
+    const key = shopName.toLowerCase().replace(/\s+/g, " ");
+    if (!key) return null;
+    const isSame = (other) => String(other || "").trim().toLowerCase().replace(/\s+/g, " ") === key;
+    const slot = (state.shopSlots || []).find((s) => s.shop_id && isSame(s.shop_name) && s.vacates_on >= joiningDate);
+    const person = (state.enquiries || []).find(
+      (e) => e.status === "approved" && e.id !== booking.id && isSame(e.shop_name)
+    );
+    return slot?.shop_number || person?.shop_number || null;
+  }
+
+  // Shows the first step that is not finished, and says what is missing there.
+  function checkEnquiryForm() {
+    const stopAt = (step, message) => {
+      if (booking.step !== step) showBookingStep(step);
+      setEnquiryMessage(message);
+      return false;
+    };
+    if (!enquiryMenu.finishTyped()) return false;
+    if (!enquiryMenu.getFoods().length) return stopAt(0, "Please choose the menu first.");
+    if (booking.isReadingPhoto) return stopAt(0, "The menu photo is still being read.");
+    const missing = BOOKING_FIELDS.filter(([part]) => {
+      const isMissing = !bookingField(part).value.trim();
+      bookingField(part).closest(".shop-win-field").classList.toggle("is-missing", isMissing);
+      return isMissing;
+    }).map(([, label]) => label);
+    if (missing.length) return stopAt(1, `Please fill in: ${missing.join(" and ")}.`);
+    if (!bookingField("email").checkValidity()) {
+      bookingField("email").closest(".shop-win-field").classList.add("is-missing");
+      return stopAt(1, "Please check the mail ID.");
+    }
+    const user = getEnquiryNameUser(bookingField("shop-name").value.trim(), bookingField("joining-date").value || getFirstJoiningDate());
+    if (user) {
+      bookingField("shop-name").closest(".shop-win-field").classList.add("is-missing");
+      return stopAt(1, `${user} is already using this name. Please choose another name.`);
+    }
+    return true;
+  }
+
+  // The person waits now. The MD or a Manager approves them in the Approval tab.
+  async function saveEnquiry() {
+    if (!checkEnquiryForm()) return;
+    const value = (part) => bookingField(part).value.trim();
+    const body = {
+      name: value("name"),
+      phone: value("phone"),
+      email: value("email") || null,
+      shop_type: booking.shopType,
+      foods: enquiryMenu.getFoods(),
+      shop_number: booking.shop,
+      shop_name: value("shop-name") || null,
+      joining_date: value("joining-date") || null,
+      // A photo that is already saved with the enquiry stays without being sent again.
+      menu_photo_id: booking.photo?.isSaved ? null : booking.photo?.id || null,
+    };
+    showShopSavedPopup("saving", body.name, "Saving the enquiry");
+    try {
+      await (booking.id ? sendEnquiry("PUT", `/${booking.id}`, body) : postEnquiry("", body));
+    } catch (err) {
+      hideShopSavedPopup();
+      setEnquiryMessage(err.message);
+      loadEnquiries();
+      return;
+    }
+    booking = null;
+    closeModal("enquiry-modal");
+    showShopSavedPopup("saved", body.name, "Enquiry saved");
+    await loadEnquiries();
+  }
+
+  function sendEnquiry(method, path, body = {}) {
+    return apiRequest(`${API_BASE}/enquiries${path}`, {
+      method,
+      showLoader: false,
+      body: JSON.stringify(body),
+    });
+  }
+
+  function postEnquiry(path, body = {}) {
+    return sendEnquiry("POST", path, body);
+  }
+
+  // Enquiries from before the three steps have no shop. When one of them was approved, the shop is added by hand.
+  function openShopFormForEnquiry(enquiry) {
+    openShopEditForm(null);
+    state.joiningEnquiryId = enquiry.id;
+    document.getElementById("shop-owner-name").value = enquiry.name;
+    document.getElementById("shop-contact").value = enquiry.phone || "";
+    document.getElementById("shop-email").value = enquiry.email || "";
+    shopMenu.reset(enquiry.foods.join(", "));
+    renderShopPreview();
+  }
+
+  // --- Approving and rejecting: the mail icon moves through the button and becomes a tick or a cross ---
+  const DECISION_WAIT_MS = 500;
+  const DECISION_TEXTS = { approve: ["Approving", "Approved"], reject: ["Rejecting", "Rejected"] };
+  // The person whose button shows the animation: { id, action, isDone }.
+  let decisionRun = null;
+
+  function showDecisionRun(run) {
+    decisionRun = run;
+    renderEnquiriesPage();
+  }
+
+  // One button in the place of Reject and Approve.
+  function renderDecisionRun() {
+    const { action, isDone } = decisionRun;
+    const isReject = action === "reject";
+    const icon = isReject ? MAIL_BTN_ICON.replace(MAIL_TICK_PATH, "M7 7l10 10M17 7 7 17") : MAIL_BTN_ICON;
+    return `
+      <div class="mail-btn mail-btn--decision ${isReject ? "mail-btn--reject" : "mail-btn--main"}" data-mail-status="${isDone ? "sent" : "sending"}" role="status">
+        ${icon}<span class="mail-btn-label">${DECISION_TEXTS[action][isDone ? 1 : 0]}</span>
+      </div>`;
+  }
+
+  async function runDecision(enquiry, action, request, onError = (message) => showToast(message, "error")) {
+    const isReject = action === "reject";
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    showDecisionRun({ id: enquiry.id, action, isDone: false });
+    let decided = null;
+    try {
+      [decided] = await Promise.all([request(), wait(DECISION_WAIT_MS)]);
+      const { name, mail_error: mailError } = decided;
+      if (mailError) showToast(`${name} is ${isReject ? "rejected" : "approved"}, but the mail was not sent. ${mailError}`, "error");
+      showDecisionRun({ ...decisionRun, isDone: true });
+      await wait(MAIL_SENT_MS);
+    } catch (err) {
+      showDecisionRun(null);
+      onError(err.message);
+    }
+    // A person who joins today has a shop now.
+    if (decided?.status === "joined") await loadShops().catch(() => {});
+    decisionRun = null;
+    await loadEnquiries();
+    return decided;
+  }
+
+  // --- The last step of the approval: the details for the agreement and the rent. They go into the shop. ---
+  let termsEnquiryId = null;
+
+  const getTermsEnquiry = () => (state.enquiries || []).find((p) => p.id === termsEnquiryId);
+
+  function resetTerms() {
+    termsEnquiryId = null;
+    document.getElementById("terms-form").reset();
+  }
+
+  function openTerms(enquiry) {
+    const form = document.getElementById("terms-form");
+    const { slot, joinsOn } = getApproval(enquiry);
+    if (!slot) return;
+    const field = form.elements;
+    // Everything that was typed stays when the window was closed only to change the shop.
+    if (termsEnquiryId !== enquiry.id) {
+      form.reset();
+      termsEnquiryId = enquiry.id;
+      Object.entries({
+        joining_date: joinsOn,
+        shop_name: enquiry.shop_name,
+        title: enquiry.title,
+        relation: enquiry.relation,
+        guardian_name: enquiry.guardian_name,
+        owner_id_proof: enquiry.owner_id_proof,
+        pan_number: enquiry.pan_number,
+        address: enquiry.address,
+        rent: enquiry.rent,
+      }).forEach(([name, value]) => {
+        field[name].value = value ?? "";
+      });
+    }
+    // The rent of the present owner is a start for the new one.
+    if (!field.rent.value) field.rent.value = slot.rent || "";
+    field.joining_date.min = [getTodayLocalDateStr(), slot.free_from || ""].sort().pop();
+    if (field.joining_date.value < field.joining_date.min) field.joining_date.value = field.joining_date.min;
+    field.email.closest(".shop-win-field").classList.toggle("hidden", Boolean(enquiry.email));
+    if (enquiry.email) field.email.value = "";
+    form.querySelectorAll(".is-missing").forEach((box) => box.classList.remove("is-missing"));
+    renderAadhaarWarning(field.owner_id_proof, enquiry.owner_id_proof || "");
+    setTermsMessage("");
+    document.getElementById("terms-title").textContent = `Approve ${enquiry.name} for ${slot.shop_number}`;
+    document.getElementById("terms-menu").textContent = getKeptFoods(enquiry).join(", ");
+    const { sold } = getApproval(enquiry);
+    const soldText = describeSold(sold);
+    document.getElementById("terms-sold").textContent = soldText && `${soldText} ${sold.length > 1 ? "They stay" : "It stays"} in the menu.`;
+    document.getElementById("terms-sold").classList.toggle("hidden", !soldText);
+    document.getElementById("terms-mail").textContent = enquiry.email
+      ? `${enquiry.name} gets the approval mail with the agreement.`
+      : "Without a mail ID no mail is sent. You can send the details on WhatsApp after the approval.";
+    openModal("terms-modal");
+    if (window.innerWidth > 860) (["shop_name", "title", "advance"].map((name) => field[name]).find((box) => !box.value) || field.advance).focus();
+  }
+
+  function setTermsMessage(text) {
+    document.getElementById("terms-message").textContent = text;
+  }
+
+  // What is typed in the form, or null when something is missing or wrong.
+  function readTerms(enquiry) {
+    const inputs = [...document.querySelectorAll("#terms-form :is(input, select)")].filter((input) => !input.closest(".hidden"));
+    const isOptional = (input) => input.name === "email";
+    const check = (input) => {
+      const value = input.value.trim();
+      if (!value) return isOptional(input) && !input.validity.badInput ? "" : "Please fill in the marked boxes. For an amount, type 0 if there is none.";
+      if (input.name === "owner_id_proof") return getAadhaarError(value, enquiry.owner_id_proof);
+      if (input.name === "pan_number" && value !== enquiry.pan_number && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(value)) {
+        return "The PAN number must have 5 letters, 4 digits and 1 letter, like ABCDE1234F.";
+      }
+      if (input.checkValidity()) return "";
+      if (input.name === "email") return "Please check the mail ID.";
+      return input.name === "joining_date" ? `The shop can be used from ${shortDate(input.min)}.` : "Please check the marked numbers.";
+    };
+    const wrong = inputs.map((input) => ({ input, message: check(input) })).filter(({ message }) => message);
+    inputs.forEach((input) =>
+      input.closest(".shop-win-field").classList.toggle("is-missing", wrong.some((one) => one.input.closest(".shop-win-field") === input.closest(".shop-win-field")))
+    );
+    if (wrong.length) {
+      setTermsMessage(wrong[0].message);
+      wrong[0].input.focus();
+      return null;
+    }
+    return {
+      foods: getKeptFoods(enquiry),
+      shop_number: getApproval(enquiry).slot?.shop_number || null,
+      ...Object.fromEntries(
+        inputs.map((input) => [input.name, input.type === "number" ? parseFloat(input.value) : input.value.trim() || null])
+      ),
+    };
+  }
+
+  async function approveEnquiry(enquiry, terms) {
+    // The details are still in the form when the approval did not work.
+    const approved = await runDecision(enquiry, "approve", async () => {
+      const approved = await postEnquiry(`/${enquiry.id}/approve`, terms);
+      resetTerms();
+      return approved;
+    }, (message) => {
+      openModal("terms-modal");
+      setTermsMessage(message);
+    });
+    if (approved) await offerRentalDetails(approved);
+  }
+
+  function initTerms() {
+    const form = document.getElementById("terms-form");
+    form.addEventListener("input", (e) => {
+      const { target } = e;
+      target.closest(".shop-win-field").classList.remove("is-missing");
+      setTermsMessage("");
+      if (target.name === "owner_id_proof") {
+        groupAadhaarDigits(target);
+        renderAadhaarWarning(target, getTermsEnquiry()?.owner_id_proof || "");
+      }
+      if (target.name === "pan_number") {
+        const cursor = target.selectionStart;
+        target.value = target.value.toUpperCase();
+        target.setSelectionRange(cursor, cursor);
+      }
+      // The usual choice for the title. It can still be changed.
+      if (target.name === "title") form.elements.relation.value = { "Mr.": "S/o.", "Mrs.": "W/o.", "Ms.": "D/o." }[target.value] || "";
+    });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const enquiry = getTermsEnquiry();
+      const terms = enquiry && readTerms(enquiry);
+      if (!terms) return;
+      closeModal("terms-modal");
+      approveEnquiry(enquiry, terms);
+    });
+    document.getElementById("btn-terms-agreement").addEventListener("click", () => {
+      const enquiry = getTermsEnquiry();
+      const terms = enquiry && readTerms(enquiry);
+      if (!terms) return;
+      const { shop_name, shop_number } = terms;
+      openAgreement({ ...enquiry, shop_name, shop_number }, terms).catch((err) => setTermsMessage(err.message));
+    });
+  }
+
+  // --- The legal agreement: the same PDF that goes with the approval mail, all pages to scroll through ---
+  let agreementUrl = "";
+
+  // Approved people whose agreement can be opened. Older approvals do not have all the details for it.
+  function hasAgreement(enquiry) {
+    return canApproveEnquiries() && ["approved", "joined"].includes(enquiry.status) && enquiry.advance != null && Boolean(enquiry.pan_number);
+  }
+
+  // The first approvals did not save the rental details.
+  const canSendDetails = (enquiry) =>
+    canApproveEnquiries() && ["approved", "joined"].includes(enquiry.status) && enquiry.advance != null;
+
+  // The WhatsApp chat opens with the rental details. They say that the agreement is in the mail, if it went.
+  async function sendRentalDetails(enquiry) {
+    if (!getWhatsAppNumber(enquiry.phone || "")) throw new Error(`Please check the phone number of ${enquiry.name}.`);
+    const tab = openWhatsAppTab();
+    try {
+      const message = await postEnquiry(`/${enquiry.id}/rental-details`);
+      showWhatsAppChat(tab, message);
+      if (!message.is_agreement_mailed) showToast("No agreement was sent by mail, so the message has only the rental details.", "info");
+    } catch (err) {
+      tab.close();
+      throw err;
+    }
+    await loadEnquiries();
+  }
+
+  // After an approval. The staff can also do it later, in the details of the enquiry.
+  async function offerRentalDetails(enquiry) {
+    if (!canSendDetails(enquiry) || !getWhatsAppNumber(enquiry.phone || "")) return;
+    const agreement = enquiry.agreement_sent ? " It says that the agreement is in their mail." : "";
+    const text = `WhatsApp opens for ${enquiry.name} on ${enquiry.phone} with the rental details.${agreement} You press Send there.`;
+    if (!(await confirmAction(text, "Send the details on WhatsApp?", "Open WhatsApp"))) return;
+    await sendRentalDetails(enquiry).catch((err) => showToast(err.message, "error"));
+  }
+
+  // Before the approval it needs the rental details from the form. Nothing is saved or sent.
+  async function openAgreement(enquiry, terms = null) {
+    const pdf = await apiRequest(`${API_BASE}/enquiries/${enquiry.id}/agreement`, {
+      method: "POST",
+      ...(terms ? { body: JSON.stringify(terms) } : {}),
+    });
+    URL.revokeObjectURL(agreementUrl);
+    agreementUrl = URL.createObjectURL(pdf);
+    document.getElementById("agreement-title").textContent = `Agreement of ${enquiry.shop_name}`;
+    const sent = enquiry.agreement_sent ? "It was sent with the approval mail." : "It is not sent yet.";
+    document.getElementById("agreement-note").textContent =
+      `${enquiry.shop_number}, ${enquiry.name}. ${terms ? "It goes with the mail when you approve." : sent} Scroll down to read it: the top of page 1 is empty for the stamp paper.`;
+    const pages = document.getElementById("agreement-pages");
+    if (navigator.pdfViewerEnabled === false || matchMedia("(pointer: coarse)").matches) {
+      // Phones and tablets cannot show a PDF inside a page, or show only its first page.
+      pages.innerHTML = `<a href="${agreementUrl}" target="_blank" rel="noopener">Open the agreement</a>`;
+    } else {
+      // A new frame every time, because a new address in the old one would count as a step for the Back button.
+      pages.innerHTML = `<iframe src="${agreementUrl}#toolbar=0&navpanes=0&view=FitH" title="All pages of the agreement"></iframe>`;
+    }
+    openModal("agreement-modal");
+  }
+
+  // --- Rejecting: the reason goes to the person by mail, and the next one in the line moves up ---
+  let rejectEnquiryId = null;
+
+  function openReject(enquiry) {
+    const form = document.getElementById("reject-form");
+    rejectEnquiryId = enquiry.id;
+    form.reset();
+    showRejectNote();
+    document.getElementById("reject-number").textContent = [...enquiry.name.trim()][0]?.toUpperCase() || "?";
+    document.getElementById("reject-name").textContent = enquiry.name;
+    document.getElementById("reject-shop").textContent = [
+      enquiry.shop_name,
+      enquiry.joining_date && `wants to join on ${shortDate(enquiry.joining_date)}`,
+    ]
+      .filter(Boolean)
+      .join(", ");
+    document.getElementById("reject-menu").textContent = `Menu: ${enquiry.foods.join(", ")}`;
+    openModal("reject-modal");
+    form.elements.reason[0].focus();
+  }
+
+  const getTickedReasons = (form) => [...form.querySelectorAll('[name="reason"]:checked')].map((box) => box.value);
+
+  function showRejectNote() {
+    const form = document.getElementById("reject-form");
+    form.elements.note.classList.toggle("hidden", !getTickedReasons(form).includes("other"));
+    form.elements.note.classList.remove("is-missing");
+    document.getElementById("reject-message").textContent = "";
+  }
+
+  function initReject() {
+    const form = document.getElementById("reject-form");
+    form.addEventListener("change", (e) => {
+      if (e.target.name !== "reason") return;
+      showRejectNote();
+      if (e.target.value === "other" && e.target.checked) form.elements.note.focus();
+    });
+    form.addEventListener("input", (e) => {
+      if (e.target.name !== "note") return;
+      e.target.classList.remove("is-missing");
+      document.getElementById("reject-message").textContent = "";
+    });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const enquiry = findEnquiry(rejectEnquiryId);
+      const reasons = getTickedReasons(form);
+      const isOther = reasons.includes("other");
+      const note = form.elements.note.value.trim();
+      const message = !reasons.length ? "Please tick a reason." : isOther && !note ? "Please type the reason." : "";
+      document.getElementById("reject-message").textContent = message;
+      if (message && isOther) {
+        form.elements.note.classList.add("is-missing");
+        form.elements.note.focus();
+      }
+      if (message || !enquiry) return;
+      closeModal("reject-modal");
+      runDecision(enquiry, "reject", () => postEnquiry(`/${enquiry.id}/reject`, { reasons, note: isOther ? note : null }));
+    });
+  }
+
+  // A mail button in the row of a person. A failed mail shows its reason and the button comes back.
+  async function sendEnquiryMail(btn, enquiry, path) {
+    const row = btn.closest(".line-buttons");
+    row.inert = true;
+    setMailButton(btn, "sending", "Sending");
+    try {
+      const sent = await waitForMail(postEnquiry(`/${enquiry.id}/${path}`));
+      if (sent.mail_error) throw new Error(sent.mail_error);
+      setMailButton(btn, "sent", "Mail sent");
+      await new Promise((resolve) => setTimeout(resolve, MAIL_SENT_MS));
+    } catch (err) {
+      showToast(`The mail to ${enquiry.name} was not sent. ${err.message}`, "error");
+    }
+    row.inert = false;
+    await loadEnquiries();
+  }
+
+  // --- The people of a shop ---
+  const NOTICE_SHOPS_PER_PAGE = 3;
+  const NOTICE_NAMES = 3;
+  const NOTICE_QUIET_SHOPS = 14;
+  // Foods that the approver took out of a menu: enquiry id -> names. They are saved with the approval.
+  const removedFoods = new Map();
+  let noticePage = 0;
+
+  // The newest state of an enquiry, also when it is decided and only in the log.
+  function findEnquiry(id) {
+    const now = (state.enquiries || []).find((p) => p.id === id);
+    const logged = (desk.log || []).find((p) => p.id === id);
+    return now && logged ? { ...logged, ...now } : now || logged;
+  }
+
+  // The approved person first, then the waiting people in the order in which they asked.
+  function getShopPeople(shopNumber, branch = null) {
+    return [...(state.enquiries || []), ...(state.unsentRejections || [])]
+      .filter((e) => !branch || e.branch?.id === branch.id)
+      .filter((e) => (shopNumber ? isSameShopNumber(e.shop_number, shopNumber) : !e.shop_number))
+      .sort((a, b) => (b.status === "approved") - (a.status === "approved"));
+  }
+
+  function lineMailButton(action, enquiry, label, isMain = false, icon = MAIL_BTN_ICON) {
+    return `<button type="button" class="mail-btn mail-btn--small${isMain ? " mail-btn--main" : ""}" data-line-action="${action}" data-id="${escapeHtml(enquiry.id)}">${icon}<span class="mail-btn-label" aria-live="polite">${label}</span></button>`;
+  }
+
+  function lineButton(action, enquiry, label, isMain = false) {
+    return `<button type="button" data-line-action="${action}" data-id="${escapeHtml(enquiry.id)}"${isMain ? ' class="is-main"' : ""}>${label}</button>`;
+  }
+
+  function getKeptFoods(enquiry) {
+    const removed = removedFoods.get(enquiry.id) || [];
+    return enquiry.foods.filter((food) => !removed.includes(food));
+  }
+
+  function toggleFood(enquiry, food) {
+    const removed = removedFoods.get(enquiry.id) || [];
+    removedFoods.set(enquiry.id, removed.includes(food) ? removed.filter((name) => name !== food) : [...removed, food]);
+  }
+
+  function describeRejection(enquiry) {
+    const texts = {
+      date: "The joining date is not available",
+      menu: "The menu is already taken",
+      other: enquiry.reject_note?.replace(/\.$/, ""),
+      given: `${enquiry.shop_number} was given to another person`,
+    };
+    const reasons = (enquiry.reject_reasons || []).map((reason) => texts[reason]).filter(Boolean);
+    return `${reasons.length > 1 ? "Reasons" : "Reason"}: ${reasons.join(". ") || "Not saved"}.`;
+  }
+
+  function getPage(list, page, perPage) {
+    const pageCount = Math.max(1, Math.ceil(list.length / perPage));
+    const at = Math.max(0, Math.min(page, pageCount - 1));
+    return { at, pageCount, shown: list.slice(at * perPage, (at + 1) * perPage) };
+  }
+
+  function lineNav(name, { at, pageCount }, noun) {
+    return pageCount > 1 ? `<nav class="line-nav" aria-label="More ${noun}">${lineArrows(name, at, pageCount, noun)}</nav>` : "";
+  }
+
+  // --- The details of one enquiry or link: what happened with it, and everything the person told us ---
+  let openEnquiryId = null;
+
+  function openEnquiryDetails(id) {
+    openEnquiryId = id;
+    openModal("person-modal");
+    renderEnquiryDetails();
+    if (!desk.log) loadEnquiryLog();
+    const enquiry = (state.enquiries || []).find((e) => e.id === id);
+    if (enquiry) markEnquirySeen(enquiry);
+  }
+
+  // What happened, one step after the other. A step without a time has not happened yet.
+  function getTimeline(entry) {
+    const { link } = entry;
+    const steps = [];
+    if (link) {
+      steps.push(
+        link.sent_at
+          ? [`Link sent${link.sent_by ? ` by ${staffName(link.sent_by)}` : ""}`, `${recentTime(link.sent_at)}. To ${getLinkTarget(link)}`]
+          : ["Link not sent", entry.status === "not_filled" && entry.mail_error ? entry.mail_error : "", true],
+        // It went out before, and failed when it was sent again.
+        ...(link.sent_at && link.mail_error ? [["Mail not sent again", link.mail_error, true]] : []),
+        link.opened_at ? ["Opened", recentTime(link.opened_at)] : ["Not opened yet", "", true],
+        link.used_at
+          ? ["Form filled", recentTime(link.used_at)]
+          : link.is_expired
+            ? ["Link expired", `It worked until ${shortDate(link.last_day)}. Send it again for 3 more days.`]
+            : ["Not filled yet", link.sent_at ? `The link works until ${shortDate(link.last_day)}` : "", true]
+      );
+    } else {
+      steps.push([isFromLink(entry) ? "Form filled" : `Added by ${staffName(entry.created_by?.name)}`, recentTime(entry.created_at)]);
+    }
+    if (entry.status === "not_filled") return steps;
+    if (entry.status === "waiting") return [...steps, ["Waiting for approval", "No decision yet", true]];
+    const isRejected = entry.status === "rejected";
+    const by = entry.decided_by || entry.approved_by?.name;
+    const when = recentTime(entry.decided_at || entry.approved_at);
+    steps.push([`${isRejected ? "Rejected" : "Approved"}${by ? ` by ${staffName(by)}` : ""}`, [when, isRejected ? describeRejection(entry) : ""].filter(Boolean).join(". ")]);
+    if (entry.mail_error) steps.push(["Mail not sent", entry.mail_error, true]);
+    if (isRejected) return steps;
+    if (entry.details_sent_at) {
+      const agreement = entry.agreement_sent ? ". It says that the agreement is in the mail" : "";
+      steps.push([`Details on WhatsApp by ${staffName(entry.details_sent_by?.name)}`, `${recentTime(entry.details_sent_at)}${agreement}`]);
+    }
+    if (entry.status === "joined") steps.push(["Joined", entry.joining_date ? shortDate(entry.joining_date) : ""]);
+    else if (entry.status === "not_interested") {
+      steps.push([`Booking removed${entry.closed_by_name ? ` by ${staffName(entry.closed_by_name)}` : ""}`, recentTime(entry.closed_at)]);
+    } else {
+      steps.push([entry.join_problem ? "Not joined yet" : "Joins later", entry.join_problem || (entry.joining_date ? `On ${shortDate(entry.joining_date)}` : ""), true]);
+    }
+    return steps;
+  }
+
+  function renderDetailFoods(entry) {
+    const taken = entry.status === "waiting" ? getApproval(entry).taken : new Map((entry.reject_foods || []).map((food) => [food, null]));
+    const chip = (food) => {
+      const sellers = taken.get(food);
+      if (!taken.has(food)) return `<li>${escapeHtml(food)}</li>`;
+      return `<li class="is-sold">${escapeHtml(food)}, already ${sellers ? `in ${escapeHtml(describeSellers(sellers))}` : "taken"}</li>`;
+    };
+    return [...entry.foods.map(chip), ...(entry.removed_foods || []).map((food) => `<li class="is-removed"><s>${escapeHtml(food)}</s>Removed</li>`)].join("");
+  }
+
+  function getDetailButtons(entry) {
+    const isWaiting = entry.status === "waiting";
+    const isApprover = canApproveEnquiries();
+    const slot = getShopSlot(entry.shop_number);
+    const canMail = isWaiting && entry.can_approve && entry.place === 1 && slot?.state === "vacating" && entry.email && isApprover;
+    const canSendAgain = isApprover && entry.email && entry.mail_error && ["approved", "rejected"].includes(entry.status);
+    return [
+      entry.menu_photo_id ? lineButton("photo", entry, `${enquiryIcon(PHOTO_ICON)}Menu photo`) : "",
+      hasAgreement(entry) ? lineButton("agreement", entry, "View agreement") : "",
+      entry.status === "approved" && isApprover ? lineButton("drop", entry, "Remove booking") : "",
+      canMail ? lineMailButton("notice", entry, entry.informed_at ? "Notice mail sent" : "Send notice mail") : "",
+      isWaiting && canWriteEnquiries() ? lineButton("edit", entry, "Change") : "",
+      canSendDetails(entry) ? lineButton("details", entry, entry.details_sent_at ? "Send on WhatsApp again" : "Send on WhatsApp", true) : "",
+      canSendAgain ? lineMailButton("mail", entry, "Send mail again", true) : "",
+      entry.status === "not_filled" && canSendLinks()
+        ? lineMailButton("send-link", entry, "Send link again", true, SEND_BTN_ICON)
+        : "",
+      entry.status === "approved" && isApprover && !entry.shop_number ? lineButton("add-shop", entry, "Add shop", true) : "",
+      isWaiting && isApprover ? lineButton("go", entry, "Go to approval", true) : "",
+    ];
+  }
+
+  function renderEnquiryDetails() {
+    const modal = document.getElementById("person-modal");
+    if (modal.classList.contains("hidden")) return;
+    const entry = findEnquiry(openEnquiryId);
+    if (!entry) {
+      // It was removed in the meantime. A link becomes an enquiry with its own id when it is filled.
+      if (desk.log) closeModal("person-modal");
+      return;
+    }
+    const isLink = entry.status === "not_filled";
+    const isApproved = ["approved", "joined", "not_interested"].includes(entry.status);
+    document.getElementById("person-name").textContent = entry.name;
+    document.getElementById("person-date").textContent = isLink
+      ? "Enquiry link, not filled yet"
+      : isFromLink(entry)
+        ? "Enquiry from the link"
+        : "Enquiry by staff";
+    draw(
+      "person-timeline",
+      getTimeline(entry)
+        .map(([title, text, isOpen]) => `<li${isOpen ? ' class="is-open"' : ""}>${escapeHtml(title)}${text ? `<small>${escapeHtml(text)}</small>` : ""}</li>`)
+        .join("")
+    );
+    const count = entry.foods.length + (entry.removed_foods || []).length;
+    draw(
+      "person-details",
+      isLink
+        ? renderFacts([
+            ["Mail ID", entry.email, `mailto:${entry.email}`],
+            ["Mobile number", entry.link.phone, phoneLink(entry.link.phone)],
+          ])
+        : renderFacts([
+            ["Phone", entry.phone, phoneLink(entry.phone)],
+            ["Email", entry.email, `mailto:${entry.email}`],
+            ["Shop name", entry.shop_name],
+            ["Shop asked", getAskedShop(entry)],
+            ...(isApproved ? [["Shop given", entry.shop_number]] : []),
+            [isApproved ? "Joining date" : "Wants to start", entry.joining_date && shortDate(entry.joining_date)],
+            ["Foods", `${count}${entry.menu_photo_id ? ", with a menu photo" : ""}`],
+          ])
+    );
+    document.getElementById("person-foods-title").classList.toggle("hidden", isLink);
+    draw("person-foods", isLink ? "" : renderDetailFoods(entry));
+    draw("person-actions", `${getDetailButtons(entry).join("")}<button type="button" data-close-details="1">Close</button>`);
+  }
+
+  // The same link once more. It stays one enquiry for each link.
+  async function sendLinkAgain(btn, entry) {
+    try {
+      await deliverLink(btn, entry.link, () => sendLink(`/${entry.id}/send`));
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+    await loadEnquiryLog();
+  }
+
+  // --- Coming shops: the approved people, by the month in which they join ---
+  const COMING_MONTHS_SHOWN = 6;
+  const COMING_SHOPS_PER_PAGE = 4;
+  // `from` is the first month of the row, `month` the picked one ("2027-02").
+  const coming = { from: "", month: "", page: 0 };
+
+  // Somebody who should have joined already is listed in the present month.
+  function getComingShops() {
+    const thisMonth = getTodayLocalDateStr().slice(0, 7);
+    return (state.enquiries || [])
+      .map((enquiry) => ({ enquiry, date: String(enquiry.joins_on || enquiry.joining_date || "").slice(0, 10) }))
+      .filter(({ enquiry, date }) => enquiry.status === "approved" && date)
+      .map((entry) => ({ ...entry, month: entry.date.slice(0, 7) < thisMonth ? thisMonth : entry.date.slice(0, 7) }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  // The first month of the shown row that has shops, or else the first one.
+  function pickComingMonth() {
+    const months = Array.from({ length: COMING_MONTHS_SHOWN }, (_, i) => shiftMonth(coming.from, i));
+    coming.month = getComingShops().find(({ month }) => months.includes(month))?.month || months[0];
+    coming.page = 0;
+  }
+
+  function openComingShops() {
+    coming.from = getTodayLocalDateStr().slice(0, 7);
+    pickComingMonth();
+    renderComingShops();
+    openModal("coming-modal");
+    loadEnquiries();
+  }
+
+  function renderComingShop({ enquiry, date }) {
+    const days = getDaysUntil(date);
+    const [day, month] = shortDate(date).split(" ");
+    const shop = enquiry.shop_number ? `Shop ${shortShopNumber(enquiry.shop_number)}` : "No shop number";
+    return `
+      <li>
+        <button type="button" data-coming-id="${escapeHtml(enquiry.id)}" aria-haspopup="dialog">
+          <span class="coming-day"><b>${day}</b><i>${month}</i></span>
+          <span class="coming-name"><strong>${escapeHtml(enquiry.shop_name || enquiry.name)}</strong><small>${escapeHtml(`${shop}, ${enquiry.name}`)}</small></span>
+          <em${days < 0 ? ' class="is-late"' : ""}>${days < 0 ? "Not joined yet" : daysLeftText(days)}</em>
+          <span class="coming-menu">${enquiry.foods.map((food) => `<span>${escapeHtml(food)}</span>`).join("")}</span>
+        </button>
+      </li>`;
+  }
+
+  function renderComingShops() {
+    const all = getComingShops();
+    const badge = document.getElementById("coming-shops-count");
+    badge.textContent = all.length;
+    badge.classList.toggle("hidden", !all.length);
+    if (!coming.from) return;
+
+    const monthName = (month) => shortDate(`${month}-01`).slice(2);
+    const months = Array.from({ length: COMING_MONTHS_SHOWN }, (_, i) => shiftMonth(coming.from, i));
+    const arrow = (step, label, path, isOff) =>
+      `<button type="button" class="coming-step" data-coming-step="${step}" aria-label="${label} months"${isOff ? " disabled" : ""}>${enquiryIcon(path)}</button>`;
+    document.getElementById("coming-months").innerHTML =
+      arrow(-1, "Earlier", '<path d="m15 6-6 6 6 6"/>', coming.from <= getTodayLocalDateStr().slice(0, 7)) +
+      months
+        .map((month) => {
+          const count = all.filter((entry) => entry.month === month).length;
+          return `<button type="button" data-coming-month="${month}" aria-pressed="${month === coming.month}">${monthName(month)}<small>${count ? `${count} ${count === 1 ? "shop" : "shops"}` : "No shops"}</small></button>`;
+        })
+        .join("") +
+      arrow(1, "Later", '<path d="m9 6 6 6-6 6"/>', false);
+
+    const page = getPage(all.filter((entry) => entry.month === coming.month), coming.page, COMING_SHOPS_PER_PAGE);
+    coming.page = page.at;
+    document.getElementById("coming-list").innerHTML = page.shown.length
+      ? page.shown.map(renderComingShop).join("")
+      : `<li class="coming-nobody"><strong>No shop is coming in ${monthName(coming.month)}</strong><span>An approved enquiry is shown here in the month of its joining date.</span></li>`;
+    const nav = lineNav("coming-page", page, "shops");
+    document.getElementById("coming-nav").innerHTML = nav && `<span>Page ${page.at + 1} of ${page.pageCount}</span>${nav}`;
+  }
+
+  // --- Times. The server sends UTC without saying so, and the page shows the time of this computer. ---
+  function toLocalTime(value) {
+    const time = new Date(/(Z|[+-]\d\d:\d\d)$/.test(value) ? value : `${value}Z`);
+    const day = `${time.getFullYear()}-${String(time.getMonth() + 1).padStart(2, "0")}-${String(time.getDate()).padStart(2, "0")}`;
+    const clock = time.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }).toUpperCase();
+    return { time, day, clock };
+  }
+
+  // "Today 2:05 PM", "Yesterday 11:30 AM", "27 Dec", and with the year when it is another one.
+  function recentTime(value) {
+    if (!value) return "";
+    const { day, clock } = toLocalTime(value);
+    const today = getTodayLocalDateStr();
+    if (day === today) return `Today ${clock}`;
+    if (day === addDays(today, -1)) return `Yesterday ${clock}`;
+    return day.slice(0, 4) === today.slice(0, 4) ? shortDate(day).replace(/ \d{4}$/, "") : shortDate(day);
+  }
+
+  function agoTime(value) {
+    const minutes = Math.floor((Date.now() - toLocalTime(value).time) / 60000);
+    if (minutes < 1) return "Just now";
+    return minutes < 60 ? `${minutes} min ago` : recentTime(value).replace(/^Today |(?<=^Yesterday) .*/, "");
+  }
+
+  // --- The bell: available shops, shops that vacate in the next 30 days, and who enquired ---
+  function getVacatingShops() {
+    return (state.shopSlots || []).filter((slot) => slot.state === "vacating").sort((a, b) => a.days_left - b.days_left);
+  }
+
+  function renderVacateNotices() {
+    const wrap = document.getElementById("vacate-notice-wrap");
+    const isSettlementBell = isOnSettlementPage();
+    const allowed = isSettlementBell ? canOpenSettlements() : canViewVacateNotices();
+    wrap.classList.toggle("hidden", !allowed);
+    if (!allowed) {
+      closeVacateNotices();
+      return;
+    }
+    if (isSettlementBell) {
+      renderSettlementNotices();
+      return;
+    }
+    const leaving = getVacatingShops();
+    const available = (state.shopSlots || []).filter((slot) => slot.state === "free" && !slot.booked_by);
+    renderNoticeHead("Shops", leaving.length, `${available.length} available now, ${leaving.length} going to vacate in ${VACATE_NOTICE_DAYS} days`);
+
+    // Shops that vacate, then empty shops that somebody asked for. The other empty shops share one card.
+    const hasPeople = (slot) => getShopPeople(slot.shop_number, slot.branch).length > 0;
+    const page = getPage([...leaving, ...available.filter(hasPeople)], noticePage, NOTICE_SHOPS_PER_PAGE);
+    noticePage = page.at;
+    document.getElementById("vacate-notice-list").innerHTML =
+      page.shown.map(renderNoticeShop).join("") +
+      lineNav("notice-page", page, "shops") +
+      renderQuietShops(available.filter((slot) => !hasPeople(slot)));
+  }
+
+  function renderNoticeHead(title, count, summary) {
+    const countEl = document.getElementById("vacate-notice-count");
+    countEl.textContent = String(count);
+    countEl.classList.toggle("hidden", count === 0);
+    const btn = document.getElementById("btn-vacate-notice");
+    btn.title = title;
+    btn.setAttribute("aria-label", `${title}: ${summary}`);
+    document.getElementById("vacate-notice-title").textContent = title;
+    document.getElementById("vacate-notice-text").textContent = summary;
+  }
+
+  // One shop in the bell, for information. A click opens its people in the Approval tab.
+  function renderNoticeShop(slot) {
+    const people = getShopPeople(slot.shop_number, slot.branch);
+    const isFree = slot.state === "free";
+    const waiting = people.filter((e) => e.status === "waiting");
+    const names = waiting.slice(0, NOTICE_NAMES).map((e, i) => `<span><i>${i + 1}</i>${escapeHtml(e.name)}</span>`);
+    if (waiting.length > NOTICE_NAMES) names.push(`<span>${waiting.length - NOTICE_NAMES} more</span>`);
+    const booked = people.find((e) => e.status === "approved");
+    const count = booked
+      ? `Booked for ${escapeHtml(booked.name)}`
+      : waiting.length
+        ? `${countPeople(waiting.length)} enquired`
+        : "Nobody enquired yet";
+    return `
+      <button type="button" class="notice-shop${people.length ? "" : " is-empty"}" data-notice-shop="${escapeHtml(slot.shop_number)}" data-notice-branch="${escapeHtml(slot.branch?.id || "")}">
+        <b>${escapeHtml(shortShopNumber(slot.shop_number))}</b>
+        <span><strong>${isFree ? "Available now" : escapeHtml(slot.shop_name)}</strong><small>${escapeHtml(withBranch(isFree ? "Empty shop" : `Vacates on ${shortDate(slot.vacates_on)}`, slot))}</small></span>
+        ${isFree ? "" : `<span class="booking-days"><b>${slot.days_left}</b><small>${slot.days_left === 1 ? "day left" : "days left"}</small></span>`}
+        <span class="notice-people"><em>${count}</em>${booked ? "" : names.join("")}</span>
+      </button>`;
+  }
+
+  function renderQuietShops(slots) {
+    if (!slots.length) return "";
+    const shown = slots.slice(0, NOTICE_QUIET_SHOPS);
+    const more = slots.length - shown.length;
+    return `
+      <div class="notice-quiet">
+        <strong>Available, nobody enquired yet</strong>
+        <div>${shown.map((slot) => `<button type="button" data-notice-shop="${escapeHtml(slot.shop_number)}" data-notice-branch="${escapeHtml(slot.branch?.id || "")}" aria-label="${escapeHtml(withBranch(slot.shop_number, slot))}">${escapeHtml(branchLetter(slot) + shortShopNumber(slot.shop_number))}</button>`).join("")}${more ? `<small>and ${more} more</small>` : ""}</div>
+      </div>`;
+  }
+
+  async function runLineAction(action, enquiry, btn) {
+    const openAfter = async (open) => {
+      for (const id of ["person-modal", "coming-modal"]) {
+        if (document.getElementById(id).classList.contains("hidden")) continue;
+        closeModal(id);
+        // Closing a window goes one step back in the browser history, so the next one waits for that.
+        await new Promise((resolve) => setTimeout(resolve, 60));
+      }
+      open();
+    };
+    if (action === "approve") openTerms(enquiry);
+    if (action === "reject") openReject(enquiry);
+    // The mail about the approval or the rejection once more, when it failed the first time.
+    if (action === "mail") await sendEnquiryMail(btn, enquiry, "decision-mail");
+    if (action === "notice") await sendEnquiryMail(btn, enquiry, "inform");
+    if (action === "send-link") await sendLinkAgain(btn, enquiry);
+    if (action === "go") openAfter(() => showInApproval(enquiry));
+    if (action === "edit") openAfter(() => openEnquiryWindow(enquiry));
+    if (action === "add-shop") openAfter(() => openShopFormForEnquiry(enquiry));
+    if (action === "agreement") await openAgreement(enquiry).catch((err) => showToast(err.message, "error"));
+    if (action === "details") {
+      btn.disabled = true; // One click opens one chat.
+      await sendRentalDetails(enquiry).catch((err) => showToast(err.message, "error"));
+      btn.disabled = false;
+    }
+    if (action === "photo") await openPersonPhoto(enquiry).catch((err) => showToast(err.message, "error"));
+    if (action === "drop") {
+      const where = enquiry.shop_number ? ` ${enquiry.shop_number} is open for the next person.` : "";
+      if (!(await confirmAction(`${enquiry.name} is not joining any more.${where} No mail is sent.`, "Remove the booking?", "Remove booking"))) return;
+      await runEnquiryStep(enquiry.name, "Saving", "Booking removed", () =>
+        postEnquiry(`/${enquiry.id}/close`, { result: "not_interested" })
+      );
+    }
+  }
+
+  async function runEnquiryStep(name, savingText, savedText, request) {
+    showShopSavedPopup("saving", name, savingText);
+    try {
+      await request();
+      showShopSavedPopup("saved", name, savedText);
+    } catch (err) {
+      hideShopSavedPopup();
+      showToast(err.message, "error");
+    }
+    await loadEnquiries();
+  }
+
+  function initBooking() {
+    enquiryMenu = createFoodPicker("enquiry-menu", {
+      canEdit: () => true,
+      onChange: () => {
+        if (!booking) return;
+        booking.isChanged = true;
+        booking.from = "";
+        booking.isAddingFood = false;
+        Object.assign(booking, { openFood: null, foodPage: 0, sellerPage: 0 });
+        setEnquiryMessage("");
+        renderBooking();
+      },
+      setMessage: setEnquiryMessage,
+      getCategory: () => booking?.type || "",
+      describeFood: describeMenuUse,
+      onOpen: renderMenuTypes,
+      // Without a menu the list is all there is to see.
+      staysOpen: () => !enquiryMenu.getFoods().length,
+    });
+    const form = document.getElementById("enquiry-form");
+    form.addEventListener("submit", (e) => e.preventDefault());
+    const typeRow = document.getElementById("booking-type-row");
+    // Keeps the cursor in the Menu box, so that the list stays open.
+    typeRow.addEventListener("mousedown", (e) => e.preventDefault());
+    typeRow.addEventListener("click", (e) => {
+      const arrow = e.target.closest("[data-type-step]");
+      if (arrow) moveTypes(Number(arrow.dataset.typeStep));
+      if (e.target.closest("#btn-add-type")) showNewType(true);
+    });
+    document.getElementById("booking-types").addEventListener("scroll", syncTypeArrows);
+    window.addEventListener("resize", syncTypeArrows);
+    const closeNewType = () => {
+      showNewType(false);
+      enquiryMenu.focus();
+    };
+    const typeInput = document.getElementById("booking-type-name");
+    typeInput.addEventListener("input", () => {
+      document.getElementById("btn-type-save").disabled = !typeInput.value.trim();
+    });
+    typeInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        saveNewType();
+      } else if (e.key === "Escape") {
+        e.stopPropagation();
+        closeNewType();
+      }
+    });
+    document.getElementById("btn-type-save").addEventListener("click", saveNewType);
+    document.getElementById("btn-type-cancel").addEventListener("click", closeNewType);
+    form.addEventListener("input", (e) => {
+      if (e.target.closest("#enquiry-menu-field")) return;
+      booking.isChanged = true;
+      e.target.closest(".shop-win-field")?.classList.remove("is-missing");
+      setEnquiryMessage("");
+    });
+    form.addEventListener("click", (e) => {
+      const answer = e.target.closest("[data-booking-answer]");
+      if (answer) answerMenuQuestion(answer.dataset.bookingAnswer);
+      const type = e.target.closest("[data-booking-type]");
+      if (type) {
+        booking.type = type.dataset.bookingType;
+        enquiryMenu.clearTyped();
+        enquiryMenu.open();
+      }
+      const food = e.target.closest("[data-menu-food]");
+      if (food) {
+        booking.openFood = food.dataset.menuFood;
+        booking.sellerPage = 0;
+        renderBooking();
+      }
+      const turn = e.target.closest("[data-menu-page]");
+      if (turn) {
+        booking[turn.dataset.menuPage] += Number(turn.dataset.step);
+        if (turn.dataset.menuPage === "foodPage") booking.sellerPage = 0;
+        renderBooking();
+      }
+      const shop = e.target.closest("[data-booking-shop]");
+      if (shop) {
+        booking.shop = shop.dataset.bookingShop || null;
+        booking.isChanged = true;
+        keepJoiningDatePossible();
+        setEnquiryMessage("");
+        renderBooking();
+        document.querySelector("#booking-shops [aria-checked=true]")?.focus();
+      }
+      const page = e.target.closest("[data-booking-page]");
+      if (page) {
+        booking.page += Number(page.dataset.bookingPage);
+        renderBookingShops();
+      }
+    });
+    document.getElementById("btn-booking-back").addEventListener("click", () => {
+      showBookingStep(0);
+    });
+    document.getElementById("btn-booking-next").addEventListener("click", () => goToShops(""));
+    document.getElementById("btn-booking-send").addEventListener("click", saveEnquiry);
+
+    const calendar = document.getElementById("joining-calendar");
+    const dateButton = document.getElementById("btn-joining-date");
+    dateButton.addEventListener("click", () =>
+      calendar.classList.contains("hidden") ? openJoiningCalendar() : closeJoiningCalendar()
+    );
+    calendar.addEventListener("click", (e) => {
+      const step = e.target.closest("[data-joining-month]");
+      if (step) {
+        booking.month = shiftMonth(booking.month, Number(step.dataset.joiningMonth));
+        renderJoiningCalendar();
+        return;
+      }
+      const day = e.target.closest("[data-joining-day]");
+      if (!day) return;
+      setJoiningDate(day.dataset.joiningDay);
+      booking.isChanged = true;
+      dateButton.closest(".shop-win-field").classList.remove("is-missing");
+      setEnquiryMessage("");
+      closeJoiningCalendar();
+      dateButton.focus();
+    });
+    document.addEventListener("click", (e) => {
+      if (e.target.isConnected && !calendar.contains(e.target) && !dateButton.contains(e.target)) closeJoiningCalendar();
+    });
+
+    initLines();
+  }
+
+  function initLines() {
+    initTerms();
+    initReject();
+    const step = (e, name) => {
+      const arrow = e.target.closest(`[data-${name}]`);
+      return arrow ? Number(arrow.getAttribute(`data-${name}`)) : 0;
+    };
+    // The lists are drawn again after a click, so the same button gets the focus back.
+    const keepFocus = (box, render) => {
+      const { dataset } = document.activeElement || {};
+      const [key, value] = Object.entries(dataset || {})[0] || [];
+      render();
+      const attribute = key && `data-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
+      if (attribute) box.querySelector(`[${attribute}="${CSS.escape(value)}"]:not(:disabled)`)?.focus();
+    };
+    const onAction = (e) => {
+      const button = e.target.closest("[data-line-action]");
+      if (!button) return false;
+      const enquiry = findEnquiry(button.dataset.id);
+      if (enquiry) runLineAction(button.dataset.lineAction, enquiry, button);
+      return true;
+    };
+
+    document.getElementById("person-actions").addEventListener("click", (e) => {
+      if (!onAction(e) && e.target.closest("[data-close-details]")) closeModal("person-modal");
+    });
+
+    initEnquiryDesk(onAction, step);
+
+    document.getElementById("btn-coming-shops").addEventListener("click", openComingShops);
+    const comingWin = document.getElementById("coming-win");
+    comingWin.addEventListener("click", (e) => {
+      const shop = e.target.closest("[data-coming-id]");
+      if (shop) {
+        const enquiry = findEnquiry(shop.dataset.comingId);
+        if (enquiry) openEnquiryDetails(enquiry.id);
+        return;
+      }
+      const month = e.target.closest("[data-coming-month]");
+      if (month) Object.assign(coming, { month: month.dataset.comingMonth, page: 0 });
+      const monthStep = step(e, "coming-step");
+      if (monthStep) {
+        coming.from = shiftMonth(coming.from, monthStep * COMING_MONTHS_SHOWN);
+        pickComingMonth();
+      }
+      coming.page += step(e, "coming-page");
+      if (month || e.target.closest("#coming-win button")) keepFocus(comingWin, renderComingShops);
+    });
+
+    const drawer = document.getElementById("vacate-notice-list");
+    drawer.addEventListener("click", async (e) => {
+      const due = e.target.closest("[data-notice-settlement]");
+      if (due) {
+        await openNoticeSettlement(due.dataset);
+        return;
+      }
+      const shop = e.target.closest("[data-notice-shop]");
+      if (shop) {
+        closeVacateNotices();
+        // With "Both", the shop is opened in its own branch.
+        if (shop.dataset.noticeBranch) await openBranch(shop.dataset.noticeBranch);
+        openShopRequests(shop.dataset.noticeShop);
+        return;
+      }
+      noticePage += step(e, "notice-page");
+      if (e.target.closest("button")) keepFocus(drawer, renderVacateNotices);
+    });
+  }
+
+  function initEnquiries() {
+    resetEnquiryDesk();
+    initBooking();
+    initBookingPhoto();
+    initLinkWindow();
+
+    document.getElementById("btn-new-enquiry").addEventListener("click", () => openEnquiryWindow());
+  }
+
+  // --- Settlement: what a shop gets back from its advance when its 11 months are over ---
+  const SETTLEMENTS_PER_PAGE = 5;
+  const SETTLEMENT_MONTHS = 12;
+  const settlementPage = { month: "", data: null, error: "", onlyUnsettled: false, at: 1, opened: null, repair: 0, isSaving: false };
+
+  // Only the MD and the manager. The MD can switch it off for the manager on the Access page.
+  function canOpenSettlements() {
+    return ["Owner", "Manager"].includes(getAccessRole()) && (getEffectivePermissions().settlement || "none") !== "none";
+  }
+
+  function wholeMoney(value) {
+    return formatCurrency(Math.abs(value)).replace(/\.00$/, "");
+  }
+
+  const isSettled = (settlement) => settlement.is_paid || settlement.amount === 0;
+
+  function settlementAmountLabel({ amount, is_paid: isPaid }) {
+    if (amount < 0) return isPaid ? "They paid you" : "They pay you";
+    return isPaid ? "You paid back" : "You pay back";
+  }
+
+  // The older settlements that are not paid, for the side menu, and this month's shops for the bell.
+  async function loadOverdueSettlements() {
+    if (!canOpenSettlements()) {
+      Object.assign(state, { overdueSettlements: [], leavingSettlements: [] });
+    } else {
+      try {
+        const answers = await requestEachBranch(`${API_BASE}/settlements`, { showLoader: false });
+        state.overdueSettlements = answers.flatMap((data) => data.overdue);
+        state.leavingSettlements = answers.flatMap((data) => data.settlements);
+      } catch (err) {
+        // The page itself shows the error. The bell keeps what it had.
+        console.warn("Settlements could not be loaded:", err.message);
+      }
+    }
+    renderOverdueSettlements();
+  }
+
+  function renderOverdueSettlements() {
+    const count = canOpenSettlements() ? state.overdueSettlements.length : 0;
+    const badge = document.getElementById("sidebar-settlement-count");
+    badge.textContent = String(count);
+    badge.title = `${count} not paid yet`;
+    badge.classList.toggle("hidden", count === 0);
+    renderVacateNotices();
+  }
+
+  // Without a month, the present one opens.
+  async function loadSettlements(month = "") {
+    if (!canOpenSettlements()) return;
+    settlementPage.month = month;
+    const branch = state.branch;
+    const isStillOpen = () => settlementPage.month === month && state.branch === branch;
+    try {
+      const data = await apiRequest(`${API_BASE}/settlements${month ? `?month=${month}` : ""}`, { showLoader: false });
+      if (!isStillOpen()) return;
+      Object.assign(settlementPage, { month: data.month, data, error: "" });
+      if (!showsAllBranches()) {
+        state.overdueSettlements = data.overdue;
+        if (data.month === data.current_month) state.leavingSettlements = data.settlements;
+      }
+    } catch (err) {
+      if (!isStillOpen()) return;
+      Object.assign(settlementPage, { data: null, error: err.message });
+    }
+    renderSettlements();
+    renderOverdueSettlements();
+  }
+
+  async function openSettlementMonth(month, onlyUnsettled = false) {
+    Object.assign(settlementPage, { onlyUnsettled, at: 1 });
+    document.getElementById("settlement-search-input").value = "";
+    await loadSettlements(month);
+  }
+
+  // All shops of the month, or only the unpaid ones after a click in "Not settled".
+  function getMonthSettlements() {
+    const all = settlementPage.data?.settlements || [];
+    return settlementPage.onlyUnsettled ? all.filter((s) => !isSettled(s)) : all;
+  }
+
+  function getShownSettlements() {
+    const query = document.getElementById("settlement-search-input").value.trim().toLowerCase();
+    return getMonthSettlements().filter((s) => {
+      if (!query) return true;
+      if (/^\d+[a-z]?$/.test(query)) return s.shop_numbers.some((n) => n.toLowerCase().split(" ").pop() === query);
+      return [s.shop_name, s.owner_name, ...s.shop_numbers].some((text) => String(text || "").toLowerCase().includes(query));
+    });
+  }
+
+  function renderSettlements() {
+    // The last unpaid shop is settled now: "Not settled" goes away and the whole month is shown again.
+    if (settlementPage.data?.overdue.length === 0) settlementPage.onlyUnsettled = false;
+    const { data, error, onlyUnsettled } = settlementPage;
+    const month = data?.month || settlementPage.month || getTodayLocalDateStr().slice(0, 7);
+    const isPresent = !data || data.month === data.current_month;
+    const [labelMonth, labelYear] = formatMonthFull(month).split(" ");
+    document.getElementById("settlement-month-label").innerHTML = `${labelMonth} <small>${labelYear}</small>`;
+    renderSettlementMonths(month);
+
+    const all = getMonthSettlements();
+    const total = (isPaid, sign) =>
+      all.filter((s) => s.is_paid === isPaid && s.amount * sign > 0).reduce((sum, s) => sum + Math.abs(s.amount), 0);
+    const monthName = formatMonthFull(month).split(" ")[0];
+    const toPay = [isPresent ? `To pay back in ${monthName}` : "Still to pay back", total(false, 1)];
+    const paid = [isPresent ? "Already paid back" : `Paid back in ${monthName}`, total(true, 1)];
+    const [main, second] = isPresent || onlyUnsettled ? [toPay, paid] : [paid, toPay];
+    const figures = [
+      second,
+      ["Shops pay you", total(false, -1)],
+      ["Shops paid you", total(true, -1)],
+    ].filter(([, value]) => value > 0);
+    const figureRows = [...figures.map(([label, value]) => [label, plainMoney(value)]), [onlyUnsettled ? "Shops not settled" : isPresent ? "Shops leaving" : "Shops that left", all.length]];
+    document.getElementById("settlement-sum").innerHTML = `
+      <p><span>${main[0]}</span><b class="dash-money">${plainMoney(main[1])}</b></p>
+      <dl>${figureRows.map(([label, value]) => `<div><dt>${label}</dt><dd class="dash-money">${value}</dd></div>`).join("")}</dl>`;
+
+    document.getElementById("settlement-title").textContent = `${onlyUnsettled ? "Not settled" : isPresent ? "Leaving" : "Left"} in ${monthName}`;
+    const shown = getShownSettlements();
+    settlementPage.at = Math.min(settlementPage.at, Math.max(1, Math.ceil(shown.length / SETTLEMENTS_PER_PAGE)));
+    const first = (settlementPage.at - 1) * SETTLEMENTS_PER_PAGE;
+    // One scale for all shops of the month, so the lines can be compared.
+    const longest = Math.max(1, ...all.map((s) => Math.abs(s.amount)));
+    document.getElementById("settlement-rows").innerHTML = shown
+      .slice(first, first + SETTLEMENTS_PER_PAGE)
+      .map((settlement) => renderSettlementRow(settlement, longest))
+      .join("");
+    renderSettlementPager(shown.length);
+    let empty = "";
+    if (error) empty = error;
+    else if (!data) empty = "Loading the settlements";
+    else if (!all.length && onlyUnsettled) empty = `All shops of ${formatMonthFull(month)} are settled.`;
+    else if (!all.length) empty = isPresent ? "No shop leaves this month." : `No shop left in ${formatMonthFull(month)}.`;
+    else if (!shown.length) empty = "No shop matches.";
+    const emptyEl = document.getElementById("settlement-empty");
+    emptyEl.textContent = empty;
+    emptyEl.classList.toggle("hidden", !empty);
+  }
+
+  // The month list, and "Not settled" with the earlier months where a shop is not paid yet.
+  function renderSettlementMonths(month) {
+    const { data, onlyUnsettled } = settlementPage;
+    const current = data?.current_month || getTodayLocalDateStr().slice(0, 7);
+    // The amounts of a future month are not known yet, so the list starts with the present month.
+    document.getElementById("settlement-months").innerHTML = Array.from({ length: SETTLEMENT_MONTHS }, (_, i) => shiftYearMonth(current, -i))
+      .map((key) => dropOption(`data-month="${key}"`, key === month && !onlyUnsettled, formatMonthFull(key)))
+      .join("");
+
+    const counts = new Map();
+    (data?.overdue || []).forEach((s) => {
+      const key = s.leaving_date.slice(0, 7);
+      counts.set(key, (counts.get(key) || 0) + 1);
+    });
+    document.getElementById("settlement-unsettled").classList.toggle("hidden", counts.size === 0);
+    document.getElementById("settlement-unsettled-count").textContent = data?.overdue.length || "";
+    document.getElementById("btn-settlement-unsettled").classList.toggle("is-on", onlyUnsettled);
+    document.getElementById("settlement-unsettled-months").innerHTML = [...counts]
+      .sort(([a], [b]) => b.localeCompare(a))
+      .map(([key, count]) =>
+        dropOption(`data-month="${key}"`, key === month && onlyUnsettled, formatMonthFull(key), `<small>${count} ${count === 1 ? "shop" : "shops"}</small>`)
+      )
+      .join("");
+  }
+
+  function renderSettlementRow(s, longest) {
+    const kind = isSettled(s) ? " is-settled" : s.amount < 0 ? " is-shop-pays" : "";
+    return `
+      <li>
+        <button type="button" class="settle-row${kind}" data-settlement="${escapeHtml(s.shop_id)}" data-leaving="${s.leaving_date}">
+          <span class="settle-name"><strong>${escapeHtml(s.shop_name)}</strong><small>${escapeHtml(s.shop_numbers.join(", "))}</small></span>
+          <span class="settle-date">${shortDate(s.leaving_date).split(" ").slice(0, 2).join(" ")}</span>
+          <span class="settle-line" aria-hidden="true"><i style="width: ${(Math.abs(s.amount) / longest) * 100}%"></i></span>
+          <span class="settle-amount"><small>${isSettled(s) ? enquiryIcon('<path d="m5 12.5 4.5 4.5L19 7.5"/>') : ""}${settlementAmountLabel(s)}</small><b class="dash-money">${plainMoney(Math.abs(s.amount))}</b></span>
+          ${enquiryIcon('<path d="m9 6 6 6-6 6"/>')}
+        </button>
+      </li>`;
+  }
+
+  function renderSettlementPager(total) {
+    const page = settlementPage.at;
+    const pageCount = Math.ceil(total / SETTLEMENTS_PER_PAGE);
+    document.getElementById("settlement-pager").classList.toggle("hidden", pageCount <= 1);
+    const first = (page - 1) * SETTLEMENTS_PER_PAGE + 1;
+    const last = Math.min(total, page * SETTLEMENTS_PER_PAGE);
+    document.getElementById("settlement-pager-text").textContent = `${first === last ? last : `${first} to ${last}`} of ${total} shops`;
+    const button = (target, label, path) =>
+      `<button type="button" data-shop-page="${target}" aria-label="${label}"${target < 1 || target > pageCount ? " disabled" : ""}>${enquiryIcon(`<path d="${path}"/>`)}</button>`;
+    document.getElementById("settlement-pager-nav").innerHTML =
+      button(page - 1, "Previous page", "m14.5 6-6 6 6 6") +
+      `<b tabindex="-1" aria-current="page" aria-label="Page ${page} of ${pageCount}">${page}</b>` +
+      button(page + 1, "Next page", "m9.5 6 6 6-6 6");
+  }
+
+  // --- The full settlement of one shop ---
+  function openSettlement(settlement) {
+    if (!settlement) return;
+    Object.assign(settlementPage, { opened: settlement, repair: settlement.repair, isSaving: false });
+    renderSettlementWindow();
+    openModal("settlement-modal");
+  }
+
+  function renderSettlementWindow() {
+    const s = settlementPage.opened;
+    const days = s.days_left;
+    const text = (id, value) => (document.getElementById(id).textContent = value);
+    const money = (id, value) => (document.getElementById(id).innerHTML = plainMoney(value));
+    text("settlement-shop", s.shop_name);
+    const ends = days < 0 ? `ended on ${shortDate(s.leaving_date)}` : `ends on ${shortDate(s.leaving_date)}, ${days === 0 ? "today" : `${days} ${days === 1 ? "day" : "days"} left`}`;
+    text("settlement-number", `${[s.shop_numbers.join(", "), s.owner_name].filter(Boolean).join(", ")}. Agreement ${ends}`);
+
+    const charges = s.charges;
+    const month = formatMonthFull(s.leaving_date.slice(0, 7)).split(" ")[0];
+    const lines = [];
+    if (s.older_pending !== 0 || !charges) {
+      lines.push(["older", s.older_month ? `Older pending, up to ${formatMonthFull(s.older_month)}` : "Older pending", plainMoney(s.older_pending)]);
+    }
+    if (charges) {
+      const forDays = charges.billed_days < charges.total_days ? ` for ${charges.billed_days} ${charges.billed_days === 1 ? "day" : "days"}` : "";
+      lines.push(["rent", `Rent${forDays}`, plainMoney(charges.rent)]);
+      lines.push(["maint", `Maintenance${forDays}`, plainMoney(charges.maintenance)]);
+      lines.push(["eb", `EB${forDays}`, s.has_eb_reading ? plainMoney(charges.eb) : "Reading not entered yet"]);
+      if (charges.cash) lines.push(["cash", "Cash amount", plainMoney(charges.cash)]);
+      lines.push(["gst", "GST", plainMoney(charges.gst)]);
+    }
+    text("settlement-stay", charges ? `${charges.billed_days} of ${charges.total_days} days in ${month}` : "");
+    document.getElementById("settlement-lines").innerHTML = lines
+      .map(([key, label, value]) => `<div><dt>${chargeIcon(key)}${label}</dt><dd>${value}</dd></div>`)
+      .join("");
+
+    // Advance - total + paid = the amount in the coloured box.
+    const paid = charges?.paid || 0;
+    money("settlement-advance", s.advance);
+    money("settlement-total", round2(s.pending + paid));
+    money("settlement-already-paid", paid);
+
+    const repair = document.getElementById("settlement-repair");
+    repair.classList.toggle("hidden", s.is_paid && !s.repair);
+    repair.innerHTML = s.is_paid
+      ? `<span>Repair of major damage</span><b>&minus; ${wholeMoney(s.repair)}</b>`
+      : `<label for="settlement-repair-input">Repair of major damage<small>Only if the shop caused it</small></label>
+         <span class="settle-input">&#8377;<input type="number" id="settlement-repair-input" min="0" step="0.01" inputmode="decimal" placeholder="0" value="${settlementPage.repair || ""}" /></span>`;
+    renderSettlementAmount();
+  }
+
+  const openedSettlementAmount = () => Math.round((settlementPage.opened.amount - (settlementPage.opened.is_paid ? 0 : settlementPage.repair)) * 100) / 100;
+
+  // Drawn on its own, so that the typing in the repair box goes on.
+  function renderSettlementAmount(isAsking = false) {
+    const s = settlementPage.opened;
+    const amount = openedSettlementAmount();
+    const neededLabel = amount < 0 ? "They need to pay you" : "You need to pay them";
+    document.getElementById("settlement-amount-label").textContent = s.is_paid ? settlementAmountLabel({ ...s, amount }) : neededLabel;
+    document.getElementById("settlement-amount").innerHTML = plainMoney(Math.abs(amount));
+    const note = document.getElementById("settlement-note");
+    const btn = document.getElementById("btn-settlement-paid");
+    const canPay = getEffectivePermissions().settlement === "write";
+    btn.classList.toggle("hidden", s.is_paid || !canPay);
+    btn.disabled = s.days_left > 0 || settlementPage.isSaving;
+    btn.dataset.asking = String(isAsking);
+    if (settlementPage.isSaving) btn.textContent = "Saving";
+    else if (isAsking) btn.textContent = amount < 0 ? `Yes, ${wholeMoney(amount)} is received` : `Yes, ${wholeMoney(amount)} is paid`;
+    else btn.textContent = amount < 0 ? "Mark as received" : "Mark as paid back";
+    if (s.is_paid) note.textContent = `${amount < 0 ? "Received" : "Paid"} on ${shortDate(s.paid_on)}${s.paid_by ? `, marked by ${s.paid_by}` : ""}. This amount does not change any more.`;
+    else if (s.days_left > 0) note.textContent = `Opens on the last day, ${shortDate(s.leaving_date)}`;
+    else note.textContent = "Not paid yet";
+  }
+
+  async function markSettlementPaid() {
+    const s = settlementPage.opened;
+    if (settlementPage.isSaving) return;
+    const input = document.getElementById("settlement-repair-input");
+    if (!input.checkValidity()) {
+      input.reportValidity();
+      return;
+    }
+    if (document.getElementById("btn-settlement-paid").dataset.asking !== "true") {
+      renderSettlementAmount(true);
+      return;
+    }
+    settlementPage.isSaving = true;
+    renderSettlementAmount();
+    try {
+      const paid = await apiRequest(`${API_BASE}/settlements/pay`, {
+        method: "POST",
+        body: JSON.stringify({
+          shop_id: s.shop_id,
+          leaving_date: s.leaving_date,
+          amount: openedSettlementAmount(),
+          repair: settlementPage.repair,
+        }),
+        showLoader: false,
+      });
+      closeModal("settlement-modal");
+      showSavedNote(`${paid.shop_name} is marked as ${paid.amount < 0 ? "received" : "paid"}`);
+    } catch (err) {
+      showToast(`Not marked as paid. ${err.message}`, "error");
+    } finally {
+      settlementPage.isSaving = false;
+      if (settlementPage.opened === s) renderSettlementAmount();
+    }
+    await loadSettlements(settlementPage.month);
+  }
+
+  const isOnSettlementPage = () => document.getElementById("app-main-shell").classList.contains("is-settlement");
+
+  // The bell of the Settlement page: the shops that vacate this month, until they are paid. Nothing else.
+  function renderSettlementNotices() {
+    const leaving = state.leavingSettlements.filter((s) => !isSettled(s));
+    const count = leaving.length;
+    renderNoticeHead(
+      "Leaving this month",
+      count,
+      count === 0 ? "No shop is waiting for its settlement this month" : `${count} ${count === 1 ? "shop" : "shops"} in ${formatMonthFull(getTodayLocalDateStr().slice(0, 7))}`,
+    );
+    document.getElementById("vacate-notice-list").innerHTML = leaving.map(renderNoticeSettlement).join("");
+  }
+
+  function renderNoticeSettlement(s) {
+    return `
+      <button type="button" class="notice-shop" data-notice-settlement="${escapeHtml(s.shop_id)}" data-leaving="${s.leaving_date}">
+        <b>${escapeHtml(shortShopNumber(s.shop_numbers.join(", ")))}</b>
+        <span><strong>${escapeHtml(s.shop_name)}</strong><small>${s.days_left < 0 ? "Left" : "Leaves"} on ${shortDate(s.leaving_date)}</small></span>
+      </button>`;
+  }
+
+  async function openNoticeSettlement({ noticeSettlement: shopId, leaving }) {
+    closeVacateNotices();
+    await openSettlementMonth(leaving.slice(0, 7));
+    openSettlement(findSettlement(shopId, leaving));
+  }
+
+  function findSettlement(shopId, leaving) {
+    return settlementPage.data?.settlements.find((s) => s.shop_id === shopId && s.leaving_date === leaving);
+  }
+
+  function initSettlements() {
+    initDropMenu("btn-settlement-month", ({ month }) => openSettlementMonth(month));
+    initDropMenu("btn-settlement-unsettled", ({ month }) => openSettlementMonth(month, true));
+    document.getElementById("settlement-search-input").addEventListener("input", () => {
+      settlementPage.at = 1;
+      renderSettlements();
+    });
+    document.getElementById("tab-settlement").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-settlement]");
+      if (btn) openSettlement(findSettlement(btn.dataset.settlement, btn.dataset.leaving));
+    });
+    initShopPager("settlement-pager", "tab-settlement", (page) => {
+      settlementPage.at = page;
+      renderSettlements();
+    });
+    document.getElementById("settlement-repair").addEventListener("input", (e) => {
+      settlementPage.repair = Math.max(0, Math.round(Number(e.target.value || 0) * 100) / 100);
+      renderSettlementAmount();
+    });
+    document.getElementById("btn-settlement-paid").addEventListener("click", markSettlementPaid);
+  }
+
+  // --- Shop history: everyone who worked in each shop number ---
+  const HISTORY_SHOPS_PER_PAGE = 7;
+  const HISTORY_ROWS_PER_PAGE = 6;
+  const HISTORY_OWNERS_PER_PAGE = 3;
+
+  async function loadShopHistory() {
+    if (getEffectivePermissions().shops === "none") return;
+    try {
+      state.shopHistory = (await apiRequest(`${API_BASE}/shop-history`, { showLoader: false })).shops;
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+    renderShopHistory();
+  }
+
+  function matchesHistorySearch(numbers, owners) {
+    const query = document.getElementById("history-search-input").value.trim().toLowerCase();
+    if (!query) return true;
+    if (/^\d+[a-z]?$/.test(query)) return numbers.some((n) => n.toLowerCase().split(" ").pop() === query);
+    return [...numbers, ...owners.flatMap((o) => [o.shop_name, o.owner_name, o.menu])].some((text) =>
+      String(text || "").toLowerCase().includes(query)
+    );
+  }
+
+  // Everyone once, with all their shop numbers, the last who joined first.
+  function getHistoryPeople() {
+    const people = new Map();
+    (state.shopHistory || []).forEach(({ shop_number: number, owners }) => {
+      owners.forEach((owner) => {
+        const key = owner.id || owner.shop_id;
+        if (!people.has(key)) people.set(key, { ...owner, numbers: [] });
+        people.get(key).numbers.push(number);
+      });
+    });
+    return [...people.values()].sort((a, b) => (b.joined || "").localeCompare(a.joined || ""));
+  }
+
+  function historyArrows(kind, page, pageCount, noun) {
+    const arrow = (step, label, path, isOff) =>
+      `<button type="button" data-history-${kind}="${step}" aria-label="${label} ${noun}"${isOff ? " disabled" : ""}>${enquiryIcon(path)}</button>`;
+    return (
+      arrow(-1, "Previous", '<path d="m15 6-6 6 6 6"/>', page === 0) +
+      arrow(1, "Next", '<path d="m9 6 6 6-6 6"/>', page >= pageCount - 1)
+    );
+  }
+
+  function renderOwnerCard(owner) {
+    const days = owner.left ? getDaysUntil(owner.left) : null;
+    const tag =
+      owner.status === "left"
+        ? ["Left", ""]
+        : owner.status === "vacated"
+          ? ["Vacated", ""]
+          : days !== null && days <= VACATE_NOTICE_DAYS
+            ? [`Vacates ${daysLeftText(days)}`, "is-orange"]
+            : ["Working now", "is-green"];
+    const money = (value) => (value === null ? "Not known" : formatCurrency(value).replace(/\.00$/, ""));
+    const time = [owner.joined, owner.left].filter(Boolean).map(shortDate).join(" to ");
+    const field = (label, text) =>
+      `<div><dt>${label}</dt><dd title="${escapeHtml(text)}">${escapeHtml(text)}</dd></div>`;
+    const canDelete = owner.id && getEffectivePermissions().shops === "write";
+    return `
+      <li class="history-owner${owner.status === "active" ? " is-now" : ""}">
+        <header>
+          <h3>${escapeHtml(owner.shop_name)}</h3>
+          <span class="enquiry-tag ${tag[1]}">${tag[0]}</span>
+          ${
+            canDelete
+              ? `<button type="button" data-history-delete="${escapeHtml(owner.id)}" aria-label="Delete ${escapeHtml(owner.shop_name)} from the history">${enquiryIcon('<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/>')}</button>`
+              : ""
+          }
+        </header>
+        <dl>
+          ${field("Owner", owner.owner_name || "Not given")}
+          ${field("Phone", owner.phone || "Not given")}
+          ${field("Menu", owner.menu || "Not given")}
+          ${field("Rent", owner.rent === null ? "Not known" : `${money(owner.rent)} a month`)}
+          ${field("Time with us", time || "Not given")}
+          ${field("Total paid", money(owner.total_paid))}
+          ${field("Pending", money(owner.pending))}
+          ${field("Advance", money(owner.advance))}
+        </dl>
+      </li>`;
+  }
+
+  function renderShopHistory() {
+    const people = getHistoryPeople();
+    const past = people.filter((p) => p.status === "left").length;
+    document.getElementById("history-present-count").textContent = people.length - past;
+    document.getElementById("history-past-count").textContent = past;
+    document.getElementById("btn-add-past-owner").classList.toggle("hidden", getEffectivePermissions().shops !== "write");
+
+    const isShop = state.historyView === "shop";
+    document.getElementById("history-view").dataset.view = isShop ? "shop" : "years";
+    const hasRows = isShop ? renderHistoryShop() : renderHistoryYears(people);
+    document.getElementById("history-view").classList.toggle("is-empty", !hasRows);
+    document.getElementById("history-empty").textContent = !state.shopHistory
+      ? "Loading the shop history."
+      : people.length
+        ? "No shop, owner or menu with this name or number."
+        : "No shops yet.";
+  }
+
+  // The list on the left: years, or shop numbers. Returns the open entry.
+  function renderHistoryList(entries, isOpen, renderEntry, noun) {
+    const pageCount = Math.max(1, Math.ceil(entries.length / HISTORY_SHOPS_PER_PAGE));
+    state.historyPage = Math.min(state.historyPage || 0, pageCount - 1);
+    const from = state.historyPage * HISTORY_SHOPS_PER_PAGE;
+    const shown = entries.slice(from, from + HISTORY_SHOPS_PER_PAGE);
+    const open = shown.find(isOpen) || shown[0];
+    document.getElementById("history-shops").innerHTML = shown.map((entry) => renderEntry(entry, entry === open)).join("");
+    document.getElementById("history-shops-nav").innerHTML =
+      pageCount > 1
+        ? `<p>${from + 1} to ${from + shown.length} of ${entries.length}</p>${historyArrows("page", state.historyPage, pageCount, noun)}`
+        : "";
+    return open;
+  }
+
+  // One page of the right side: the owners of a shop, or the shops of a year.
+  function getHistoryRows(rows, perPage) {
+    const pageCount = Math.ceil(rows.length / perPage);
+    state.historyOwnerPage = Math.min(state.historyOwnerPage || 0, pageCount - 1);
+    const from = state.historyOwnerPage * perPage;
+    document.getElementById("history-owners-nav").innerHTML =
+      pageCount > 1
+        ? `<p>${from + 1} to ${Math.min(rows.length, from + perPage)} of ${rows.length}</p>${historyArrows("owners", state.historyOwnerPage, pageCount, "page")}`
+        : "";
+    return rows.slice(from, from + perPage);
+  }
+
+  function renderHistoryYears(people) {
+    const years = new Map();
+    people
+      .filter((p) => matchesHistorySearch(p.numbers, [p]))
+      .forEach((p) => {
+        const year = p.joined ? p.joined.slice(0, 4) : "No date";
+        if (!years.has(year)) years.set(year, []);
+        years.get(year).push(p);
+      });
+    const open = renderHistoryList(
+      [...years],
+      ([year]) => year === state.historyYear,
+      ([year, joined], isOpen) => `
+        <button type="button" data-history-year="${year}" aria-pressed="${isOpen}">
+          <span><strong>${year}</strong><small>${joined.length} ${joined.length === 1 ? "shop" : "shops"} joined</small></span>
+        </button>`,
+      "years"
+    );
+    state.historyYear = open?.[0];
+    if (!open) return false;
+    const [year, joined] = open;
+    document.getElementById("history-title").textContent =
+      year === "No date" ? "Shops without a joining date" : `Shops that joined in ${year}`;
+    document.getElementById("history-rows").innerHTML = getHistoryRows(joined, HISTORY_ROWS_PER_PAGE)
+      .map(renderHistoryRow)
+      .join("");
+    return true;
+  }
+
+  function renderHistoryRow(person) {
+    const isActive = person.status === "active";
+    const end = person.left ? shortDate(person.left) : "Not given";
+    const label = person.numbers.map((n) => n.split(" ").pop()).join(", ");
+    return `
+      <tr>
+        <td>
+          <button type="button" class="history-open" data-history-open="${escapeHtml(person.numbers[0])}" aria-label="All details of ${escapeHtml(person.shop_name)}, Shop ${escapeHtml(label)}">
+            <b>${escapeHtml(label)}</b>
+            <span><strong>${escapeHtml(person.shop_name)}</strong><small>Shop ${escapeHtml(label)}</small></span>
+          </button>
+        </td>
+        <td class="history-menu" data-label="Menu"><span title="${escapeHtml(person.menu || "")}">${escapeHtml(person.menu || "Not given")}</span></td>
+        <td data-label="Joined">${person.joined ? escapeHtml(shortDate(person.joined)) : "Not given"}</td>
+        <td data-label="Vacated">${
+          isActive
+            ? `<span class="enquiry-tag is-green">Working now</span><small>until ${escapeHtml(end)}</small>`
+            : escapeHtml(end)
+        }</td>
+      </tr>`;
+  }
+
+  function renderHistoryShop() {
+    const open = renderHistoryList(
+      (state.shopHistory || []).filter((s) => matchesHistorySearch([s.shop_number], s.owners)),
+      (shop) => shop.shop_number === state.historyShop,
+      (shop, isOpen) => {
+        const now = shop.owners.find((o) => o.status === "active");
+        const count = shop.owners.length;
+        return `
+          <button type="button" data-history-shop="${escapeHtml(shop.shop_number)}" aria-pressed="${isOpen}">
+            <b>${escapeHtml(shop.shop_number.split(" ").pop())}</b>
+            <span>${escapeHtml(now?.shop_name || "Empty now")}<small>${count} ${count === 1 ? "owner" : "owners"} so far</small></span>
+          </button>`;
+      },
+      "shops"
+    );
+    state.historyShop = open?.shop_number;
+    if (!open) return false;
+    document.getElementById("history-title").textContent = `Everyone who worked in ${open.shop_number}`;
+    document.getElementById("history-owners").innerHTML = getHistoryRows(open.owners, HISTORY_OWNERS_PER_PAGE)
+      .map(renderOwnerCard)
+      .join("");
+    return true;
+  }
+
+  function openHistoryShop(number) {
+    state.historyView = "shop";
+    state.historyShop = number;
+    document.getElementById("history-search-input").value = "";
+    state.historyPage = Math.floor(
+      state.shopHistory.findIndex((s) => s.shop_number === number) / HISTORY_SHOPS_PER_PAGE
+    );
+    state.historyOwnerPage = 0;
+    renderShopHistory();
+    document.getElementById("btn-history-years").focus({ preventScroll: true });
+  }
+
+  function openHistoryYear(year) {
+    state.historyView = "years";
+    state.historyYear = year;
+    const years = [...new Set(getHistoryPeople().map((p) => (p.joined ? p.joined.slice(0, 4) : "No date")))];
+    state.historyPage = Math.max(0, Math.floor(years.indexOf(year) / HISTORY_SHOPS_PER_PAGE));
+    state.historyOwnerPage = 0;
+    renderShopHistory();
+  }
+
+  async function deletePastOwner(btn) {
+    const id = btn.dataset.historyDelete;
+    const owner = state.shopHistory.flatMap((s) => s.owners).find((o) => o.id === id);
+    const ok = await confirmAction(
+      `${owner.shop_name} and its payments will be taken out of the shop history. This cannot be undone.`,
+      "Delete from the history",
+      "Yes, Delete"
+    );
+    if (!ok) return;
+    try {
+      await deleteWithDustbin([btn.closest(".history-owner")], () =>
+        apiRequest(`${API_BASE}/shop-history/${encodeURIComponent(id)}`, { method: "DELETE", showLoader: false })
+      );
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+    await loadShopHistory();
+  }
+
+  // --- The window for an older owner, typed in by hand ---
+  function getPastOwnerFields() {
+    return [...document.querySelectorAll("#past-owner-form [name]")];
+  }
+
+  function openPastOwnerWindow() {
+    document.getElementById("past-owner-form").reset();
+    const today = getTodayLocalDateStr();
+    getPastOwnerFields().forEach((el) => {
+      el.closest(".shop-win-field").classList.remove("is-missing");
+      if (el.type === "date") el.max = today;
+    });
+    document.getElementById("past-owner-message").textContent = "";
+    const number = document.getElementById("past-owner-number");
+    // reset() goes back to this value, so the filled number does not count as typed.
+    number.defaultValue = (state.historyView === "shop" && state.historyShop) || "";
+    openModal("past-owner-modal");
+    (number.value ? document.getElementById("past-owner-shop-name") : number).focus();
+  }
+
+  function attemptClosePastOwnerModal() {
+    if (getPastOwnerFields().some((el) => el.value !== el.defaultValue)) {
+      state.unsavedGuardContext = "past-owner";
+      openModal("unsaved-changes-modal");
+      return;
+    }
+    closeModal("past-owner-modal");
+  }
+
+  async function savePastOwner() {
+    const form = document.getElementById("past-owner-form");
+    const message = document.getElementById("past-owner-message");
+    const fields = getPastOwnerFields();
+    const missing = fields.filter((el) => el.required && !el.value.trim());
+    fields.forEach((el) => el.closest(".shop-win-field").classList.toggle("is-missing", missing.includes(el)));
+    if (missing.length) {
+      message.textContent = "Please fill in the fields with a star.";
+      missing[0].focus();
+      return;
+    }
+    if (!form.reportValidity()) return;
+    const body = Object.fromEntries(fields.map((el) => [el.name, el.value.trim() || null]));
+    if (!/\d/.test(body.shop_number)) {
+      message.textContent = "Type the shop number, for example 3.";
+      return;
+    }
+    if (body.left < body.joined) {
+      message.textContent = "The leaving date must be after the joining date.";
+      return;
+    }
+    message.textContent = "";
+    showShopSavedPopup("saving", body.shop_name, "Saving the owner");
+    try {
+      await apiRequest(`${API_BASE}/shop-history`, {
+        method: "POST",
+        showLoader: false,
+        body: JSON.stringify(body),
+      });
+    } catch (err) {
+      hideShopSavedPopup();
+      message.textContent = err.message;
+      return;
+    }
+    closeModal("past-owner-modal");
+    showShopSavedPopup("saved", body.shop_name, "Owner saved");
+    document.getElementById("history-search-input").value = "";
+    await loadShopHistory();
+    if (state.historyView !== "shop") openHistoryYear(body.joined.slice(0, 4));
+  }
+
+  function initShopHistory() {
+    document.getElementById("history-search-input").addEventListener("input", () => {
+      state.historyPage = 0;
+      state.historyOwnerPage = 0;
+      renderShopHistory();
+    });
+    document.getElementById("history-view").addEventListener("click", (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      const { historyShop, historyYear, historyPage, historyOwners, historyDelete, historyOpen } = btn.dataset;
+      if (historyDelete) {
+        deletePastOwner(btn);
+        return;
+      }
+      if (historyOpen) {
+        openHistoryShop(historyOpen);
+        return;
+      }
+      if (btn.id === "btn-history-years") {
+        document.getElementById("history-search-input").value = "";
+        openHistoryYear(state.historyYear);
+        document.querySelector('#history-shops [aria-pressed="true"]')?.focus({ preventScroll: true });
+        return;
+      }
+      if (historyShop || historyYear) {
+        state.historyShop = historyShop || state.historyShop;
+        state.historyYear = historyYear || state.historyYear;
+        state.historyOwnerPage = 0;
+      } else if (historyPage) {
+        state.historyPage += Number(historyPage);
+        state.historyOwnerPage = 0;
+      } else {
+        state.historyOwnerPage += Number(historyOwners);
+      }
+      renderShopHistory();
+      // The clicked button was drawn again: keep the keyboard where it was.
+      const again =
+        historyShop || historyYear
+          ? '#history-shops [aria-pressed="true"]'
+          : historyPage
+            ? "#history-shops-nav button:not(:disabled)"
+            : "#history-owners-nav button:not(:disabled)";
+      document.querySelector(again)?.focus({ preventScroll: true });
+    });
+    document.getElementById("btn-add-past-owner").addEventListener("click", openPastOwnerWindow);
+    const form = document.getElementById("past-owner-form");
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      savePastOwner();
+    });
+    form.addEventListener("input", (e) => {
+      e.target.closest(".shop-win-field")?.classList.remove("is-missing");
+      document.getElementById("past-owner-message").textContent = "";
+    });
   }
 
   let pendingDeleteCallback = null;
 
   function openDeleteConfirmModal(targetLabel, onConfirm) {
     const msgEl = document.getElementById("delete-confirm-message");
-    msgEl.textContent = `Are you sure you want to delete ${targetLabel}? This will permanently remove the shop along with all its EB readings and Monthly Billing records.`;
+    msgEl.textContent = `Are you sure you want to delete ${targetLabel}? This will permanently remove the shop along with all its EB readings and Monthly Billing records. The owner and the total paid stay in the shop history.`;
     pendingDeleteCallback = onConfirm;
     const confirmBtn = document.getElementById("btn-confirm-delete-action");
     confirmBtn.disabled = false;
@@ -2560,6 +7895,11 @@
   }
 
   function initShopForm() {
+    initShopsList();
+    initShopWindow();
+    initEnquiries();
+    initShopHistory();
+    initSettlements();
     document
       .getElementById("btn-confirm-delete-action")
       .addEventListener("click", async () => {
@@ -2568,9 +7908,10 @@
         confirmBtn.disabled = true;
         confirmBtn.textContent = "Deleting...";
         try {
-          await pendingDeleteCallback();
+          const runDelete = pendingDeleteCallback;
           pendingDeleteCallback = null;
           closeModal("delete-confirm-modal");
+          await runDelete();
         } catch (err) {
           showToast(err.message || "Failed to delete shop(s).", "error");
         } finally {
@@ -2578,8 +7919,6 @@
           confirmBtn.textContent = "Yes, Delete";
         }
       });
-
-    let _ignoringShopsPopstate = false;
 
     const enterShopsSelectMode = () => {
       state.isShopSelectionMode = true;
@@ -2647,32 +7986,17 @@
       });
     }
 
-    const shopSearchEl = document.getElementById("shop-search-input");
-    if (shopSearchEl) {
-      shopSearchEl.addEventListener("input", () => {
-        state.shopSearchQuery = shopSearchEl.value || "";
-        renderShopsCards();
-      });
-    }
-
     document
       .getElementById("btn-add-shop")
       .addEventListener("click", async () => {
         await refreshDeletedSlots();
         openShopEditForm(null);
       });
-    document
-      .getElementById("shop-status-filter")
-      .addEventListener("change", () => {
-        state.isShopSelectionMode = false;
-        state.selectedShopIds.clear();
-        loadShops();
-      });
-
     const toggleSelectBtn = document.getElementById("btn-toggle-shop-select");
     if (toggleSelectBtn) {
       toggleSelectBtn.addEventListener("click", () => {
-        enterShopsSelectMode();
+        if (state.isShopSelectionMode) exitShopsSelectMode();
+        else enterShopsSelectMode();
       });
     }
 
@@ -2684,7 +8008,8 @@
     }
 
     document.addEventListener("click", (e) => {
-      if (!state.isShopSelectionMode) return;
+      // A button that is already gone was a page button or a card, drawn again by its own click.
+      if (!state.isShopSelectionMode || !e.target.isConnected) return;
       const bulkExitEl = document.getElementById("bulk-mail-exit-modal");
       if (bulkExitEl && !bulkExitEl.classList.contains("hidden")) return;
       const delConfirmEl = document.getElementById("delete-confirm-modal");
@@ -2693,11 +8018,14 @@
       if (shopModalEl && !shopModalEl.classList.contains("hidden")) return;
       if (
         e.target.closest("#bulk-mail-exit-modal") ||
+        e.target.closest("#delete-confirm-modal") ||
+        e.target.closest(".bin-stage") ||
         e.target.closest("#shop-selection-controls") ||
         e.target.closest("#btn-toggle-shop-select") ||
-        e.target.closest("#shops-card-grid .shop-card") ||
-        e.target.closest("#shop-search-input") ||
-        e.target.closest("#shop-status-filter") ||
+        e.target.closest("#shops-card-grid .shop-tile") ||
+        e.target.closest("#shops-pager") ||
+        e.target.closest(".shops-search") ||
+        e.target.closest("#shops-status-filter") ||
         e.target.closest("#btn-add-shop")
       ) {
         return;
@@ -2713,10 +8041,8 @@
       state.selectedShopIds.clear();
     }
     if (selectToggleBtn) {
-      selectToggleBtn.classList.toggle(
-        "hidden",
-        !canWriteShops || state.isShopSelectionMode
-      );
+      selectToggleBtn.classList.toggle("hidden", !canWriteShops);
+      selectToggleBtn.setAttribute("aria-pressed", String(state.isShopSelectionMode));
     }
     if (selectionControls) {
       selectionControls.classList.toggle(
@@ -2727,11 +8053,11 @@
 
     const selectAllEl = document.getElementById("select-all-shops");
     selectAllEl.addEventListener("change", () => {
-      if (selectAllEl.checked) {
-        state.shops.forEach((s) => state.selectedShopIds.add(s.id));
-      } else {
-        state.selectedShopIds.clear();
-      }
+      // Only the shops that match the filter and the search.
+      getMatchingShops().forEach((s) => {
+        if (selectAllEl.checked) state.selectedShopIds.add(s.id);
+        else state.selectedShopIds.delete(s.id);
+      });
       renderShopsCards();
     });
 
@@ -2745,11 +8071,18 @@
           const btn = document.getElementById("btn-delete-selected-shops");
           btn.disabled = true;
           try {
-            const result = await apiRequest(`${API_BASE}/shops/bulk-delete`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ shop_ids: ids }),
+            const cards = [...document.querySelectorAll("#shops-card-grid .is-selected")].filter((card) => {
+              const box = card.getBoundingClientRect();
+              return box.bottom > 0 && box.top < window.innerHeight;
             });
+            const result = await deleteWithDustbin(cards, () =>
+              apiRequest(`${API_BASE}/shops/bulk-delete`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ shop_ids: ids }),
+                showLoader: false,
+              })
+            );
             state.selectedShopIds.clear();
             state.isShopSelectionMode = false;
             if (ids.includes(state.selectedBillingShopId)) {
@@ -2761,7 +8094,8 @@
             showToast(
               `Deleted ${result.deleted_count ?? result.deleted_shops} shop(s), ${result.deleted_eb ?? result.deleted_eb_records} EB record(s), and ${result.deleted_bills} bill(s).`
             );
-            await loadAllData(false);
+            applyDeletedShops(ids);
+            refreshInBackground();
             loadAuditLogs("shops", 1);
           } finally {
             syncShopSelectionUI();
@@ -2772,9 +8106,8 @@
     document
       .getElementById("btn-modal-edit-shop")
       .addEventListener("click", () => {
-        const shopFormEl = document.getElementById("shop-form");
-        if (shopFormEl && !shopFormEl.classList.contains("hidden")) {
-          shopFormEl.requestSubmit();
+        if (isShopWindowEditing()) {
+          document.getElementById("shop-form").requestSubmit();
           return;
         }
         const shop = state.shops.find((s) => s.id === state.activeShopModalId);
@@ -2824,9 +8157,14 @@
         const shopLabel = shop ? `"${shop.shop_name}"` : "this shop";
 
         openDeleteConfirmModal(shopLabel, async () => {
-          await apiRequest(`${API_BASE}/shops/${encodeURIComponent(shopId)}`, {
-            method: "DELETE",
-          });
+          const shopWindow = document.querySelector("#shop-modal .modal-card");
+          await deleteWithDustbin([shopWindow], () =>
+            apiRequest(`${API_BASE}/shops/${encodeURIComponent(shopId)}`, {
+              method: "DELETE",
+              showLoader: false,
+            })
+          );
+          shopWindow.style.visibility = "";
           state.selectedShopIds.delete(shopId);
           if (state.selectedBillingShopId === shopId) {
             showBillingGridView();
@@ -2836,7 +8174,8 @@
           }
           closeModal("shop-modal");
           showToast("Shop and linked EB/billing records deleted.");
-          await loadAllData(false);
+          applyDeletedShops([shopId]);
+          refreshInBackground();
           loadAuditLogs("shops", 1);
         });
       });
@@ -2845,7 +8184,7 @@
       .getElementById("shop-form")
       .addEventListener("submit", async (e) => {
         e.preventDefault();
-        await saveShopForm(false, false);
+        await saveShopForm();
       });
   }
 
@@ -2880,9 +8219,68 @@
     return { label, sortKey };
   }
 
+  const EB_DIAL_MARKS = 36;
+
+  function formatEbNumber(value) {
+    return Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  }
+
+  // Draws the marks of the dial from one position up to another, around three quarters of a circle.
+  function ebDialMarks(from, to) {
+    let path = "";
+    for (let i = from; i < to; i++) {
+      const angle = ((135 + (270 * i) / (EB_DIAL_MARKS - 1)) * Math.PI) / 180;
+      const point = (r) =>
+        `${(60 + r * Math.cos(angle)).toFixed(1)} ${(60 + r * Math.sin(angle)).toFixed(1)}`;
+      path += `M${point(44)}L${point(55)}`;
+    }
+    return path;
+  }
+
+  // Only the shop, its charges and its units; the meters and readings are in the window behind it.
+  function renderEbCard({ rec, shopInfo }, mostUnits) {
+    const meters = rec.meters || [];
+    const units = Number(rec.total_units || 0);
+    const isOpen = !meters.some((m) => Number(m.current_reading) > 0);
+    const shopNum =
+      shopInfo.sortKey < 999999 ? `Shop ${shopInfo.sortKey}` : shopInfo.label || "Shop";
+    const filled =
+      units > 0 && mostUnits > 0 ? Math.max(1, Math.round((EB_DIAL_MARKS * units) / mostUnits)) : 0;
+    const unitsText = formatEbNumber(units);
+    const dialText = isOpen
+      ? meters.length
+        ? '<span class="is-missing">Not<br>entered</span>'
+        : "<span>Not<br>started</span>"
+      : `<b${unitsText.length > 5 ? ' class="is-long"' : ""}>${unitsText}</b>units`;
+    return `
+        <article class="eb-dial-card${isOpen ? " is-open" : ""}" data-shop-id="${escapeHtml(rec.shop_id)}" tabindex="0" role="button" aria-label="Open the EB meters of ${escapeHtml(rec.shop_name)}">
+          <div class="eb-dial-info">
+            <div><h3 title="${escapeHtml(rec.shop_name)}">${escapeHtml(rec.shop_name)}</h3><span>${escapeHtml(shopNum)}</span></div>
+            <div><span>EB charges</span><strong>${dashMoney(rec.total_eb_charges)}</strong></div>
+          </div>
+          <div class="eb-dial">
+            <svg viewBox="0 0 120 120" fill="none" stroke-width="4" stroke-linecap="round" aria-hidden="true">
+              <path class="eb-dial-track" d="${ebDialMarks(filled, EB_DIAL_MARKS)}"/>
+              <path class="eb-dial-value" d="${ebDialMarks(0, filled)}"/>
+            </svg>
+            <div>${dialText}</div>
+          </div>
+        </article>`;
+  }
+
+  // Offers the last reading of the month before, only when the previous reading is a different one.
+  function getEbPrevHint(meter, canWrite) {
+    if (!canWrite || meter.last_closing_reading == null) return "";
+    const closing = Number(meter.last_closing_reading);
+    if (Number(meter.previous_reading || 0) === closing) return "";
+    return `<button type="button" class="eb-prev-use" data-eb-closing="${closing}">Use ${formatEbNumber(closing)}</button>`;
+  }
+
   function renderAllEbSummaryTable() {
     const grid = document.getElementById("eb-cards-grid");
     if (!grid) return;
+
+    renderShopPager("eb-pager", 1, 0);
 
     if (!state.allEbRecords || state.allEbRecords.length === 0) {
       grid.innerHTML = `<div class="shop-overview-empty">No shops registered yet.</div>`;
@@ -2918,41 +8316,24 @@
 
     state.visibleEbCards = sortedRecords;
 
-    const BOLT_SVG = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`;
+    // Search and filter cover every shop first; only their result is split into pages.
+    const pageKey = [state.billingMonth, searchQ, ebFilter].join("|");
+    if (state.ebPageKey !== pageKey) {
+      state.ebPageKey = pageKey;
+      state.ebPage = 1;
+    }
+    state.ebPage = Math.max(1, Math.min(state.ebPage, Math.ceil(sortedRecords.length / SHOPS_PER_PAGE)));
+    renderShopPager("eb-pager", state.ebPage, sortedRecords.length);
 
+    // A full dial is the shop that used the most units this month.
+    const mostUnits = Math.max(0, ...state.allEbRecords.map((rec) => Number(rec.total_units || 0)));
+    const pageStart = (state.ebPage - 1) * SHOPS_PER_PAGE;
     grid.innerHTML = sortedRecords
-      .map(({ rec, shopInfo }) => {
-        const meters = rec.meters || [];
-        const unitRate =
-          meters.length > 0 && meters[0].unit_rate !== undefined
-            ? Number(meters[0].unit_rate)
-            : 14.5;
-        const units = Number(rec.total_units || 0);
-        const totalEb = Number(rec.total_eb_charges ?? Math.round(units * unitRate * 100) / 100);
-        const paddedNum =
-          shopInfo.sortKey < 999999
-            ? `Shop ${String(shopInfo.sortKey).padStart(2, "0")}`
-            : shopInfo.label || "Shop";
-
-        return `
-        <article class="eb-shop-card" data-shop-id="${escapeHtml(rec.shop_id)}" tabindex="0" role="button" aria-label="Edit EB meters for ${escapeHtml(rec.shop_name)}">
-          <span class="eb-shop-num-pill">${BOLT_SVG}${escapeHtml(paddedNum)}</span>
-          <h3 class="eb-shop-name" title="${escapeHtml(rec.shop_name)}">${escapeHtml(rec.shop_name)}</h3>
-          <div class="eb-metrics-row">
-            <div class="eb-metric-item">
-              <span class="eb-metric-label">Current Month Units</span>
-              <strong class="eb-metric-val">${units.toFixed(2)}</strong>
-            </div>
-            <div class="eb-metric-item eb-metric-item--right">
-              <span class="eb-metric-label">Month EB Rate</span>
-              <strong class="eb-metric-val">${formatCurrency(totalEb)}</strong>
-            </div>
-          </div>
-        </article>`;
-      })
+      .slice(pageStart, pageStart + SHOPS_PER_PAGE)
+      .map((record) => renderEbCard(record, mostUnits))
       .join("");
 
-    grid.querySelectorAll(".eb-shop-card[data-shop-id]").forEach((card) => {
+    grid.querySelectorAll(".eb-dial-card").forEach((card) => {
       const openEbModal = async () => {
         const shopId = card.dataset.shopId;
         if (!shopId) return;
@@ -3086,6 +8467,17 @@
       return true;
     }
 
+    // An empty current reading is fine: the month has simply not been read yet.
+    const tooLow = dirtyRows.find((row) => {
+      const current = parseFloat(row.querySelector(".eb-curr-input").value || "0");
+      return current > 0 && current < parseFloat(row.querySelector(".eb-prev-input").value || "0");
+    });
+    if (tooLow) {
+      showToast("The current reading must not be less than the previous reading.", "error");
+      tooLow.querySelector(".eb-curr-input").focus();
+      return false;
+    }
+
     const ebShop = state.shops.find((s) => s.id === state.selectedEbShopId);
     const ebShopName = ebShop?.shop_name || "this shop";
     const ok = await confirmAction(
@@ -3122,9 +8514,6 @@
       renderEbTable();
       await Promise.all([loadAllEbSummary(), loadBills()]);
       renderOverview();
-      if (getEffectivePermissions().overview !== "none") {
-        runOverviewReport();
-      }
       loadAuditLogs("eb", 1);
       if (closeAfter) closeModal("eb-meter-editor-modal");
       return true;
@@ -3176,7 +8565,92 @@
     closeModal("submeter-modal", fromPopstate);
   }
 
+  // --- Shop picker of the meter window. The hidden select keeps the value and its change event. ---
+  function syncEbShopPicker() {
+    const shop = state.shops.find((s) => s.id === state.selectedEbShopId);
+    const toggle = document.getElementById("eb-shop-pick-toggle");
+    toggle.querySelector("strong").textContent = shop ? shop.shop_name : "Select a shop";
+    toggle.querySelector("span").textContent = shop ? (shop.shop_numbers || []).join(", ") : "";
+  }
+
+  function initEbShopPicker() {
+    const wrap = document.getElementById("eb-shop-pick");
+    const toggle = document.getElementById("eb-shop-pick-toggle");
+    const menu = document.getElementById("eb-shop-pick-menu");
+    const search = document.getElementById("eb-shop-pick-search");
+    const list = document.getElementById("eb-shop-pick-list");
+    const isOpen = () => toggle.getAttribute("aria-expanded") === "true";
+
+    const renderList = () => {
+      const query = search.value.trim().toLowerCase();
+      const shops = state.shops.filter((s) =>
+        `${s.shop_name} ${(s.shop_numbers || []).join(" ")}`.toLowerCase().includes(query)
+      );
+      list.innerHTML = shops.length
+        ? shops
+          .map((s) => {
+            const number = (s.shop_numbers || []).join(", ").replace(/shop\s*/gi, "") || "-";
+            const isCurrent = s.id === state.selectedEbShopId;
+            return `<button type="button" data-shop-id="${escapeHtml(s.id)}"${isCurrent ? ' aria-current="true"' : ""}><span class="eb-shop-pick-no">${escapeHtml(number)}</span><span>${escapeHtml(s.shop_name)}</span>${isCurrent ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 13 4.5 4.5L19 7"/></svg>' : ""}</button>`;
+          })
+          .join("")
+        : "<p>No matching shops.</p>";
+    };
+    const close = () => {
+      if (!isOpen()) return;
+      toggle.setAttribute("aria-expanded", "false");
+      menu.hidePopover();
+    };
+    const open = () => {
+      search.value = "";
+      renderList();
+      toggle.setAttribute("aria-expanded", "true");
+      menu.showPopover();
+      const box = toggle.getBoundingClientRect();
+      menu.style.top = `${box.bottom + 8}px`;
+      menu.style.left = `${Math.max(12, box.right - menu.offsetWidth)}px`;
+      list.scrollTop = (list.querySelector("[aria-current]")?.offsetTop || 0) - list.offsetTop;
+      search.focus();
+    };
+    const choose = (shopId) => {
+      close();
+      toggle.focus();
+      if (shopId === state.selectedEbShopId) return;
+      const select = document.getElementById("eb-shop-select");
+      select.value = shopId;
+      select.dispatchEvent(new Event("change"));
+    };
+
+    toggle.addEventListener("click", () => (isOpen() ? close() : open()));
+    search.addEventListener("input", renderList);
+    list.addEventListener("click", (e) => {
+      const option = e.target.closest("[data-shop-id]");
+      if (option) choose(option.dataset.shopId);
+    });
+    wrap.addEventListener("keydown", (e) => {
+      if (!isOpen()) return;
+      const options = [...list.querySelectorAll("button")];
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        close();
+        toggle.focus();
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const next = options.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : -1);
+        (next < 0 ? search : options[Math.min(next, options.length - 1)])?.focus();
+      } else if (e.key === "Enter" && document.activeElement === search && options[0]) {
+        e.preventDefault();
+        choose(options[0].dataset.shopId);
+      }
+    });
+    document.addEventListener("click", (e) => {
+      if (!wrap.contains(e.target)) close();
+    });
+    window.addEventListener("resize", close);
+  }
+
   function renderEbTable() {
+    syncEbShopPicker();
     const tbody = document.getElementById("eb-tbody");
     const rec = state.ebRecord;
     const preBanner = document.getElementById("eb-pre-agreement-banner");
@@ -3205,7 +8679,7 @@
       if (mainBtn) mainBtn.disabled = true;
       if (subBtn) subBtn.disabled = true;
       if (dateWiseBtn) dateWiseBtn.disabled = true;
-      tbody.innerHTML = `<tr><td colspan="8" class="empty-cell">Pre-agreement month (${escapeHtml(
+      tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">Pre-agreement month (${escapeHtml(
         rec.billing_month
       )}). EB billing starts from ${escapeHtml(
         rec.agreement_start_month || "-"
@@ -3221,7 +8695,7 @@
     if (!rec || !rec.meters || rec.meters.length === 0) {
       document.getElementById("eb-total-units").textContent = "0.00 Units";
       document.getElementById("eb-total-charges").textContent = "₹0.00";
-      tbody.innerHTML = `<tr><td colspan="8" class="empty-cell">Select a shop to view or enter EB readings.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">Select a shop to view or enter EB readings.</td></tr>`;
       return;
     }
 
@@ -3232,17 +8706,17 @@
       rec.total_eb_charges
     );
 
-    const METER_ICON_SVG = `<svg class="eb-meter-name-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>`;
+    const MAIN_METER_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M6.7 17.3L4.9 19.1M4.9 14.3L2.5 15.1M4.6 10.8L2.1 10.4M5.9 7.6L3.9 6.1M8.6 5.3L7.5 3.1M12.0 4.5L12.0 2.0M15.4 5.3L16.5 3.1M18.1 7.6L20.1 6.1M19.4 10.8L21.9 10.4M19.1 14.3L21.5 15.1M17.3 17.3L19.1 19.1"/><path d="M12.8 6.8 9 12.7h2.6l-.6 4.5 4-6.1h-2.7z" fill="currentColor" stroke="none"/></svg>`;
+    const SUB_METER_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v5M15 3v5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v4"/></svg>`;
 
     tbody.innerHTML = rec.meters
       .map(
         (m) => `
       <tr data-meter-id="${escapeHtml(m.meter_id)}">
-        <td><span class="eb-meter-name-cell">${METER_ICON_SVG}<span>${escapeHtml(m.meter_name)}</span></span></td>
-        <td><span class="eb-type-pill ${m.meter_type === "main" ? "eb-type-pill--main" : "eb-type-pill--sub"
-          }">${escapeHtml(String(m.meter_type || "sub").toUpperCase())}</span></td>
+        <td><span class="eb-meter-name${m.meter_type === "main" ? "" : " is-sub"}"><span class="eb-meter-name-icon">${m.meter_type === "main" ? MAIN_METER_SVG : SUB_METER_SVG
+          }</span><span>${escapeHtml(m.meter_name)}<small>${m.meter_type === "main" ? "Main meter" : "Sub meter"}</small></span></span></td>
         <td class="num"><input type="number" step="0.01" min="0" class="inline-input eb-prev-input" value="${m.previous_reading ?? 0
-          }" ${state.ebModalEditMode ? "" : "readonly tabindex=\"-1\""} /></td>
+          }" ${state.ebModalEditMode ? "" : "readonly tabindex=\"-1\""} />${getEbPrevHint(m, canWriteEb)}</td>
         <td class="num"><input type="number" step="0.01" min="0" class="inline-input eb-curr-input" value="${m.current_reading ?? 0
           }" ${state.ebModalEditMode ? "" : "readonly tabindex=\"-1\""} /></td>
         <td class="num eb-units-cell"><strong>${Number(m.units || 0).toFixed(2)}</strong></td>
@@ -3266,6 +8740,15 @@
       inp.addEventListener("input", updateLiveEbTotalsFromDom);
     });
 
+    tbody.querySelectorAll("[data-eb-closing]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!state.ebModalEditMode) setEbModalEditMode(true);
+        btn.closest("tr").querySelector(".eb-prev-input").value = btn.dataset.ebClosing;
+        btn.remove();
+        updateLiveEbTotalsFromDom();
+      });
+    });
+
     tbody.querySelectorAll(".btn-del-meter").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const meterId = btn.closest("tr").dataset.meterId;
@@ -3278,21 +8761,20 @@
         );
         if (!ok) return;
         try {
-          state.ebRecord = await apiRequest(
-            `${API_BASE}/eb/${encodeURIComponent(
-              state.selectedEbShopId
-            )}/sub-meters/${encodeURIComponent(
-              meterId
-            )}?billing_month=${encodeURIComponent(state.billingMonth)}`,
-            { method: "DELETE" }
+          state.ebRecord = await deleteWithDustbin([btn.closest("tr")], () =>
+            apiRequest(
+              `${API_BASE}/eb/${encodeURIComponent(
+                state.selectedEbShopId
+              )}/sub-meters/${encodeURIComponent(
+                meterId
+              )}?billing_month=${encodeURIComponent(state.billingMonth)}`,
+              { method: "DELETE", showLoader: false }
+            )
           );
           showToast("Meter removed and totals synced.");
           renderEbTable();
           await Promise.all([loadAllEbSummary(), loadBills()]);
           renderOverview();
-    if (getEffectivePermissions().overview !== "none") {
-      runOverviewReport();
-    }
           loadAuditLogs("eb", 1);
         } catch (err) {
           showToast(err.message, "error");
@@ -3444,6 +8926,11 @@
   }
 
   function initEbControls() {
+    initEbShopPicker();
+    initShopPager("eb-pager", "eb-list", (page) => {
+      state.ebPage = page;
+      renderAllEbSummaryTable();
+    });
     const ebPrevBtn = document.getElementById("btn-eb-prev-month");
     const ebNextBtn = document.getElementById("btn-eb-next-month");
     const ebSearchEl = document.getElementById("eb-search-input");
@@ -3607,9 +9094,6 @@
           renderEbTable();
           await Promise.all([loadAllEbSummary(), loadBills()]);
           renderOverview();
-    if (getEffectivePermissions().overview !== "none") {
-      runOverviewReport();
-    }
           loadAuditLogs("eb", 1);
         } catch (err) {
           showToast(err.message, "error");
@@ -3716,9 +9200,6 @@
           renderEbTable();
           await Promise.all([loadAllEbSummary(), loadBills()]);
           renderOverview();
-    if (getEffectivePermissions().overview !== "none") {
-      runOverviewReport();
-    }
           loadAuditLogs("eb", 1);
         } catch (err) {
           showToast(err.message, "error");
@@ -3792,9 +9273,6 @@
           renderEbTable();
           await Promise.all([loadAllEbSummary(), loadBills()]);
           renderOverview();
-    if (getEffectivePermissions().overview !== "none") {
-      runOverviewReport();
-    }
           loadAuditLogs("eb", 1);
         } catch (err) {
           showToast(err.message, "error");
@@ -4015,11 +9493,6 @@
     }
   }
 
-  function destroyOverviewCharts() {
-    destroyChart("overviewPie");
-    destroyChart("overviewBar");
-  }
-
   function destroyShopDashboardCharts() {
     destroyChart("shopBillPie");
     destroyChart("shopTrendBar");
@@ -4048,223 +9521,211 @@
     return Math.round((Number(num || 0) + Number.EPSILON) * 100) / 100;
   }
 
+  // Bills that match the Filter button and the search box, across all pages.
+  function getFilteredBills() {
+    const filters = state.billFilters.filter((f) => f !== "flagged" || canViewAdvanceAlerts());
+    const query = (state.billSearchQuery || "").trim().toLowerCase();
+    return state.bills.filter((bill) => {
+      const matches = getShopStatusMatches(bill);
+      if (filters.length > 0 && !filters.some((f) => matches[f])) return false;
+      return `${bill.shop_name || ""} ${(bill.shop_numbers || []).join(" ")}`.toLowerCase().includes(query);
+    });
+  }
+
   function syncMailSelectionUI() {
-    const visibleShopIds = new Set(state.bills.map((b) => b.shop_id));
-    Array.from(state.selectedMailShopIds).forEach((id) => {
-      if (!visibleShopIds.has(id)) {
-        state.selectedMailShopIds.delete(id);
-      }
+    const selected = state.selectedMailShopIds;
+    const billShopIds = new Set(state.bills.map((b) => b.shop_id));
+    [...selected].forEach((id) => {
+      if (!billShopIds.has(id)) selected.delete(id);
     });
 
-    const totalVisible = state.bills.length;
-    const selectedCount = state.selectedMailShopIds.size;
-
+    const shown = getFilteredBills();
+    const shownSelected = shown.filter((b) => selected.has(b.shop_id)).length;
     const selectAllEl = document.getElementById("select-all-mail-shops");
-    const selectAllLabel = document.getElementById("select-all-mail-label");
-    const selectAllCount = document.getElementById("select-all-mail-count");
-    const sendBtn = document.getElementById("btn-send-selected-mails");
+    selectAllEl.disabled = shown.length === 0 || state.mailSending;
+    selectAllEl.checked = shown.length > 0 && shownSelected === shown.length;
+    selectAllEl.indeterminate = shownSelected > 0 && shownSelected < shown.length;
 
-    if (selectAllEl) {
-      selectAllEl.disabled = totalVisible === 0;
-      selectAllEl.checked = totalVisible > 0 && selectedCount === totalVisible;
-      selectAllEl.indeterminate =
-        selectedCount > 0 && selectedCount < totalVisible;
-    }
-    if (selectAllLabel) {
-      selectAllLabel.textContent = `Select All (${selectedCount} / ${totalVisible})`;
-    }
-    if (selectAllCount) {
-      selectAllCount.textContent = `${selectedCount} / ${totalVisible}`;
-    }
-    if (sendBtn) {
-      sendBtn.textContent = `Send Selected (${selectedCount})`;
-      sendBtn.disabled = selectedCount === 0;
-    }
+    document.getElementById("mail-type-toggle").disabled = state.mailSending;
+    document.getElementById("btn-cancel-send-mail").disabled = state.mailSending;
+    if (state.mailSending) return;
+    const sendBtn = document.getElementById("btn-send-selected-mails");
+    sendBtn.disabled = selected.size === 0;
+    setMailButton(
+      sendBtn,
+      "",
+      selected.size === 0 ? "Select shops" : `Send to ${selected.size} ${selected.size === 1 ? "shop" : "shops"}`
+    );
+  }
+
+  function renderBillMonthCard() {
+    const bills = state.bills || [];
+    const billShopIds = new Set(bills.map((b) => b.shop_id));
+    // A shop that starts later has no bill for this month.
+    const hasStarted = (s) => (s.member_since || s.agreement_date || "").slice(0, 7) <= state.billingMonth;
+    const missing = (state.shops || []).filter(
+      (s) => s.agreement_status === "Active" && hasStarted(s) && !billShopIds.has(s.id)
+    ).length;
+    const countEl = document.getElementById("billing-count-badge");
+    const isDone = bills.length > 0 && missing === 0;
+    countEl.classList.toggle("is-done", isDone);
+    countEl.textContent =
+      bills.length === 0
+        ? "No bills generated yet"
+        : missing > 0
+          ? `${bills.length} of ${bills.length + missing} bills generated`
+          : bills.length === 1
+            ? "1 bill generated"
+            : `All ${bills.length} bills generated`;
+    document.getElementById("btn-generate-bills").title = isDone
+      ? `All bills are already generated for ${state.billingMonth}`
+      : `Generate ${missing} missing bill(s) for ${state.billingMonth}`;
+
+    const collected = bills.reduce((acc, b) => acc + getBillPaidAmount(b), 0);
+    const pending = bills.reduce((acc, b) => acc + getBillPendingBalance(b), 0);
+    document.getElementById("bill-month-total").innerHTML = dashMoney(collected + pending);
+    document.getElementById("bill-month-collected").innerHTML = dashMoney(collected);
+    document.getElementById("bill-month-pending").innerHTML = dashMoney(pending);
+  }
+
+  function renderBillCard(bill, shopById) {
+    const card = getShopCardParts(bill);
+    const isFlagged = canViewAdvanceAlerts() && Boolean(bill.exceeds_50_percent_advance);
+    const isSelected = state.mailMode && state.selectedMailShopIds.has(bill.shop_id);
+    const name = escapeHtml(bill.shop_name);
+    const maintDot = bill.maintenance_missing_alert
+      ? `<span class="maint-alert-dot" title="${escapeHtml(bill.alert_message || "Missing maintenance")}">!</span>`
+      : "";
+    const email = (shopById.get(bill.shop_id)?.email_id || "").trim();
+    const emailLine = state.mailMode
+      ? `<span class="dash-shop-no bill-email">${email ? escapeHtml(email) : "No email saved"}</span>`
+      : "";
+
+    const advance = Number(bill.advance_amount || 0);
+    const share = advance > 0 ? Math.round((card.balance / advance) * 100) : 0;
+    const mailStatus = state.warningMailStatus.get(bill.shop_id) || "";
+    const advanceHtml =
+      isFlagged && share > 0
+        ? `<div class="bill-advance"><span>${share}% of the advance</span><i><i style="width: ${Math.min(100, share)}%"></i></i></div>`
+        : "";
+    const footHtml = isFlagged
+      ? `<div class="bill-flag-foot">
+            <span>${advance > 0 ? `Advance ${formatCurrency(advance).replace(/\.00$/, "")}` : ""}</span>
+            <button type="button" class="mail-btn mail-btn--warning" data-warning-shop-id="${escapeHtml(bill.shop_id)}"${mailStatus ? ` data-mail-status="${mailStatus}"` : ""}${getEffectivePermissions().billing === "write" ? "" : " disabled"}>
+              ${MAIL_BTN_ICON}<span class="mail-btn-label" aria-live="polite">${getWarningMailLabel(mailStatus)}</span>
+            </button>
+          </div>`
+      : "";
+
+    return `
+        <article class="dash-shop-card bill-card${isFlagged ? " is-flagged" : ""}${isSelected ? " is-selected" : ""}" data-shop-id="${escapeHtml(bill.shop_id)}" tabindex="0" role="button" aria-label="${state.mailMode ? `Select ${name} for mail` : `Edit monthly bill for ${name}`}"${state.mailMode ? ` aria-pressed="${isSelected}"` : ""}>
+          <div class="dash-shop-top">
+            <div class="dash-shop-head">
+              <div class="dash-shop-id">
+                <h3 class="dash-shop-name">${name}${maintDot}</h3>
+                <span class="dash-shop-no">${escapeHtml(card.shopNums)}</span>
+                ${emailLine}
+              </div>
+              <div class="bill-card-tags">
+                <span class="dash-shop-status">${card.statusText}</span>
+                ${isFlagged ? `<span class="bill-flag" title="Pending balance exceeds 50% of Security Advance"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 22V4c5-3 9 3 14 0v10c-5 3-9-3-14 0"/></svg>Flagged</span>` : ""}
+                ${state.mailMode ? `<span class="bill-tick" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4.5 4.5L19 7"/></svg></span>` : ""}
+              </div>
+            </div>
+            <div class="bill-pending">
+              ${card.pendingHtml}
+              ${advanceHtml}
+            </div>
+          </div>
+          <div class="bill-card-body">
+          ${card.linesHtml}
+          ${footHtml}
+          </div>
+        </article>`;
   }
 
   function renderBillingCardsGrid() {
     const grid = document.getElementById("billing-cards-grid");
     if (!grid) return;
+    renderBillMonthCard();
+    document
+      .querySelector("#bill-status-filter .shop-filter-flagged")
+      .classList.toggle("hidden", !canViewAdvanceAlerts());
 
-    const countBadge = document.getElementById("billing-count-badge");
-    const totalBillsCount = (state.bills || []).length;
-    if (countBadge) {
-      countBadge.textContent = `${totalBillsCount} ${totalBillsCount === 1 ? "Bill" : "Bills"} Generated`;
+    const bills = sortBillsByPending(getFilteredBills(), state.billSort);
+    const total = state.bills.length;
+    document.getElementById("bill-list-count").textContent =
+      bills.length === total
+        ? `${total} ${total === 1 ? "shop" : "shops"}`
+        : `${bills.length} of ${total} shops`;
+
+    // The filter and the search cover every shop first; only their result is split into pages.
+    const query = (state.billSearchQuery || "").trim().toLowerCase();
+    const pageKey = [state.billingMonth, query, state.billSort, ...state.billFilters].join("|");
+    if (state.billPageKey !== pageKey) {
+      state.billPageKey = pageKey;
+      state.billPage = 1;
     }
-    const genBtn = document.getElementById("btn-generate-bills");
-    if (genBtn) {
-      const activeShops = (state.shops || []).filter((s) => s.agreement_status === "Active");
-      const existingIds = new Set((state.bills || []).map((b) => b.shop_id));
-      const missingCount = activeShops.filter((s) => !existingIds.has(s.id)).length;
-      const allDone = activeShops.length > 0 && missingCount === 0;
-      genBtn.classList.toggle("is-all-generated", allDone);
-      genBtn.title = allDone
-        ? `All bills are already generated for ${state.billingMonth}`
-        : `Generate ${missingCount} missing bill(s) for ${state.billingMonth}`;
-    }
+    state.billPage = Math.max(1, Math.min(state.billPage, Math.ceil(bills.length / SHOPS_PER_PAGE)));
+    renderShopPager("billing-pager", state.billPage, bills.length, state.billFilters);
 
-    const showAdvAlerts = canViewAdvanceAlerts();
-    const flaggedPillBtn = document.getElementById("bill-filter-flagged-btn");
-    if (flaggedPillBtn) flaggedPillBtn.classList.toggle("hidden", !showAdvAlerts);
-
-    const statusFilter = state.billStatusFilter || "all";
-    const searchQ = (state.billSearchQuery || "").trim().toLowerCase();
-    const visibleBills = state.bills.filter((b) => {
-      const bal = getBillPendingBalance(b);
-      const paid = getBillPaidAmount(b);
-      if (statusFilter === "paid" && !(bal <= 0.01 && paid > 0)) return false;
-      if (statusFilter === "partial" && !(paid > 0.01 && bal > 0.01)) return false;
-      if (statusFilter === "pending" && !(paid <= 0.01 && bal > 0.01)) return false;
-      if (statusFilter === "flagged" && !(showAdvAlerts && Boolean(b.exceeds_50_percent_advance))) return false;
-      if (searchQ) {
-        const haystack = `${b.shop_name || ""} ${(b.shop_numbers || []).join(" ")}`.toLowerCase();
-        if (!haystack.includes(searchQ)) return false;
-      }
-      return true;
-    });
-
-    if (visibleBills.length === 0) {
-      state.selectedMailShopIds.clear();
-      syncMailSelectionUI();
-      grid.innerHTML = `<p class="muted">No matching bills for ${escapeHtml(
-        state.billingMonth
-      )}.</p>`;
-      return;
-    }
-
+    const pageStart = (state.billPage - 1) * SHOPS_PER_PAGE;
     const shopById = new Map(state.shops.map((s) => [s.id, s]));
-    const canWriteBilling = getEffectivePermissions().billing === "write";
-
-    const cardsHtml = visibleBills
-      .map((bill, idx) => {
-        const balance = getBillPendingBalance(bill);
-        const totalBilled = Number(bill.monthly_total || 0);
-        const paidAmt = getBillPaidAmount(bill);
-        const isCredit = balance < -0.01;
-        const isPaid = !isCredit && balance <= 0.01 && paidAmt > 0;
-        const isPartial = paidAmt > 0.01 && balance > 0.01;
-        const isAdvanceExceeded =
-          showAdvAlerts && Boolean(bill.exceeds_50_percent_advance);
-        const isMailSelected =
-          state.mailMode && state.selectedMailShopIds.has(bill.shop_id);
-        const statusPill = isCredit
-          ? `<span class="shop-overview-status-pill shop-overview-status-pill--paid">Credit</span>`
-          : isPaid
-            ? `<span class="shop-overview-status-pill shop-overview-status-pill--paid">Paid</span>`
-            : isPartial
-              ? `<span class="shop-overview-status-pill shop-overview-status-pill--partial">Partially Paid</span>`
-              : `<span class="shop-overview-status-pill shop-overview-status-pill--pending">Pending</span>`;
-        const pendingClass = isPaid
-          ? "shop-overview-fin-pending shop-overview-fin-pending--zero"
-          : "shop-overview-fin-pending";
-        const maintDot = bill.maintenance_missing_alert
-          ? `<span class="maint-alert-dot" title="${escapeHtml(
-            bill.alert_message || "Missing maintenance"
-          )}">!</span>`
-          : "";
-        const shopNums = (bill.shop_numbers || []).join(", ") || "-";
-        const shopObj = shopById.get(bill.shop_id);
-        const emailText = (shopObj?.email_id || "").trim();
-        const emailSub = state.mailMode
-          ? `<div class="muted" style="font-size: 11px; margin-bottom: 4px;">${emailText ? escapeHtml(emailText) : `<span class="email-missing-badge">No email</span>`}</div>`
-          : "";
-        const mailCheck = state.mailMode
-          ? `<input type="checkbox" class="shop-select-checkbox bill-mail-checkbox" aria-label="Select ${escapeHtml(bill.shop_name)} for email" ${isMailSelected ? "checked" : ""} />`
-          : "";
-        const warningBadge = isAdvanceExceeded
-          ? `<span class="billing-flagged-warning-badge" data-tooltip="Pending balance exceeds 50% of Security Advance" aria-label="Pending balance exceeds 50% of Security Advance"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>`
-          : "";
-        const warningMailBtn = isAdvanceExceeded
-          ? `<button type="button" class="billing-warning-mail-btn" data-warning-shop-id="${escapeHtml(bill.shop_id)}" data-warning-shop-name="${escapeHtml(bill.shop_name)}" data-warning-shop-nums="${escapeHtml(shopNums)}" data-warning-balance="${escapeHtml(String(balance))}" data-warning-month="${escapeHtml(bill.billing_month || state.billingMonth)}" data-tooltip="Send Warning Mail" aria-label="Send Warning Mail to ${escapeHtml(bill.shop_name)}" ${canWriteBilling ? "" : "disabled"}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 13V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v12c0 1.1.9 2 2 2h9"/><polyline points="22,6 12,13 2,6"/><path d="M19 16v3"/><path d="M19 22h.01"/></svg></button>`
-          : "";
-        const monogram = getShopMonogram(bill.shop_name);
-        const themeClass = SHOP_MONOGRAM_THEMES[idx % SHOP_MONOGRAM_THEMES.length];
-
-        return `
-        <article class="shop-overview-card billing-card ${isAdvanceExceeded ? "billing-card--flagged" : ""} ${isMailSelected ? "billing-card-selected" : ""}" data-shop-id="${escapeHtml(bill.shop_id)}" tabindex="0" role="button" aria-label="Edit monthly bill for ${escapeHtml(bill.shop_name)}">
-          <div class="shop-monogram-tile ${themeClass}" aria-hidden="true">${escapeHtml(monogram)}</div>
-          <div class="shop-overview-card-info">
-            <div class="shop-overview-card-top">
-              <span class="shop-overview-num-pill">${escapeHtml(shopNums)}</span>
-              <div class="billing-card-top-right">
-                ${warningBadge}
-                ${warningMailBtn}
-                ${statusPill}
-                ${mailCheck}
-              </div>
-            </div>
-            <h3 class="shop-overview-card-name" title="${escapeHtml(bill.shop_name)}">${escapeHtml(bill.shop_name)}${maintDot}</h3>
-            ${emailSub}
-            <div class="shop-overview-fin-stack">
-              <div class="shop-overview-fin-row">
-                <span class="shop-overview-fin-label">Total</span>
-                <span class="shop-overview-fin-total">${formatCurrency(totalBilled)}</span>
-              </div>
-              <div class="shop-overview-fin-row">
-                <span class="shop-overview-fin-label">Paid</span>
-                <span class="shop-overview-fin-paid">${formatCurrency(paidAmt)}</span>
-              </div>
-              <div class="shop-overview-fin-row">
-                <span class="shop-overview-fin-label">${cleanMojibake("Total Balance Due (\u20b9)")}</span>
-                <span class="${isCredit ? "shop-overview-fin-paid" : pendingClass}">${isCredit ? `Credit ${formatCurrency(Math.abs(balance))}` : formatCurrency(balance)}</span>
-              </div>
-            </div>
-          </div>
-        </article>`;
-      })
-      .join("");
-
-    grid.innerHTML = cardsHtml;
-
+    grid.classList.toggle("is-few", bills.length > 0 && bills.length <= 2);
+    grid.innerHTML =
+      bills.length > 0
+        ? bills
+            .slice(pageStart, pageStart + SHOPS_PER_PAGE)
+            .map((bill) => renderBillCard(bill, shopById))
+            .join("")
+        : `<div class="shop-overview-empty">${
+            total === 0
+              ? `No bills generated for ${escapeHtml(formatMonthFull(state.billingMonth))}.`
+              : "No shops match this filter or search."
+          }</div>`;
     syncMailSelectionUI();
+  }
 
-    grid.querySelectorAll(".bill-mail-checkbox").forEach((checkbox) => {
-      checkbox.addEventListener("click", (e) => {
-        e.stopPropagation();
-      });
-      checkbox.addEventListener("change", () => {
-        const card = checkbox.closest(".billing-card");
-        const shopId = card.dataset.shopId;
-        if (checkbox.checked) {
-          state.selectedMailShopIds.add(shopId);
-          card.classList.add("billing-card-selected");
-        } else {
-          state.selectedMailShopIds.delete(shopId);
-          card.classList.remove("billing-card-selected");
-        }
-        syncMailSelectionUI();
-      });
+  function initBillList() {
+    const grid = document.getElementById("billing-cards-grid");
+    if (!grid) return;
+    initShopFilter("bill-status-filter", (statuses, sort) => {
+      state.billFilters = statuses;
+      state.billSort = sort;
+      renderBillingCardsGrid();
+    });
+    initShopPager("billing-pager", "bill-list", (page) => {
+      state.billPage = page;
+      renderBillingCardsGrid();
     });
 
-    attachWarningMailHandlers(grid);
-
-    grid.querySelectorAll(".billing-card").forEach((card) => {
-      const handleCardActivate = () => {
-        const shopId = card.dataset.shopId;
-        if (!shopId) return;
-        if (state.mailMode) {
-          const cb = card.querySelector(".bill-mail-checkbox");
-          const nextChecked = !state.selectedMailShopIds.has(shopId);
-          if (nextChecked) {
-            state.selectedMailShopIds.add(shopId);
-            card.classList.add("billing-card-selected");
-          } else {
-            state.selectedMailShopIds.delete(shopId);
-            card.classList.remove("billing-card-selected");
-          }
-          if (cb) cb.checked = nextChecked;
-          syncMailSelectionUI();
-          return;
-        }
+    const openCard = (card) => {
+      const shopId = card.dataset.shopId;
+      if (!state.mailMode) {
         openShopBillingDashboard(shopId);
-      };
-      card.addEventListener("click", handleCardActivate);
-      card.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          handleCardActivate();
-        }
-      });
+        return;
+      }
+      if (state.mailSending) return;
+      const isSelected = !state.selectedMailShopIds.has(shopId);
+      if (isSelected) state.selectedMailShopIds.add(shopId);
+      else state.selectedMailShopIds.delete(shopId);
+      card.classList.toggle("is-selected", isSelected);
+      card.setAttribute("aria-pressed", String(isSelected));
+      syncMailSelectionUI();
+    };
+    grid.addEventListener("click", (e) => {
+      const warningBtn = e.target.closest("[data-warning-shop-id]");
+      if (warningBtn) {
+        if (!warningBtn.disabled) sendWarningMail(warningBtn.dataset.warningShopId);
+        return;
+      }
+      const card = e.target.closest(".bill-card");
+      if (card) openCard(card);
+    });
+    grid.addEventListener("keydown", (e) => {
+      if ((e.key !== "Enter" && e.key !== " ") || !e.target.matches(".bill-card")) return;
+      e.preventDefault();
+      openCard(e.target);
     });
   }
 
@@ -4277,9 +9738,6 @@
       );
       await loadBills();
       renderOverview();
-    if (getEffectivePermissions().overview !== "none") {
-      runOverviewReport();
-    }
       if (state.selectedBillingShopId === updated.shop_id) {
         await openShopBillingDashboard(updated.shop_id);
       }
@@ -4478,6 +9936,69 @@
     setBillingPeriodModeUI(currentDays < totalDays ? "daywise" : "full");
   }
 
+  // Bill window: amounts shown while not editing, and the calculation row at the bottom.
+  function renderBillWindowTexts({ billedDays, revPct, monthlyTotal, prevOut, totalPaid, totalBalance }) {
+    const setText = (id, text) => {
+      document.getElementById(id).textContent = text;
+    };
+    document.querySelectorAll("#sdb-editor-grid [data-amount-of]").forEach((el) => {
+      const input = document.getElementById(el.dataset.amountOf);
+      el.textContent = formatCurrency(Number(input.value) || 0);
+    });
+    setText("sdb-rev-pct-label", `${Number(revPct.toFixed(2))}%`);
+    setText(
+      "sdb-rent-title",
+      state.billingPeriodMode === "daywise"
+        ? `Rent for ${billedDays} ${billedDays === 1 ? "day" : "days"}`
+        : "Rent for the full month"
+    );
+    setText("sdb-total-paid", formatCurrency(totalPaid));
+    setText("sdb-calc-bill", formatCurrency(monthlyTotal));
+    setText("sdb-calc-previous", formatCurrency(prevOut));
+    setText("sdb-calc-paid", formatCurrency(totalPaid));
+    setText("sdb-f-balance", formatCurrency(Math.abs(totalBalance)));
+    setText("sdb-balance-label", totalBalance < 0 ? "Extra paid" : "Balance to pay");
+  }
+
+  // Day-wise bills divide rent, maintenance and EB charges by days. The full-month amounts of
+  // maintenance and EB are kept on the inputs, so changing the days always starts from them.
+  const DAYWISE_CHARGE_INPUTS = ["sdb-f-maint", "sdb-f-eb"];
+
+  function getActiveBillDays() {
+    const bill = state.activeShopBill;
+    const totalDays = Number(bill.total_days_in_month || getDaysInMonth(bill.billing_month));
+    const billedDays = getBilledDaysFromDateInput(totalDays, Number(bill.billed_days || totalDays));
+    return { totalDays, billedDays };
+  }
+
+  function fillDaywiseCharges() {
+    const { totalDays, billedDays } = getActiveBillDays();
+    DAYWISE_CHARGE_INPUTS.forEach((id) => {
+      const input = document.getElementById(id);
+      const full = Number(input.dataset.fullMonth || 0);
+      input.value = billedDays < totalDays ? round2((full / totalDays) * billedDays) : full;
+    });
+    // If the smaller EB charge is already overpaid, the extra counts towards the rent payment.
+    const ebPaidInput = document.getElementById("sdb-f-eb-paid");
+    const accPaidInput = document.getElementById("sdb-f-acc-paid");
+    const paid = (Number(ebPaidInput.value) || 0) + (Number(accPaidInput.value) || 0);
+    const ebPaid = Math.min(
+      Number(ebPaidInput.dataset.entered || 0),
+      Number(document.getElementById("sdb-f-eb").value) || 0,
+      paid
+    );
+    ebPaidInput.value = round2(ebPaid);
+    accPaidInput.value = round2(paid - ebPaid);
+  }
+
+  function rememberTypedCharge(input) {
+    const typed = Number(input.value) || 0;
+    if (input.id === "sdb-f-eb-paid") input.dataset.entered = typed;
+    if (!DAYWISE_CHARGE_INPUTS.includes(input.id)) return;
+    const { totalDays, billedDays } = getActiveBillDays();
+    input.dataset.fullMonth = billedDays < totalDays ? round2((typed / billedDays) * totalDays) : typed;
+  }
+
   function updateShopDashboardEditorAndValidate(showToastOnError = false) {
     const bill = state.activeShopBill;
     if (!bill) return true;
@@ -4520,25 +10041,6 @@
       rsInput.value = rsFee;
     }
 
-    const basisBadge = document.getElementById("sdb-rs-basis-badge");
-    if (sales > 0 && revShareAmount > effectiveFixedRent && !rsInput.dataset.manualEdit) {
-      basisBadge.textContent = "Rev Share Applied";
-      basisBadge.className = "status-pill status-active";
-    } else if (rsInput.dataset.manualEdit === "1") {
-      basisBadge.textContent = "Manual Override";
-      basisBadge.className = "status-pill status-pending";
-    } else {
-      basisBadge.textContent = "Fixed RS";
-      basisBadge.className = "status-pill status-neutral";
-    }
-
-    const daywisePillEl = document.getElementById("sdb-daywise-summary-pill");
-    if (daywisePillEl) {
-      daywisePillEl.textContent = `${billedDays} / ${totalDays} days · Fixed RS: ${formatCurrency(
-        effectiveFixedRent
-      )}`;
-    }
-
     const toNum = (val) => {
       const cleaned = String(val ?? "").replace(/[₹,\s]/g, "");
       const n = Number(cleaned);
@@ -4547,7 +10049,10 @@
 
     const gstFee = toNum(gstInput.value);
     const gst18 = round2(gstFee * 0.18);
-    const cashAmount = round2(rsFee - gstFee);
+    // The cash part stays at its full-month amount in a day-wise bill.
+    const fullMonthRent = Math.max(fixedRs, revShareAmount);
+    const cashBase = billedDays < totalDays && fullMonthRent > 0 ? fullMonthRent : rsFee;
+    const cashAmount = round2(cashBase - gstFee);
     const maint = maintInput.value !== "" ? toNum(maintInput.value) : 0;
     const ebCharges = toNum(ebInput.value);
     const prevOut = toNum(prevOutInput.value);
@@ -4602,6 +10107,8 @@
     accPaidInput.max = String(totalBalanceDue);
     gstPaidInput.min = "0";
     gstPaidInput.max = String(Math.max(0, gst18));
+
+    renderBillWindowTexts({ billedDays, revPct, monthlyTotal, prevOut, totalPaid, totalBalance });
 
     const errors = [];
     let firstInvalidEl = null;
@@ -4763,6 +10270,11 @@
 
   function hasBillingModalChanges() {
     if (!state.billingInitialSnapshot) return true;
+    // Day-wise bills saved before maintenance and EB were divided by days can be saved again.
+    const bill = state.activeShopBill;
+    if (bill && Number(bill.billed_days) < Number(bill.total_days_in_month) && bill.full_month_eb_charges == null) {
+      return true;
+    }
     const current = getBillingModalSnapshot();
     return Object.keys(current).some(
       (k) => current[k] !== state.billingInitialSnapshot[k]
@@ -4785,13 +10297,13 @@
       inp.tabIndex = state.billingModalEditMode ? 0 : -1;
     });
 
-    const canWriteBilling = getEffectivePermissions().billing === "write";
+    const canEdit = canEditBills();
     const fullModeBtn = document.getElementById("btn-sdb-mode-full");
     const dayModeBtn = document.getElementById("btn-sdb-mode-daywise");
     const fromDateEl = document.getElementById("sdb-from-date");
     const toDateEl = document.getElementById("sdb-to-date");
-    if (fullModeBtn) fullModeBtn.disabled = !canWriteBilling || !state.activeShopBill;
-    if (dayModeBtn) dayModeBtn.disabled = !canWriteBilling || !state.activeShopBill;
+    if (fullModeBtn) fullModeBtn.disabled = !canEdit || !state.activeShopBill;
+    if (dayModeBtn) dayModeBtn.disabled = !canEdit || !state.activeShopBill;
     if (fromDateEl) fromDateEl.disabled = !state.billingModalEditMode;
     if (toDateEl) toDateEl.disabled = !state.billingModalEditMode;
 
@@ -4815,8 +10327,7 @@
 
     const editSaveBtn = document.getElementById("btn-sdb-save-bill");
     if (editSaveBtn) {
-      const canWrite = getEffectivePermissions().billing === "write";
-      editSaveBtn.classList.toggle("hidden", !canWrite);
+      editSaveBtn.classList.toggle("hidden", !canEdit);
       if (state.billingModalEditMode) {
         editSaveBtn.innerHTML = BILLING_CHECK_SVG;
         editSaveBtn.setAttribute("data-tooltip", "Save Changes");
@@ -4835,9 +10346,11 @@
     const redoBtn = document.getElementById("btn-sdb-redo");
     const bill = state.activeShopBill;
     if (undoBtn) {
+      undoBtn.classList.toggle("hidden", !canEdit);
       undoBtn.disabled = !state.billingModalEditMode || !(bill && bill.can_undo);
     }
     if (redoBtn) {
+      redoBtn.classList.toggle("hidden", !canEdit);
       redoBtn.disabled = !state.billingModalEditMode || !(bill && bill.can_redo);
     }
   }
@@ -4854,6 +10367,7 @@
     const activeBill =
       historyBills.find((b) => b.billing_month === state.billingMonth) || null;
     state.activeShopBill = activeBill;
+    document.getElementById("sdb-calc").classList.toggle("hidden", !activeBill);
 
     const shopName = shop?.shop_name || activeBill?.shop_name || "Shop Billing";
     const shopNums =
@@ -4867,13 +10381,15 @@
     if (modalTitleEl) modalTitleEl.textContent = shopName;
     const modalMonoEl = document.getElementById("sdb-modal-monogram");
     if (modalMonoEl) {
-      const idx = Math.max(0, state.shops.findIndex((s) => s.id === shopId));
       modalMonoEl.textContent = getShopMonogram(shopName);
-      modalMonoEl.className = `shop-monogram-tile sdb-modal-monogram ${SHOP_MONOGRAM_THEMES[idx % SHOP_MONOGRAM_THEMES.length]}`;
     }
     const modalMetaEl = document.getElementById("sdb-modal-meta");
     if (modalMetaEl) {
-      modalMetaEl.innerHTML = `<span class="sdb-meta-shop-pill">${escapeHtml(shopNums)}</span><span aria-hidden="true">&middot;</span><span class="sdb-meta-pill">${escapeHtml(formatMonthPillShort(state.billingMonth))}</span>`;
+      const icon = (paths) =>
+        `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+      modalMetaEl.innerHTML =
+        `<span>${icon('<path d="M4 10v10h16V10"/><path d="M2.5 9 5 4h14l2.5 5a3 3 0 0 1-4.8 1.2 3 3 0 0 1-4.7 0 3 3 0 0 1-4.7 0A3 3 0 0 1 2.5 9z"/><path d="M10 20v-5h4v5"/>')}${escapeHtml(shopNums)}</span>` +
+        `<span>${icon('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>')}${escapeHtml(formatMonthFull(state.billingMonth))}</span>`;
     }
 
     const noBillCard = document.getElementById("sdb-no-bill-card");
@@ -4921,9 +10437,6 @@
       const rsInput = document.getElementById("sdb-f-rs");
       delete rsInput.dataset.manualEdit;
 
-      document.getElementById("sdb-rev-pct-label").textContent = `${Number(
-        activeBill.revenue_share_percent || 0
-      ).toFixed(1)}%`;
       document.getElementById("sdb-f-sales").value =
         activeBill.monthly_sales ?? 0;
       rsInput.value = activeBill.rs_licensing_fee ?? 0;
@@ -4932,6 +10445,7 @@
 
       const maintInput = document.getElementById("sdb-f-maint");
       maintInput.value = activeBill.maintenance ?? 0;
+      maintInput.dataset.fullMonth = activeBill.full_month_maintenance ?? activeBill.maintenance ?? 0;
       maintInput.classList.toggle(
         "inline-input-missing",
         Boolean(activeBill.maintenance_missing_alert)
@@ -4981,10 +10495,13 @@
         accPaidInit = Math.round(maintSettledP + rentSettledP + prevSettledP + maintAdd + rentAdd + prevAdd + excessP) / 100;
       }
 
-      document.getElementById("sdb-f-eb").value = activeBill.eb_charges ?? 0;
+      const ebInput = document.getElementById("sdb-f-eb");
+      ebInput.value = activeBill.eb_charges ?? 0;
+      ebInput.dataset.fullMonth = activeBill.full_month_eb_charges ?? activeBill.eb_charges ?? 0;
       document.getElementById("sdb-f-prev-out").value =
         activeBill.previous_outstandings ?? 0;
       document.getElementById("sdb-f-eb-paid").value = ebPaidInit;
+      document.getElementById("sdb-f-eb-paid").dataset.entered = ebPaidInit;
       document.getElementById("sdb-f-acc-paid").value = accPaidInit;
       document.getElementById("sdb-f-gst-paid").value = gstPaidInit;
 
@@ -4996,6 +10513,7 @@
     state.billingInitialSnapshot = getBillingModalSnapshot();
     setBillingModalEditMode(false);
     openModal("shop-billing-modal");
+    getMailReady();
   }
 
   function forceCloseBillingModal() {
@@ -5012,6 +10530,65 @@
     forceCloseBillingModal();
   }
 
+  // One pop-up for the whole save: it asks, shows the saving, then ticks and closes by itself.
+  const BILL_SAVING_MS = 750;
+  const BILL_SAVED_MS = 2200;
+  let billSaveAnswer = null;
+  let billSaveTimer = null;
+
+  function showBillSavePopup(step) {
+    const popup = document.getElementById("bill-save-modal");
+    const okBtn = document.getElementById("btn-bill-save-ok");
+    const wasHidden = popup.classList.contains("hidden");
+    clearTimeout(billSaveTimer);
+    if (wasHidden) {
+      const bill = state.activeShopBill;
+      document.getElementById("bill-save-shop").textContent =
+        `${bill.shop_name || "Shop"}, ${formatMonthFull(bill.billing_month || state.billingMonth)}`;
+      document.getElementById("bill-save-balance-label").textContent =
+        document.getElementById("sdb-balance-label").textContent;
+      document.getElementById("bill-save-balance").textContent =
+        document.getElementById("sdb-f-balance").textContent;
+    }
+    popup.dataset.step = step;
+    document.getElementById("bill-save-title").textContent =
+      { ask: "Save this bill?", saving: "Saving the bill", saved: "Bill saved" }[step];
+    okBtn.textContent = { ask: "Save", saving: "Saving", saved: "Done" }[step];
+    okBtn.disabled = step === "saving";
+    document.getElementById("btn-bill-save-cancel").disabled = step === "saving";
+    popup.classList.remove("hidden");
+    document.body.classList.add("modal-open");
+    if (step !== "saving") okBtn.focus({ preventScroll: true });
+    if (step === "saved") billSaveTimer = setTimeout(hideBillSavePopup, BILL_SAVED_MS);
+  }
+
+  function hideBillSavePopup() {
+    clearTimeout(billSaveTimer);
+    document.getElementById("bill-save-modal").classList.add("hidden");
+    if (!document.querySelector(".modal:not(.hidden)")) {
+      document.body.classList.remove("modal-open");
+    }
+  }
+
+  function askToSaveBill() {
+    showBillSavePopup("ask");
+    return new Promise((resolve) => {
+      billSaveAnswer = resolve;
+    });
+  }
+
+  // Done, Keep editing, the backdrop, Esc and the browser's back button all come here.
+  function dismissBillSavePopup() {
+    const popup = document.getElementById("bill-save-modal");
+    if (popup.classList.contains("hidden")) return false;
+    if (popup.dataset.step !== "saving") {
+      hideBillSavePopup();
+      billSaveAnswer?.(false);
+      billSaveAnswer = null;
+    }
+    return true;
+  }
+
   async function saveActiveBillingModal(closeAfterSave = false) {
     const bill = state.activeShopBill;
     if (!bill) return false;
@@ -5020,7 +10597,6 @@
     const totalDays = Number(
       bill.total_days_in_month || getDaysInMonth(bill.billing_month)
     );
-    const maintRaw = document.getElementById("sdb-f-maint").value;
     const payload = {
       billed_days: getBilledDaysFromDateInput(
         totalDays,
@@ -5032,10 +10608,9 @@
       gst_licensing_fee: parseFloat(
         document.getElementById("sdb-f-gst").value || "0"
       ),
-      maintenance: maintRaw !== "" ? parseFloat(maintRaw) : 0,
-      eb_charges: parseFloat(
-        document.getElementById("sdb-f-eb").value || "0"
-      ),
+      // The server stores the full-month amounts and divides them by days itself.
+      maintenance: Number(document.getElementById("sdb-f-maint").dataset.fullMonth || 0),
+      eb_charges: Number(document.getElementById("sdb-f-eb").dataset.fullMonth || 0),
       previous_outstandings: parseFloat(
         document.getElementById("sdb-f-prev-out").value || "0"
       ),
@@ -5059,6 +10634,8 @@
       );
     }
 
+    showBillSavePopup("saving");
+    const shownLongEnough = new Promise((resolve) => setTimeout(resolve, BILL_SAVING_MS));
     try {
       const updated = await apiRequest(
         `${API_BASE}/bills/${encodeURIComponent(bill.id)}`,
@@ -5066,23 +10643,23 @@
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
+          showLoader: false,
         }
       );
       state.activeShopBill = updated;
-      await loadBills();
+      await loadBills({ showLoader: false });
+      await shownLongEnough;
       renderOverview();
-      if (getEffectivePermissions().overview !== "none") {
-        runOverviewReport();
-      }
       if (closeAfterSave) {
         forceCloseBillingModal();
       } else {
         setBillingModalEditMode(false);
       }
-      showToast(`Saved bill and refreshed charts for ${updated.shop_name}.`);
+      showBillSavePopup("saved");
       loadAuditLogs("billing", 1);
       return true;
     } catch (err) {
+      hideBillSavePopup();
       showToast(err.message, "error");
       return false;
     }
@@ -5092,6 +10669,8 @@
 
   function enterBulkMailMode() {
     state.mailMode = true;
+    getMailReady();
+    document.getElementById("send-mail-result-banner").classList.add("hidden");
     const toolbar = document.getElementById("send-mail-toolbar");
     if (toolbar) toolbar.classList.remove("hidden");
     if (!window.history.state || !window.history.state.bulkMailMode) {
@@ -5102,6 +10681,10 @@
 
   function exitBulkMailMode(fromPopstate = false, forceExit = false) {
     if (!state.mailMode && !fromPopstate) return;
+    if (state.mailSending) {
+      if (fromPopstate) window.history.pushState({ bulkMailMode: true }, "");
+      return;
+    }
     if (!forceExit && state.mailMode && state.selectedMailShopIds.size > 0) {
       if (fromPopstate) {
         window.history.pushState({ bulkMailMode: true }, "");
@@ -5125,7 +10708,50 @@
     }
   }
 
+  // Invoice / GST dropdown next to the mail buttons
+  function initMailTypeMenu() {
+    const wrap = document.getElementById("mail-type");
+    const toggle = document.getElementById("mail-type-toggle");
+    const menu = document.getElementById("mail-type-menu");
+    const options = [...menu.querySelectorAll("[data-mail-template]")];
+
+    const setOpen = (isOpen) => {
+      menu.classList.toggle("hidden", !isOpen);
+      toggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
+      if (isOpen) options.find((o) => o.getAttribute("aria-checked") === "true")?.focus();
+    };
+    const choose = (option) => {
+      document.getElementById("mailTemplateSelect").value = option.dataset.mailTemplate;
+      options.forEach((o) => o.setAttribute("aria-checked", o === option ? "true" : "false"));
+      toggle.querySelector(".mail-type-label").textContent =
+        option.querySelector(".mail-type-name").firstChild.textContent;
+      toggle.querySelector(".mail-type-icon").innerHTML = option.querySelector(".mail-type-icon").innerHTML;
+      setOpen(false);
+      toggle.focus();
+    };
+
+    toggle.addEventListener("click", () => setOpen(menu.classList.contains("hidden")));
+    options.forEach((option) => option.addEventListener("click", () => choose(option)));
+    wrap.addEventListener("keydown", (e) => {
+      if (menu.classList.contains("hidden")) return;
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+        toggle.focus();
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const step = e.key === "ArrowDown" ? 1 : -1;
+        const index = options.indexOf(document.activeElement);
+        options[(index + step + options.length) % options.length].focus();
+      }
+    });
+    document.addEventListener("click", (e) => {
+      if (!wrap.contains(e.target)) setOpen(false);
+    });
+  }
+
   function initBillingControls() {
+    initMailTypeMenu();
     const billShopFilter = document.getElementById("bill-shop-filter");
     if (billShopFilter) {
       billShopFilter.addEventListener("change", () => loadBills());
@@ -5153,84 +10779,19 @@
 
     document.addEventListener("click", (e) => {
       if (!state.mailMode) return;
-      const sendConfirmEl = document.getElementById("send-mail-confirm-modal");
-      if (sendConfirmEl && !sendConfirmEl.classList.contains("hidden")) return;
       const mailExitEl = document.getElementById("bulk-mail-exit-modal");
       if (mailExitEl && !mailExitEl.classList.contains("hidden")) return;
-      const warnMailEl = document.getElementById("warning-mail-confirm-modal");
-      if (warnMailEl && !warnMailEl.classList.contains("hidden")) return;
       if (
-        e.target.closest("#warning-mail-confirm-modal") ||
         e.target.closest("#bulk-mail-exit-modal") ||
-        e.target.closest("#send-mail-confirm-modal") ||
-        e.target.closest("#send-mail-toolbar") ||
-        e.target.closest("#btn-toggle-send-mail") ||
-        e.target.closest("#billing-cards-grid .billing-card") ||
-        e.target.closest(".billing-filter-strip")
+        // The path is used because page buttons are redrawn before this runs.
+        e.composedPath().some(
+          (el) => el.matches?.("#bill-month, .bill-search, #bill-status-filter, #billing-pager, .bill-card")
+        )
       ) {
         return;
       }
       exitBulkMailMode();
     });
-
-    const warnMailCancelBtn = document.getElementById("btn-warning-mail-cancel");
-    const warnMailConfirmBtn = document.getElementById("btn-warning-mail-confirm");
-    const warnMailBackdrop = document.getElementById("warning-mail-backdrop");
-    if (warnMailCancelBtn) {
-      warnMailCancelBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        closeModal("warning-mail-confirm-modal");
-      });
-    }
-    if (warnMailBackdrop) {
-      warnMailBackdrop.addEventListener("click", (e) => {
-        e.stopPropagation();
-        closeModal("warning-mail-confirm-modal");
-      });
-    }
-    if (warnMailConfirmBtn) {
-      warnMailConfirmBtn.addEventListener("click", async (e) => {
-        e.stopPropagation();
-        const pending = state.pendingWarningMail;
-        if (!pending || !pending.shopId) return;
-        const { shopId, shopName, month, btn } = pending;
-        warnMailConfirmBtn.disabled = true;
-        warnMailConfirmBtn.textContent = "Sending...";
-        try {
-          await apiRequest(`${API_BASE}/bills/send-emails`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              billing_month: month,
-              shop_ids: [shopId],
-              template_type: "warning",
-            }),
-          });
-          closeModal("warning-mail-confirm-modal");
-          showToast(`Sending Warning Mail to ${shopName}...`);
-          if (btn) {
-            const origHtml = btn.innerHTML;
-            btn.disabled = true;
-            btn.classList.add("is-sent");
-            btn.setAttribute("data-tooltip", "Warning Mail Queued");
-            btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
-            setTimeout(() => {
-              btn.classList.remove("is-sent");
-              btn.setAttribute("data-tooltip", "Send Warning Mail");
-              btn.innerHTML = origHtml;
-              btn.disabled = false;
-            }, 4000);
-          }
-          setTimeout(() => loadAuditLogs("billing", 1), 1500);
-        } catch (err) {
-          showToast(err.message || `Failed to send Warning Mail to ${shopName}.`, "error");
-        } finally {
-          warnMailConfirmBtn.disabled = false;
-          warnMailConfirmBtn.textContent = "Send Warning";
-          state.pendingWarningMail = null;
-        }
-      });
-    }
 
     const mailExitDiscardBtn = document.getElementById("btn-mail-exit-discard");
     const mailExitKeepBtn = document.getElementById("btn-mail-exit-keep");
@@ -5260,136 +10821,68 @@
       });
     }
 
-    const toggleFlaggedBtn = document.getElementById("btn-toggle-flagged-bills");
-    if (toggleFlaggedBtn) {
-      toggleFlaggedBtn.addEventListener("click", () => {
-        state.showFlaggedBillsOnly = !state.showFlaggedBillsOnly;
-        renderBillingCardsGrid();
-      });
-    }
-
     const selectAllMailEl = document.getElementById("select-all-mail-shops");
     selectAllMailEl.addEventListener("change", () => {
       if (selectAllMailEl.checked) {
-        state.bills.forEach((b) => state.selectedMailShopIds.add(b.shop_id));
+        getFilteredBills().forEach((b) => state.selectedMailShopIds.add(b.shop_id));
       } else {
-        state.selectedMailShopIds.clear();
+        getFilteredBills().forEach((b) => state.selectedMailShopIds.delete(b.shop_id));
       }
       renderBillingCardsGrid();
     });
 
     document
       .getElementById("btn-send-selected-mails")
-      .addEventListener("click", () => {
-        const ids = Array.from(state.selectedMailShopIds);
-        if (ids.length === 0) return;
-
-        const selectedTemplate =
-          document.getElementById("mailTemplateSelect")?.value || "invoice";
-        const formatLabel =
-          selectedTemplate === "invoice" ? "Invoice PDF" : "GST PDF";
-
-        const shopById = new Map(state.shops.map((s) => [s.id, s]));
-        document.getElementById(
-          "send-mail-confirm-message"
-        ).textContent = `${formatLabel} · ${ids.length} ${ids.length === 1 ? "shop" : "shops"} selected`;
-
-        const missingShops = [];
-        const listHtml = ids
-          .map((sid) => {
-            const shop = shopById.get(sid);
-            const name = shop ? shop.shop_name : sid;
-            const email = (shop?.email_id || "").trim();
-            if (!email) missingShops.push(name);
-            return `<li><strong>${escapeHtml(name)}</strong> &rarr; ${email
-              ? escapeHtml(email)
-              : `<span class="email-missing-badge">No email</span>`
-              }</li>`;
-          })
-          .join("");
-        document.getElementById("send-mail-recipient-list").innerHTML = listHtml;
-
-        const warnEl = document.getElementById("send-mail-missing-warning");
-        if (missingShops.length > 0) {
-          warnEl.textContent = `Warning: ${missingShops.join(
-            ", "
-          )} has no email_id saved and will be skipped.`;
-          warnEl.classList.remove("hidden");
-        } else {
-          warnEl.classList.add("hidden");
-        }
-
-        openModal("send-mail-confirm-modal");
-      });
-
-    document
-      .getElementById("btn-confirm-send-mail-action")
       .addEventListener("click", async () => {
         const ids = Array.from(state.selectedMailShopIds);
-        if (ids.length === 0) return;
-        const btn = document.getElementById("btn-confirm-send-mail-action");
-        btn.disabled = true;
-        btn.textContent = "Sending...";
+        if (ids.length === 0 || state.mailSending) return;
+        const sendBtn = document.getElementById("btn-send-selected-mails");
+        const shopById = new Map(state.shops.map((s) => [s.id, s]));
+        const noEmail = ids
+          .map((id) => shopById.get(id))
+          .filter((s) => s && !(s.email_id || "").trim())
+          .map((s) => s.shop_name);
+        if (noEmail.length === ids.length) {
+          showToast("The selected shops have no email address saved. Add it on the Shops page.", "error");
+          return;
+        }
+        state.mailSending = true;
+        syncMailSelectionUI();
+        setMailButton(sendBtn, "sending", "Sending");
         try {
           const selectedTemplate =
             document.getElementById("mailTemplateSelect")?.value || "gst";
-          const res = await apiRequest(`${API_BASE}/bills/send-emails`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              billing_month: state.billingMonth,
-              shop_ids: ids,
-              template_type: selectedTemplate,
-            }),
+          const res = await sendBillMails(state.billingMonth, ids, selectedTemplate, (sent) => {
+            if (ids.length > MAIL_SHOPS_PER_REQUEST) setMailButton(sendBtn, "sending", `Sent ${sent} of ${ids.length}`);
           });
-          closeModal("send-mail-confirm-modal");
+          const failed = res.failed_shops;
+          setMailButton(sendBtn, "sent", failed.length ? `Sent ${res.sent_count} of ${ids.length}` : "Mail sent");
+          await new Promise((resolve) => setTimeout(resolve, MAIL_SENT_MS));
+          state.mailSending = false;
           exitBulkMailMode(false, true);
 
           const banner = document.getElementById("send-mail-result-banner");
-          const parts = res.queued
-            ? [
-              `<strong>Email Delivery Queued (${escapeHtml(
-                state.billingMonth
-              )}):</strong> Sending to <strong>${ids.length}</strong> shop(s) in the background.`,
-            ]
-            : [
-              `<strong>Email Delivery Summary (${escapeHtml(
-                state.billingMonth
-              )}):</strong> Sent: <strong>${res.sent_count}</strong>`,
-            ];
-          if (res.skipped_shops && res.skipped_shops.length > 0) {
-            parts.push(
-              `Skipped (${res.skipped_shops.length}): ${escapeHtml(
-                res.skipped_shops.join("; ")
-              )}`
-            );
+          const parts = [
+            `<strong>Mails for ${escapeHtml(state.billingMonth)}:</strong> sent to <strong>${res.sent_count}</strong> ${res.sent_count === 1 ? "shop" : "shops"}`,
+          ];
+          if (res.skipped_shops.length > 0) {
+            parts.push(`Skipped (${res.skipped_shops.length}): ${escapeHtml(res.skipped_shops.join("; "))}`);
           }
-          if (res.failed_shops && res.failed_shops.length > 0) {
-            parts.push(
-              `Failed (${res.failed_shops.length}): ${escapeHtml(
-                res.failed_shops.join("; ")
-              )}`
-            );
+          if (failed.length > 0) {
+            parts.push(`Not sent (${failed.length}): ${escapeHtml(failed.join("; "))}`);
           }
+          banner.classList.toggle("has-failed", failed.length > 0);
           banner.innerHTML = parts.join(" &nbsp;|&nbsp; ");
           banner.classList.remove("hidden");
 
-          showToast(
-            `Sent ${res.sent_count} email(s).${res.skipped_shops?.length
-              ? ` Skipped ${res.skipped_shops.length}.`
-              : ""
-            }`
-          );
-          state.mailMode = false;
-          state.selectedMailShopIds.clear();
-          document.getElementById("send-mail-toolbar").classList.add("hidden");
-          renderBillingCardsGrid();
+          if (failed.length > 0) {
+            showToast(`${failed.length} ${failed.length === 1 ? "mail was" : "mails were"} not sent. The reason is shown on the page.`, "error");
+          }
           loadAuditLogs("billing", 1);
         } catch (err) {
+          state.mailSending = false;
+          syncMailSelectionUI();
           showToast(err.message, "error");
-        } finally {
-          btn.disabled = false;
-          btn.textContent = "Confirm & Send";
         }
       });
 
@@ -5439,9 +10932,6 @@
           renderOverview();
           renderBillingCardsGrid();
           renderCollectionsPage();
-          if (getEffectivePermissions().overview !== "none") {
-            runOverviewReport();
-          }
 
           const parts = [];
           if (createdCount > 0) parts.push(`${createdCount} created`);
@@ -5490,9 +10980,6 @@
           showToast(`Generated bill for ${res.billing_month}.`);
           await loadBills();
           renderOverview();
-    if (getEffectivePermissions().overview !== "none") {
-      runOverviewReport();
-    }
           await openShopBillingDashboard(state.selectedBillingShopId);
           if (res.alerts && res.alerts.length > 0) {
             maybeOpenMaintenanceModal();
@@ -5524,9 +11011,10 @@
       sdbRsInput.dataset.manualEdit = "1";
     });
     document.querySelectorAll("#sdb-editor-grid input").forEach((inp) => {
-      inp.addEventListener("input", () =>
-        updateShopDashboardEditorAndValidate(false)
-      );
+      inp.addEventListener("input", () => {
+        rememberTypedCharge(inp);
+        updateShopDashboardEditorAndValidate(false);
+      });
     });
 
     const billingModalEl = document.getElementById("shop-billing-modal");
@@ -5541,6 +11029,7 @@
       }
       const rsInput = document.getElementById("sdb-f-rs");
       if (rsInput) delete rsInput.dataset.manualEdit;
+      if (state.activeShopBill) fillDaywiseCharges();
       updateShopDashboardEditorAndValidate(false);
     };
     if (billingModalEl) {
@@ -5548,7 +11037,7 @@
         const segBtn = e.target.closest(".sdb-mode-seg-btn[data-billing-mode]");
         if (!segBtn) return;
         e.stopPropagation();
-        if (!state.activeShopBill || getEffectivePermissions().billing !== "write") {
+        if (!state.activeShopBill || !canEditBills()) {
           return;
         }
         if (!state.billingModalEditMode) {
@@ -5583,7 +11072,7 @@
         const rsInput = document.getElementById("sdb-f-rs");
         if (rsInput) delete rsInput.dataset.manualEdit;
         updateShopDashboardEditorAndValidate(false);
-        if (getEffectivePermissions().billing !== "write") return;
+        if (!canEditBills()) return;
 
         const ok = await confirmAction(
           `Are you sure you want to save billed days (${billedDays}/${totalDays}) for "${bill.shop_name || "this shop"}"?`,
@@ -5611,7 +11100,8 @@
             }
           );
           await openShopBillingDashboard(updated.shop_id);
-          await Promise.all([loadBills(), loadOverviewReport()]);
+          await loadBills();
+          renderOverview();
           showToast(
             `Updated to ${updated.billed_days}/${updated.total_days_in_month} billed days.`,
             "success"
@@ -5636,18 +11126,20 @@
           showToast("No changes to save");
           return;
         }
-        const bill = state.activeShopBill;
-        if (!bill) return;
-
-        const ok = await confirmAction(
-          `Save billing changes for ${bill.shop_name || "this shop"} (${formatMonthPillShort(bill.billing_month || state.billingMonth)})?`,
-          "Confirm Save Billing",
-          "Confirm"
-        );
-        if (!ok) return;
-
-        await saveActiveBillingModal(false);
+        if (!state.activeShopBill) return;
+        if (await askToSaveBill()) await saveActiveBillingModal(false);
       });
+
+    document.getElementById("btn-bill-save-ok").addEventListener("click", () => {
+      if (!billSaveAnswer) {
+        dismissBillSavePopup();
+        return;
+      }
+      billSaveAnswer(true);
+      billSaveAnswer = null;
+    });
+    document.getElementById("btn-bill-save-cancel").addEventListener("click", dismissBillSavePopup);
+    document.getElementById("bill-save-backdrop").addEventListener("click", dismissBillSavePopup);
 
     const unsavedSaveCloseBtn = document.getElementById("btn-unsaved-save-close");
     const unsavedDiscardBtn = document.getElementById("btn-unsaved-discard");
@@ -5659,7 +11151,11 @@
         const ctx = state.unsavedGuardContext || "billing";
         closeModal("unsaved-changes-modal");
         if (ctx === "shop") {
-          await saveShopForm(true, true);
+          await saveShopForm(true);
+        } else if (ctx === "enquiry") {
+          await saveEnquiry(false);
+        } else if (ctx === "past-owner") {
+          await savePastOwner();
         } else if (ctx === "eb-meter") {
           setTimeout(async () => {
             await saveModifiedEbMeters(true);
@@ -5696,6 +11192,10 @@
         closeModal("unsaved-changes-modal");
         if (ctx === "shop") {
           closeModal("shop-modal");
+        } else if (ctx === "enquiry") {
+          closeModal("enquiry-modal");
+        } else if (ctx === "past-owner") {
+          closeModal("past-owner-modal");
         } else if (ctx === "eb-meter") {
           setEbModalEditMode(false);
           setTimeout(() => closeModal("eb-meter-editor-modal"), 60);
@@ -5738,6 +11238,8 @@
     const singleMailCancelBtn = document.getElementById("btn-single-mail-cancel");
     const singleMailBackdrop = document.getElementById("single-send-mail-backdrop");
     const singleMailSendBtn = document.getElementById("btn-single-mail-send");
+    // Goes up when the window opens, so a mail from before does not change the window of another shop.
+    let singleMailRun = 0;
     const singleMailOptionBtns = document.querySelectorAll(".apple-mail-option[data-mail-type]");
 
     const setSingleMailType = (type) => {
@@ -5759,11 +11261,18 @@
       sdbSendMailBtn.addEventListener("click", () => {
         const bill = state.activeShopBill;
         if (!bill) return;
+        const shop = state.shops.find((s) => s.id === bill.shop_id);
+        if (shop && !(shop.email_id || "").trim()) {
+          showToast(`${bill.shop_name || "This shop"} has no email address saved. Add it on the Shops page.`, "error");
+          return;
+        }
         const subEl = document.getElementById("single-send-mail-sub");
         if (subEl) {
           subEl.textContent = `${bill.shop_name || "Shop"} · ${formatMonthPillShort(bill.billing_month || state.billingMonth)}`;
         }
         setSingleMailType("invoice");
+        singleMailRun += 1;
+        setMailButton(singleMailSendBtn, "", "Send");
         openModal("single-send-mail-modal");
       });
     }
@@ -5777,481 +11286,402 @@
     if (singleMailSendBtn) {
       singleMailSendBtn.addEventListener("click", async () => {
         const bill = state.activeShopBill;
-        if (!bill) return;
-        const tpl = state.singleMailTemplate === "gst" ? "gst" : "invoice";
-        const tplLabel = tpl === "gst" ? "GST" : "Invoice";
-        singleMailSendBtn.disabled = true;
-        singleMailSendBtn.textContent = "Sending...";
+        if (!bill || singleMailSendBtn.dataset.mailStatus) return;
+        const template = state.singleMailTemplate === "gst" ? "gst" : "invoice";
+        const run = singleMailRun;
+        setMailButton(singleMailSendBtn, "sending", "Sending");
         try {
-          const res = await apiRequest(`${API_BASE}/bills/send-emails`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              billing_month: bill.billing_month || state.billingMonth,
-              shop_ids: [bill.shop_id],
-              template_type: tpl,
-            }),
-          });
-          if (res.ok || res.queued || Number(res.sent_count || 0) > 0) {
-            closeModal("single-send-mail-modal");
-            showToast(`Sending ${tplLabel} mail to ${bill.shop_name || "shop"}...`);
-            setTimeout(() => loadAuditLogs("billing", 1), 1500);
-          } else {
-            const failMsg =
-              (res.failures && res.failures[0] && res.failures[0].reason) ||
-              `Failed to send ${tplLabel} mail.`;
-            showToast(failMsg, "error");
-          }
+          await sendBillMails(bill.billing_month || state.billingMonth, [bill.shop_id], template);
+          setTimeout(() => loadAuditLogs("billing", 1), 1500);
+          if (run !== singleMailRun) return;
+          setMailButton(singleMailSendBtn, "sent", "Mail sent");
+          await new Promise((resolve) => setTimeout(resolve, MAIL_SENT_MS));
+          const isOpen = !document.getElementById("single-send-mail-modal").classList.contains("hidden");
+          if (run === singleMailRun && isOpen) closeModal("single-send-mail-modal");
         } catch (err) {
-          showToast(err.message || `Failed to send ${tplLabel} mail.`, "error");
-        } finally {
-          singleMailSendBtn.disabled = false;
-          singleMailSendBtn.textContent = "Send";
+          if (run === singleMailRun) setMailButton(singleMailSendBtn, "", "Send");
+          showToast(err.message || `Failed to send the mail to ${bill.shop_name || "this shop"}.`, "error");
         }
       });
     }
   }
 
-  // --- Overview Reports (Monthly / Yearly / Date Range + Chart.js) ---
-  const STRICT_MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
-  const STRICT_YEAR_RE = /^\d{4}$/;
+  // --- Shops graph and revenue pie (dashboard) ---
+  const SHOP_GRAPH_MODES = { monthly: 1, quarterly: 3, yearly: 12 };
+  const shopGraph = { mode: "monthly", start: "", month: "", upTo: "", pickedDay: "", loadId: 0, columns: [], error: "", page: 1, perPage: 0 };
 
-  function toggleReportInputs() {
-    // Kept as no-op for compatibility with inline stepper
+  function shiftMonth(ym, delta) {
+    const [y, m] = ym.split("-").map(Number);
+    const d = new Date(y, m - 1 + delta, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
   }
 
-  function showReportError(msg) {
-    destroyOverviewCharts();
-    document.getElementById("report-charts-grid").classList.add("hidden");
-    const banner = document.getElementById("report-error-banner");
-    document.getElementById("report-error-text").textContent = msg;
-    banner.classList.remove("hidden");
+  function graphPeriodStart(ym, mode) {
+    const size = SHOP_GRAPH_MODES[mode];
+    return shiftMonth(ym, -((Number(ym.slice(5)) - 1) % size));
   }
 
-  function clearReportError() {
-    document.getElementById("report-error-banner").classList.add("hidden");
+  function graphMonthName(ym, options) {
+    const [y, m] = ym.split("-").map(Number);
+    return new Date(y, m - 1, 1).toLocaleString("en-IN", options);
   }
 
-  function renderOverviewReportCharts(report) {
-    if (typeof Chart === "undefined") return;
-    ensureChartJsDefaults();
-    destroyOverviewCharts();
+  function graphDateLabel(iso) {
+    return `${Number(iso.slice(8))} ${graphMonthName(iso.slice(0, 7), { month: "short" }).slice(0, 3)} ${iso.slice(0, 4)}`;
+  }
 
-    // Chart 1: Revenue Component Breakdown Doughnut
-    const pieComponents = [
-      { label: "RS Fee", value: Number(report.total_rs_fee || 0), color: "#dc2626" },
-      { label: "GST (18%)", value: Number(report.total_gst || 0), color: "#f59e0b" },
-      { label: "Maintenance", value: Number(report.total_maintenance || 0), color: "#1e293b" },
-      { label: "EB Charges", value: Number(report.total_eb_charges || 0), color: "#10b981" },
-    ];
-    const pieTotal = pieComponents.reduce((acc, item) => acc + item.value, 0);
+  function graphPeriodEnd() {
+    return shiftMonth(shopGraph.start, SHOP_GRAPH_MODES[shopGraph.mode] - 1);
+  }
 
-    const pieCtx = document
-      .getElementById("overview-pie-canvas")
-      .getContext("2d");
-    state.charts.overviewPie = new Chart(pieCtx, {
-      type: "doughnut",
-      plugins: [doughnutCenterTextPlugin],
-      data: {
-        labels: pieComponents.map((c) => c.label),
-        datasets: [
-          {
-            data: pieComponents.map((c) => c.value),
-            backgroundColor: pieComponents.map((c) => c.color),
-            borderWidth: 2,
-            borderColor: "#ffffff",
-          },
-        ],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        devicePixelRatio: getRetinaDpr(),
-        cutout: "60%",
-        plugins: {
-          legend: { display: false },
-          tooltip: { callbacks: buildCurrencyTooltipCallback(true) },
-          datalabels: buildDoughnutDatalabelsOptions(),
-          doughnutCenterText: {
-            title: "Total Billed",
-            value: formatRupeeLabel(report.total_billed || 0),
-          },
-        },
-      },
+  // Newest month that can be opened: this month, or a later one already open on the dashboard.
+  function graphNewestMonth() {
+    return [getTodayLocalDateStr().slice(0, 7), state.billingMonth || ""].sort()[1];
+  }
+
+  function graphPeriodLabel(start = shopGraph.start) {
+    const { mode } = shopGraph;
+    if (mode === "yearly") return start.slice(0, 4);
+    if (mode === "monthly") return graphMonthName(start, { month: "long", year: "numeric" });
+    const short = (ym) => graphMonthName(ym, { month: "short" }).slice(0, 3);
+    return `${short(start)} to ${short(shiftMonth(start, 2))} ${start.slice(0, 4)}`;
+  }
+
+  // Day the money was received, in local time when the record carries a time zone.
+  function paymentDay(p) {
+    const raw = String(p.received_at || p.datetime || p.created_at || "");
+    if (/T.*(Z|[+-]\d{2}:?\d{2})$/.test(raw)) {
+      const d = new Date(raw);
+      if (!Number.isNaN(d.getTime())) return d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    }
+    return raw ? normalizeIsoDate(raw) : "";
+  }
+
+  function graphShopNumber(row) {
+    const shop = (state.shops || []).find((s) => s.id === row.shop_id);
+    const nums = row.shop_numbers?.length ? row.shop_numbers : shop?.shop_numbers || [];
+    return nums.map((n) => String(n).replace(/^shop\s*/i, "").trim()).filter(Boolean).join(", ");
+  }
+
+  // One entry per shop. A later bill repeats the dues still open on the bills before it, so only dues
+  // that those bills do not explain are added again.
+  function buildGraphColumns(rows, payments, upTo) {
+    const shops = new Map();
+    [...rows]
+      .sort((a, b) => a.billing_month.localeCompare(b.billing_month))
+      .forEach((row) => {
+        const paid = getBillPaidAmount(row);
+        const billed = Number(row.monthly_total || 0);
+        // Taken from the balance so a single month matches the shop cards exactly.
+        const carried = getBillPendingBalance(row) + paid - billed;
+        let col = shops.get(row.shop_id);
+        if (!col) {
+          col = { id: row.shop_id, name: row.shop_name, number: graphShopNumber(row), branch: row.branch, billed: 0, earlier: carried, collected: 0, open: carried };
+          shops.set(row.shop_id, col);
+        } else if (carried > col.open) {
+          col.earlier += carried - Math.max(0, col.open);
+          col.open = carried;
+        }
+        col.billed += billed;
+        col.open += billed - paid;
+        let received = paid;
+        if (payments) {
+          const own = payments.filter((p) => p.shop_id === row.shop_id && p.billing_month === row.billing_month);
+          const later = own.filter((p) => paymentDay(p) > upTo).reduce((acc, p) => acc + Number(p.total || 0), 0);
+          const dated = own.reduce((acc, p) => acc + Number(p.total || 0), 0);
+          received = Math.max(0, paid - later);
+          col.undated = (col.undated || 0) + Math.max(0, paid - dated);
+        }
+        col.collected += received;
+      });
+    return [...shops.values()]
+      .map((c) => {
+        const billed = round2(c.billed);
+        const earlier = round2(c.earlier);
+        const collected = round2(c.collected);
+        return { ...c, billed, earlier, collected, pending: round2(billed + earlier - collected) };
+      })
+      .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }) || branchOrder(a) - branchOrder(b) || a.name.localeCompare(b.name));
+  }
+
+  async function renderShopGraph() {
+    const card = document.getElementById("shop-graph-card");
+    if (!card || getEffectivePermissions().overview === "none" || !state.billingMonth) return;
+    // The graph follows the month chosen at the top of the dashboard.
+    if (shopGraph.month !== state.billingMonth) {
+      shopGraph.month = state.billingMonth;
+      shopGraph.start = graphPeriodStart(state.billingMonth, shopGraph.mode);
+      shopGraph.upTo = "";
+    }
+    // Without a chosen date the whole period counts, from its first day to its last.
+    const { mode, start, upTo } = shopGraph;
+    const end = graphPeriodEnd();
+
+    const kind = upTo ? "day" : mode;
+    card.querySelectorAll("[data-graph-report]").forEach((btn) => {
+      btn.setAttribute("aria-checked", String(btn.dataset.graphReport === kind));
+      const months = SHOP_GRAPH_MODES[btn.dataset.graphReport];
+      if (months) btn.querySelector("small").textContent = graphPeriodText(graphPeriodStart(state.billingMonth, btn.dataset.graphReport), months);
     });
+    document.getElementById("shop-graph-report").textContent = {
+      monthly: "Monthly report",
+      quarterly: "Quarterly report",
+      yearly: "Yearly report",
+      day: "Up to a day",
+    }[kind];
+    document.getElementById("shop-graph-period").textContent = upTo ? graphDayText(upTo) : graphPeriodText(start, SHOP_GRAPH_MODES[mode]);
 
-    const pieLegendEl = document.getElementById("overview-pie-legend");
-    if (pieLegendEl) {
-      pieLegendEl.innerHTML = pieComponents
-        .map((c) => {
-          const pct = pieTotal > 0 ? ((c.value / pieTotal) * 100).toFixed(1) : "0.0";
+    const loadId = (shopGraph.loadId += 1);
+    let rows = [];
+    let payments = null;
+    let error = "";
+    try {
+      if (mode === "monthly" && start === state.billingMonth) {
+        rows = state.bills || [];
+      } else {
+        const params = new URLSearchParams({ mode: "range", start_month: start, end_month: end });
+        const reports = await requestEachBranch(`${API_BASE}/bills/report?${params.toString()}`);
+        const current = state.bills || [];
+        rows = reports.flatMap((report) => report?.rows || []).filter((r) => current.length === 0 || r.billing_month !== state.billingMonth);
+        if (state.billingMonth >= start && state.billingMonth <= end) rows = rows.concat(current);
+      }
+      if (upTo) {
+        rows = rows.filter((r) => r.billing_month <= upTo.slice(0, 7));
+        const query = mode === "monthly" ? `?billing_month=${encodeURIComponent(start)}` : "";
+        const answers = await requestEachBranch(`${API_BASE}/payments${query}`);
+        payments = answers.flatMap((res) => res?.items || []).filter((p) => p.status !== "void");
+      }
+    } catch (err) {
+      error = err.message || "The graph could not be loaded.";
+      rows = [];
+    }
+    if (loadId !== shopGraph.loadId) return;
+
+    shopGraph.columns = buildGraphColumns(rows, payments, upTo);
+    shopGraph.error = error;
+    shopGraph.page = 1;
+    drawShopGraph();
+  }
+
+  // Round numbers for the lines of a graph, up to the first one above the tallest bar.
+  function graphScale(tallest, count) {
+    const rough = tallest / count;
+    const unit = 10 ** Math.floor(Math.log10(rough));
+    const step = [1, 2, 2.5, 5, 10].map((n) => n * unit).find((n) => n >= rough);
+    const top = Math.ceil(tallest / step) * step;
+    return { top, lines: Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step) };
+  }
+
+  // As many shops as fit beside each other. More than that go on further pages of the same size.
+  function graphShopsPerPage() {
+    const width = document.getElementById("shop-graph-bars").clientWidth;
+    const count = shopGraph.columns.length;
+    if (!width || !count) return Math.max(1, count);
+    const fits = Math.max(1, Math.floor(width / (showsAllBranches() ? 30 : 24)));
+    return Math.ceil(count / Math.ceil(count / fits));
+  }
+
+  function graphNumberHtml(col, index) {
+    const numbers = (col.number || String(index + 1)).split(", ");
+    const text = branchLetter(col) + (numbers.length > 2 ? `${numbers[0]}+${numbers.length - 1}` : numbers.join("/"));
+    return `<span class="shop-graph-no${text.length > 3 ? " is-long" : ""}">${escapeHtml(text)}</span>`;
+  }
+
+  function graphTipHtml(col) {
+    const title = `${escapeHtml(col.name)}${col.number ? `, Shop ${escapeHtml(col.number)}` : ""}${col.branch ? `, ${escapeHtml(col.branch.name)}` : ""}`;
+    return tipHtml(title, [
+      ["Billed", formatCurrency(col.billed)],
+      Math.abs(col.earlier) >= 0.01 && ["From earlier months", formatCurrency(col.earlier)],
+      ["Collected", formatCurrency(col.collected)],
+      [col.pending < -0.01 ? "Credit" : "Pending", formatCurrency(Math.abs(col.pending))],
+    ]);
+  }
+
+  function drawShopGraph() {
+    const cols = shopGraph.columns;
+    const sum = (key) => round2(cols.reduce((acc, c) => acc + Number(c[key] || 0), 0));
+    // The boxes on top of the page show the amounts of the open month; here they are for any other choice.
+    const isPageMonth = shopGraph.mode === "monthly" && shopGraph.start === state.billingMonth && !shopGraph.upTo;
+    const key = (name, look) =>
+      `<span><i class="shop-graph-dot is-${look}"></i>${name}${isPageMonth || !cols.length ? "" : ` <b>${plainMoney(sum(look))}</b>`}</span>`;
+    document.getElementById("shop-graph-key").innerHTML = key("Collected", "collected") + key("Pending", "pending");
+
+    const plot = document.getElementById("shop-graph-plot");
+    const empty = document.getElementById("shop-graph-empty");
+    const note = document.getElementById("shop-graph-note");
+    if (dashTipPart?.closest("#shop-graph-bars")) hideDashTip();
+    const undated = sum("undated");
+    note.textContent = [
+      showsAllBranches() ? `${getBranches().map(({ name }) => `${name.charAt(0)} is ${name}`).join(", ")}.` : "",
+      undated >= 1 ? `${formatCurrency(undated)} came as already paid without a payment date, so it is counted here.` : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    plot.classList.toggle("hidden", cols.length === 0);
+    empty.classList.toggle("hidden", cols.length > 0);
+    empty.textContent = shopGraph.error || `No bills for ${graphPeriodLabel()}.`;
+    const perPage = graphShopsPerPage();
+    shopGraph.perPage = perPage;
+    shopGraph.page = Math.min(shopGraph.page, Math.max(1, Math.ceil(cols.length / perPage)));
+    renderShopPager("shop-graph-pager", shopGraph.page, cols.length, [], { perPage });
+    if (cols.length === 0) return;
+
+    // One scale for all pages, so the shops can be compared.
+    const tallest = Math.max(...cols.map((c) => c.collected + Math.max(0, c.pending)), 1);
+    const top = tallest * 1.04;
+    const lines = graphScale(tallest, 3).lines.filter((n) => n <= top);
+    const pct = (n, of) => `${((n / of) * 100).toFixed(3)}%`;
+
+    document.getElementById("shop-graph-axis").innerHTML = lines
+      .map((n) => `<span style="bottom:${pct(n, top)}">${formatCompactInr(n)}</span>`)
+      .join("");
+    const bars = document.getElementById("shop-graph-bars");
+    bars.style.setProperty("--graph-count", perPage);
+    bars.setAttribute(
+      "aria-label",
+      `Collected and pending for ${cols.length} shops, ${graphPeriodLabel()}. Use the left and right arrow keys to read each shop.`
+    );
+    const first = (shopGraph.page - 1) * perPage;
+    bars.innerHTML =
+      lines.map((n) => `<i class="shop-graph-line" style="bottom:calc(var(--graph-height) * ${(n / top).toFixed(5)})"></i>`).join("") +
+      cols
+        .slice(first, first + perPage)
+        .map((c, i) => {
+          const all = c.collected + Math.max(0, c.pending);
           return `
-            <div class="donut-legend-item">
-              <div class="donut-legend-left">
-                <span class="donut-legend-dot" style="background:${escapeHtml(c.color)};"></span>
-                <span>${escapeHtml(c.label)}</span>
-              </div>
-              <div class="donut-legend-right">
-                <span>${formatCurrency(c.value)}</span>
-                <span class="donut-legend-pct">(${pct}%)</span>
-              </div>
-            </div>`;
+        <div class="shop-graph-col" ${tipAttr(`graph-${i}`, graphTipHtml(c))}>
+          <div class="shop-graph-stack">${
+            all > 0.01
+              ? `<span class="shop-graph-bar" style="height:${pct(all, top)}">${c.collected > 0.01 ? `<i style="height:${pct(c.collected, all)}"></i>` : ""}</span>`
+              : ""
+          }</div>
+          ${graphNumberHtml(c, first + i)}
+        </div>`;
         })
         .join("");
-    }
-
-    renderOverviewBarChart(report);
   }
 
-  // Shop-wise bar: one shop at a time ("all" shows every shop side by side).
-  function syncOverviewShopSwitcher(report, shopTitles) {
-    const switcher = document.getElementById("overview-shop-switcher");
-    const select = document.getElementById("overview-shop-select");
-    const prevBtn = document.getElementById("btn-overview-shop-prev");
-    const nextBtn = document.getElementById("btn-overview-shop-next");
-    const summaryEl = document.getElementById("overview-shop-summary");
-    const subEl = document.getElementById("overview-bar-sub");
-    if (!switcher || !select || !summaryEl) return -1;
-
-    const rows = report.mode === "monthly" ? report.rows : [];
-    switcher.classList.toggle("hidden", rows.length < 2);
-    summaryEl.classList.toggle("hidden", rows.length === 0);
-    if (subEl) subEl.classList.toggle("hidden", rows.length > 0);
-    if (rows.length === 0) return -1;
-
-    const order = rows
-      .map((_, idx) => idx)
-      .sort((a, b) => shopTitles[a].localeCompare(shopTitles[b], undefined, { numeric: true }));
-    const choices = [...order.map((idx) => String(rows[idx].shop_id)), "all"];
-    if (!choices.includes(state.overviewBarShop)) state.overviewBarShop = choices[0];
-    const chosen = rows.length === 1 ? choices[0] : state.overviewBarShop;
-
-    select.innerHTML = order
-      .map((idx) => `<option value="${escapeHtml(String(rows[idx].shop_id))}">${escapeHtml(shopTitles[idx])}</option>`)
-      .join("") + `<option value="all">All shops (${rows.length})</option>`;
-    select.value = chosen;
-
-    const choose = (value) => {
-      state.overviewBarShop = value;
-      renderOverviewBarChart(report);
-    };
-    const step = (delta) => {
-      const at = choices.indexOf(chosen);
-      choose(choices[(at + delta + choices.length) % choices.length]);
-    };
-    select.onchange = () => choose(select.value);
-    if (prevBtn) prevBtn.onclick = () => step(-1);
-    if (nextBtn) nextBtn.onclick = () => step(1);
-
-    const pick = chosen === "all" ? -1 : rows.findIndex((row) => String(row.shop_id) === chosen);
-    const shown = pick >= 0 ? [rows[pick]] : rows;
-    const sum = (key) => round2(shown.reduce((acc, row) => acc + Number(row[key] || 0), 0));
-    const billed = sum("monthly_total");
-    const paid = sum("total_paid");
-    const balance = sum("total_balance");
-    const status = balance < -0.01
-      ? ["Credit", "paid"]
-      : balance <= 0.01
-        ? (paid > 0 ? ["Paid", "paid"] : ["No dues", "paid"])
-        : paid > 0.01 ? ["Partially Paid", "partial"] : ["Pending", "pending"];
-    summaryEl.innerHTML = `
-      <div class="ov-shop-name">
-        <strong>${escapeHtml(pick >= 0 ? shopTitles[pick] : `All shops (${rows.length})`)}</strong>
-        <span class="shop-overview-status-pill shop-overview-status-pill--${status[1]}">${status[0]}</span>
-      </div>
-      <div class="ov-shop-figures">
-        <span><i class="ov-dot ov-dot--billed"></i>Billed <b>${formatCurrency(billed)}</b></span>
-        <span><i class="ov-dot ov-dot--paid"></i>Paid <b>${formatCurrency(paid)}</b></span>
-        <span><i class="ov-dot ov-dot--pending"></i>${balance < -0.01 ? "Credit" : "Pending"} <b>${formatCurrency(Math.abs(balance))}</b></span>
-      </div>`;
-    return pick;
+  // The period in plain words: "December 2026", "October to December 2026", "2026".
+  function graphPeriodText(start, months) {
+    if (months === 12) return start.slice(0, 4);
+    const last = graphMonthName(shiftMonth(start, months - 1), { month: "long", year: "numeric" });
+    return months === 1 ? last : `${graphMonthName(start, { month: "long" })} to ${last}`;
   }
 
-  // Chart 2: Bar Chart (Shop-wise for Monthly, Month-wise for Yearly / Range)
-  function renderOverviewBarChart(report) {
-    destroyChart("overviewBar");
-    let labels = [];
-    let tooltipTitles = [];
-    let billedSeries = [];
-    let paidSeries = [];
-    let balanceSeries = [];
+  function graphDayText(iso) {
+    const day = Number(iso.slice(8));
+    return `${day > 1 ? "1 to " : ""}${day} ${graphMonthName(iso.slice(0, 7), { month: "long", year: "numeric" })}`;
+  }
 
-    if (report.mode === "monthly") {
-      document.getElementById("overview-bar-title").textContent =
-        "Shop-Wise Collection Status";
-      labels = report.rows.map((r) => {
-        const shop = (state.shops || []).find((s) => s.id === r.shop_id);
-        const nums =
-          (r.shop_numbers && r.shop_numbers.length ? r.shop_numbers : null) ||
-          (shop && shop.shop_numbers && shop.shop_numbers.length ? shop.shop_numbers : null);
-        if (nums && nums.length > 0) {
-          const rawNum = String(nums[0]).trim();
-          return /^shop\b/i.test(rawNum) ? rawNum : `Shop ${rawNum}`;
-        }
-        return r.shop_name;
-      });
-      tooltipTitles = report.rows.map((r, idx) => {
-        const shop = (state.shops || []).find((s) => s.id === r.shop_id);
-        const nums =
-          (r.shop_numbers && r.shop_numbers.length ? r.shop_numbers : null) ||
-          (shop && shop.shop_numbers && shop.shop_numbers.length ? shop.shop_numbers : null);
-        if (nums && nums.length > 0) {
-          const rawNum = String(nums[0]).trim();
-          const numLabel = /^shop\b/i.test(rawNum) ? rawNum : `Shop ${rawNum}`;
-          return `${numLabel} · ${r.shop_name}`;
-        }
-        return labels[idx] ? `${labels[idx]} · ${r.shop_name}` : r.shop_name;
-      });
-      billedSeries = report.rows.map((r) => Number(r.monthly_total || 0));
-      paidSeries = report.rows.map((r) => Number(r.total_paid || 0));
-      balanceSeries = report.rows.map((r) => Number(r.total_balance || 0));
-    } else {
-      document.getElementById("overview-bar-title").textContent =
-        "Month-Wise Collection Trend";
-      const byMonth = new Map();
-      report.rows.forEach((r) => {
-        const cur = byMonth.get(r.billing_month) || {
-          billed: 0,
-          paid: 0,
-          balance: 0,
-        };
-        cur.billed += Number(r.monthly_total || 0);
-        cur.paid += Number(r.total_paid || 0);
-        cur.balance += Number(r.total_balance || 0);
-        byMonth.set(r.billing_month, cur);
-      });
-      const sortedMonths = Array.from(byMonth.keys()).sort();
-      labels = sortedMonths.map((m) => formatMonthShort(m));
-      tooltipTitles = labels;
-      billedSeries = sortedMonths.map((m) => round2(byMonth.get(m).billed));
-      paidSeries = sortedMonths.map((m) => round2(byMonth.get(m).paid));
-      balanceSeries = sortedMonths.map((m) => round2(byMonth.get(m).balance));
-    }
+  // Newest day that can be chosen in a month: today, or its last day.
+  function graphLastDay(ym) {
+    const today = getTodayLocalDateStr();
+    if (today.slice(0, 7) === ym) return today;
+    const [y, m] = ym.split("-").map(Number);
+    return `${ym}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`;
+  }
 
-    const pickedShop = syncOverviewShopSwitcher(report, tooltipTitles);
-    if (pickedShop >= 0) {
-      [labels, tooltipTitles, billedSeries, paidSeries, balanceSeries] =
-        [labels, tooltipTitles, billedSeries, paidSeries, balanceSeries].map((list) => [list[pickedShop]]);
-    }
-    // Give every shop enough room; the chart scrolls sideways when they do not all fit.
-    const barInner = document.getElementById("overview-bar-inner");
-    if (barInner) {
-      barInner.style.minWidth =
-        report.mode === "monthly" && labels.length > 1 ? `${labels.length * 84}px` : "";
-    }
+  function renderGraphCalendar() {
+    const picked = shopGraph.pickedDay;
+    const ym = picked.slice(0, 7);
+    const [y, m] = ym.split("-").map(Number);
+    const newest = graphLastDay(ym);
+    document.getElementById("graph-day-month").textContent = graphMonthName(ym, { month: "long", year: "numeric" });
+    document.getElementById("btn-graph-day-next").disabled = ym >= graphNewestMonth();
+    document.getElementById("graph-day-period").textContent = graphDayText(picked);
+    document.getElementById("graph-day-list").innerHTML =
+      ["M", "T", "W", "T", "F", "S", "S"].map((d) => `<span aria-hidden="true">${d}</span>`).join("") +
+      "<span></span>".repeat((new Date(y, m - 1, 1).getDay() + 6) % 7) +
+      Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => {
+        const iso = `${ym}-${String(i + 1).padStart(2, "0")}`;
+        return `<button type="button" data-graph-day="${iso}" aria-label="${graphDateLabel(iso)}" aria-pressed="${iso === picked}"${iso < picked ? ' class="is-in"' : ""}${iso > newest ? " disabled" : ""}>${i + 1}</button>`;
+      }).join("");
+  }
 
-    // The shop summary above the chart doubles as the colour legend.
-    const overviewBarOptions = buildBarOptions(report.mode !== "monthly");
-    overviewBarOptions.interaction = { mode: "index", intersect: false };
-    overviewBarOptions.scales = overviewBarOptions.scales || {};
-    overviewBarOptions.scales.x = {
-      ...(overviewBarOptions.scales.x || {}),
-      grid: {
-        ...((overviewBarOptions.scales.x && overviewBarOptions.scales.x.grid) || {}),
-        display: false,
-      },
-      ticks: {
-        ...((overviewBarOptions.scales.x && overviewBarOptions.scales.x.ticks) || {}),
-        display: pickedShop < 0,
-      },
+  function initShopGraph() {
+    const card = document.getElementById("shop-graph-card");
+    if (!card) return;
+    const btn = document.getElementById("btn-shop-graph-report");
+    const menu = document.getElementById("shop-graph-menu");
+    const choices = [...menu.querySelectorAll("[data-graph-report]")];
+    const setOpen = (open) => {
+      menu.classList.toggle("hidden", !open);
+      btn.setAttribute("aria-expanded", String(open));
     };
-    overviewBarOptions.plugins.tooltip = {
-      backgroundColor: "rgba(15, 23, 42, 0.92)",
-      cornerRadius: 10,
-      padding: 12,
-      titleSpacing: 6,
-      bodySpacing: 6,
-      boxPadding: 5,
-      usePointStyle: true,
-      callbacks: {
-        title(items) {
-          if (!items || items.length === 0) return "";
-          const idx = items[0].dataIndex;
-          return tooltipTitles[idx] || items[0].label || "";
-        },
-        label(ctx) {
-          const val = Number(ctx.parsed?.y ?? ctx.raw ?? 0);
-          return ` ${ctx.dataset.label}: ${formatCurrency(val)}`;
-        },
-      },
-    };
-
-    const barCtx = document
-      .getElementById("overview-bar-canvas")
-      .getContext("2d");
-    state.charts.overviewBar = new Chart(barCtx, {
-      type: "bar",
-      data: {
-        labels,
-        datasets: [
-          {
-            label: "Total Billed",
-            data: billedSeries,
-            backgroundColor: "#2563EB",
-            borderRadius: 6,
-            categoryPercentage: 0.7,
-            barPercentage: 0.8,
-          },
-          {
-            label: "Total Paid",
-            data: paidSeries,
-            backgroundColor: "#10B981",
-            borderRadius: 6,
-            categoryPercentage: 0.7,
-            barPercentage: 0.8,
-          },
-          {
-            label: "Pending Balance",
-            data: balanceSeries,
-            backgroundColor: "#EF4444",
-            borderRadius: 6,
-            categoryPercentage: 0.7,
-            barPercentage: 0.8,
-          },
-        ],
-      },
-      options: overviewBarOptions,
+    btn.addEventListener("click", () => {
+      const open = menu.classList.contains("hidden");
+      setOpen(open);
+      if (open) menu.querySelector('[aria-checked="true"]')?.focus();
     });
-  }
-
-  function renderReportResults(report) {
-    document
-      .getElementById("report-results-container")
-      .classList.remove("hidden");
-    const setRepTxt = (id, val) => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = val;
-    };
-    setRepTxt("rep-period", report.period_label || "-");
-    setRepTxt("rep-sales", formatCurrency(report.total_sales));
-    setRepTxt("rep-rs", formatCurrency(report.total_rs_fee));
-    setRepTxt("rep-gst", formatCurrency(report.total_gst));
-    setRepTxt("rep-maint", formatCurrency(report.total_maintenance));
-    setRepTxt("rep-eb", formatCurrency(report.total_eb_charges));
-    setRepTxt("rep-billed", formatCurrency(report.total_billed));
-    setRepTxt("rep-paid", formatCurrency(report.total_paid));
-    setRepTxt("rep-balance", formatCurrency(report.total_pending_balance));
-
-    const emptyCard = document.getElementById("report-empty-card");
-    const chartsGrid = document.getElementById("report-charts-grid");
-    const tableWrap = document.getElementById("report-table-wrap");
-    const paginationEl = document.getElementById("report-pagination");
-    const tbody = document.getElementById("report-tbody");
-
-    if (!report.has_data || !report.rows || report.rows.length === 0) {
-      destroyOverviewCharts();
-      if (chartsGrid) chartsGrid.classList.add("hidden");
-      if (emptyCard) emptyCard.classList.remove("hidden");
-      if (tableWrap) tableWrap.classList.add("hidden");
-      if (paginationEl) paginationEl.classList.add("hidden");
-      if (tbody) tbody.innerHTML = "";
-      state.reportRows = [];
-      state.reportPage = 1;
-      return;
-    }
-
-    if (emptyCard) emptyCard.classList.add("hidden");
-    if (chartsGrid) chartsGrid.classList.remove("hidden");
-    if (tableWrap) tableWrap.classList.remove("hidden");
-    renderOverviewReportCharts(report);
-
-    state.reportRows = report.rows;
-    state.reportPage = 1;
-    renderReportTablePage();
-  }
-
-  const REPORT_PAGE_SIZE = 5;
-
-  function renderReportTablePage() {
-    const tbody = document.getElementById("report-tbody");
-    if (!tbody) return;
-    const paginationEl = document.getElementById("report-pagination");
-    const infoEl = document.getElementById("report-page-info");
-    const btnsEl = document.getElementById("report-page-buttons");
-    const rows = state.reportRows || [];
-    const total = rows.length;
-    if (total === 0) {
-      tbody.innerHTML = "";
-      if (paginationEl) paginationEl.classList.add("hidden");
-      return;
-    }
-
-    const totalPages = Math.max(1, Math.ceil(total / REPORT_PAGE_SIZE));
-    const currentPage = Math.min(Math.max(1, state.reportPage || 1), totalPages);
-    state.reportPage = currentPage;
-
-    const startIdx = (currentPage - 1) * REPORT_PAGE_SIZE;
-    const endIdx = Math.min(startIdx + REPORT_PAGE_SIZE, total);
-    const pageRows = rows.slice(startIdx, endIdx);
-
-    tbody.innerHTML = pageRows
-      .map(
-        (r) => `
-      <tr>
-        <td>${escapeHtml(r.billing_month)}</td>
-        <td><strong>${escapeHtml(r.shop_name)}</strong></td>
-        <td>${escapeHtml((r.shop_numbers || []).join(", ") || "-")}</td>
-        <td class="num">${formatCurrency(r.monthly_sales)}</td>
-        <td class="num">${formatCurrency(r.rs_licensing_fee)}</td>
-        <td class="num">${formatCurrency(r.gst_18_percent)}</td>
-        <td class="num">${formatCurrency(r.maintenance ?? 0)}</td>
-        <td class="num">${Number(r.eb_units || 0).toFixed(2)}</td>
-        <td class="num">${formatCurrency(r.eb_charges)}</td>
-        <td class="num col-total">${formatCurrency(r.monthly_total)}</td>
-        <td class="num">${formatCurrency(r.total_paid)}</td>
-        <td class="num col-balance">${formatCurrency(r.total_balance)}</td>
-      </tr>`
-      )
-      .join("");
-
-    if (!paginationEl || !infoEl || !btnsEl) return;
-    paginationEl.classList.remove("hidden");
-    infoEl.textContent = `Showing ${startIdx + 1}–${endIdx} of ${total} ${total === 1 ? "entry" : "entries"}`;
-
-    const pageBtns = [];
-    pageBtns.push(
-      `<button type="button" class="btn btn-secondary btn-sm" data-report-page="${currentPage - 1}" ${currentPage <= 1 ? "disabled" : ""}>Previous</button>`
-    );
-    for (let p = 1; p <= totalPages; p += 1) {
-      pageBtns.push(
-        `<button type="button" class="btn ${p === currentPage ? "btn-primary" : "btn-secondary"} btn-sm" data-report-page="${p}">${p}</button>`
-      );
-    }
-    pageBtns.push(
-      `<button type="button" class="btn btn-secondary btn-sm" data-report-page="${currentPage + 1}" ${currentPage >= totalPages ? "disabled" : ""}>Next</button>`
-    );
-    btnsEl.innerHTML = pageBtns.join("");
-
-    btnsEl.querySelectorAll("[data-report-page]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const nextP = parseInt(btn.dataset.reportPage, 10);
-        if (!Number.isNaN(nextP) && nextP >= 1 && nextP <= totalPages && nextP !== state.reportPage) {
-          state.reportPage = nextP;
-          renderReportTablePage();
-        }
-      });
+    document.addEventListener("click", (e) => {
+      if (!e.composedPath().includes(btn.parentElement)) setOpen(false);
     });
-  }
+    menu.parentElement.addEventListener("keydown", (e) => {
+      if (menu.classList.contains("hidden")) return;
+      const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (step) {
+        e.preventDefault();
+        choices[(choices.indexOf(document.activeElement) + step + choices.length) % choices.length].focus();
+      } else if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+        btn.focus();
+      }
+    });
+    // Month, quarter and year are always those of the month on top of the page.
+    choices.forEach((choice) =>
+      choice.addEventListener("click", () => {
+        setOpen(false);
+        btn.focus();
+        const kind = choice.dataset.graphReport;
+        if (kind === "day") {
+          shopGraph.pickedDay = shopGraph.upTo || graphLastDay(state.billingMonth);
+          renderGraphCalendar();
+          openModal("graph-day-modal");
+          document.querySelector('#graph-day-list [aria-pressed="true"]').focus();
+          return;
+        }
+        shopGraph.mode = kind;
+        shopGraph.start = graphPeriodStart(state.billingMonth, kind);
+        shopGraph.upTo = "";
+        renderShopGraph();
+      })
+    );
 
-  async function runOverviewReport() {
-    clearReportError();
-    const m = (state.billingMonth || "").trim();
-    if (!STRICT_MONTH_RE.test(m)) {
-      showReportError(
-        "Invalid month format. Expected YYYY-MM (e.g., 2026-01)."
-      );
-      return;
-    }
-    const params = new URLSearchParams({ mode: "monthly", month: m });
+    const turn = (delta) => {
+      shopGraph.pickedDay = graphLastDay(shiftMonth(shopGraph.pickedDay.slice(0, 7), delta));
+      renderGraphCalendar();
+    };
+    document.getElementById("btn-graph-day-prev").addEventListener("click", () => turn(-1));
+    document.getElementById("btn-graph-day-next").addEventListener("click", () => turn(1));
+    document.getElementById("graph-day-list").addEventListener("click", (e) => {
+      const day = e.target.closest("[data-graph-day]");
+      if (!day || day.disabled) return;
+      shopGraph.pickedDay = day.dataset.graphDay;
+      renderGraphCalendar();
+      document.querySelector('#graph-day-list [aria-pressed="true"]').focus();
+    });
+    document.getElementById("graph-day-modal").addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeModal("graph-day-modal");
+    });
+    document.getElementById("btn-graph-day-show").addEventListener("click", () => {
+      shopGraph.mode = "monthly";
+      shopGraph.start = shopGraph.pickedDay.slice(0, 7);
+      shopGraph.upTo = shopGraph.pickedDay;
+      closeModal("graph-day-modal");
+      renderShopGraph();
+    });
 
-    try {
-      const report = await apiRequest(
-        `${API_BASE}/bills/report?${params.toString()}`
-      );
-      renderReportResults(report);
-    } catch (err) {
-      showReportError(err.message);
-    }
+    document.getElementById("shop-graph-pager-nav").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-shop-page]");
+      if (!btn || btn.disabled) return;
+      shopGraph.page = Number(btn.dataset.shopPage);
+      drawShopGraph();
+    });
+    // Another width of the window can hold more or fewer shops.
+    new ResizeObserver(() => {
+      if (shopGraph.columns.length && graphShopsPerPage() !== shopGraph.perPage) drawShopGraph();
+    }).observe(document.getElementById("shop-graph-bars"));
   }
 
   function initReportControls() {
@@ -6376,6 +11806,14 @@
           attemptCloseShopModal();
           return;
         }
+        if (el.dataset.closeModal === "enquiry-modal") {
+          attemptCloseEnquiryModal();
+          return;
+        }
+        if (el.dataset.closeModal === "past-owner-modal") {
+          attemptClosePastOwnerModal();
+          return;
+        }
         if (el.dataset.closeModal === "submeter-modal") {
           attemptCloseSubmeterModal();
           return;
@@ -6394,6 +11832,7 @@
 
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
+      if (dismissBillSavePopup() || dismissShopSavedPopup()) return;
       const sicEl = document.getElementById("shop-import-conflict-modal");
       if (sicEl && !sicEl.classList.contains("hidden")) {
         closeModal("shop-import-conflict-modal");
@@ -6439,19 +11878,9 @@
         attemptCloseBillingModal();
         return;
       }
-      const warnMailEl = document.getElementById("warning-mail-confirm-modal");
-      if (warnMailEl && !warnMailEl.classList.contains("hidden")) {
-        closeModal("warning-mail-confirm-modal");
-        return;
-      }
       const mailExitEl = document.getElementById("bulk-mail-exit-modal");
       if (mailExitEl && !mailExitEl.classList.contains("hidden")) {
         closeModal("bulk-mail-exit-modal");
-        return;
-      }
-      const sendConfirmEl = document.getElementById("send-mail-confirm-modal");
-      if (sendConfirmEl && !sendConfirmEl.classList.contains("hidden")) {
-        closeModal("send-mail-confirm-modal");
         return;
       }
       if (state.mailMode) {
@@ -6467,20 +11896,55 @@
         attemptCloseShopModal();
         return;
       }
+      if (!document.getElementById("enquiry-modal").classList.contains("hidden")) {
+        attemptCloseEnquiryModal();
+        return;
+      }
+      if (!document.getElementById("settlement-modal").classList.contains("hidden")) {
+        closeModal("settlement-modal");
+        return;
+      }
+      if (!document.getElementById("photo-modal").classList.contains("hidden")) {
+        closeModal("photo-modal");
+        return;
+      }
+      if (!document.getElementById("link-modal").classList.contains("hidden")) {
+        closeModal("link-modal");
+        return;
+      }
+      if (!document.getElementById("agreement-modal").classList.contains("hidden")) {
+        closeModal("agreement-modal");
+        return;
+      }
+      if (!document.getElementById("reject-modal").classList.contains("hidden")) {
+        closeModal("reject-modal");
+        return;
+      }
+      if (!document.getElementById("terms-modal").classList.contains("hidden")) {
+        closeModal("terms-modal");
+        return;
+      }
+      if (!document.getElementById("person-modal").classList.contains("hidden")) {
+        closeModal("person-modal");
+        return;
+      }
+      if (!document.getElementById("coming-modal").classList.contains("hidden")) {
+        closeModal("coming-modal");
+        return;
+      }
+      if (!document.getElementById("past-owner-modal").classList.contains("hidden")) {
+        attemptClosePastOwnerModal();
+        return;
+      }
+      if (isBillViewOpen()) {
+        closeModal("bill-view-modal");
+        return;
+      }
       const finEl = document.getElementById("shop-financial-modal");
       if (finEl && !finEl.classList.contains("hidden")) {
         closeModal("shop-financial-modal");
       }
     });
-    document.querySelectorAll("[data-trend-mode]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll("[data-trend-mode]").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        state.trendMode = btn.dataset.trendMode || "monthly";
-        renderRevenueTrendChart(state.trendMode);
-      });
-    });
-
     document
       .getElementById("btn-open-maintenance-modal")
       .addEventListener("click", () => maybeOpenMaintenanceModal());
@@ -6490,7 +11954,7 @@
     }
     const appShellEl = document.getElementById("app-main-shell");
     const mobileSidebarBtn = document.getElementById("btn-mobile-sidebar");
-    const sidebarCollapseBtn = document.getElementById("btn-sidebar-collapse");
+    const sidebarToggleBtn = document.getElementById("btn-sidebar-toggle");
     const sidebarOpenLogoBtn = document.getElementById("btn-sidebar-open-logo");
     const sidebarEl = document.getElementById("app-sidebar");
     const sidebarBackdrop = document.getElementById("sidebar-backdrop");
@@ -6500,15 +11964,47 @@
       appShellEl.classList.add("sidebar-collapsed");
     }
 
+    const isSidebarOpen = () =>
+      window.innerWidth <= 768
+        ? sidebarEl.classList.contains("sidebar-open")
+        : !appShellEl.classList.contains("sidebar-collapsed");
+
+    // The arrow button opens and closes the menu, so its name says what the next click does.
+    const syncSidebarToggle = () => {
+      const isOpen = isSidebarOpen();
+      const label = isOpen ? "Close menu" : "Open menu";
+      sidebarToggleBtn.setAttribute("aria-expanded", String(isOpen));
+      sidebarToggleBtn.setAttribute("aria-label", label);
+      sidebarToggleBtn.title = label;
+    };
+
+    // The page moves to its new place in one step and then slides over, which stays
+    // smooth on slow computers because the layout is worked out only once.
+    const setSidebarCollapsed = (collapsed) => {
+      if (!appShellEl) return;
+      const page = appShellEl.querySelector(".tab-panel.active");
+      const before = page?.getBoundingClientRect().left;
+      appShellEl.classList.toggle("sidebar-collapsed", collapsed);
+      localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? "1" : "0");
+      const moved = page ? before - page.getBoundingClientRect().left : 0;
+      if (moved) {
+        appShellEl.querySelector(".exec-main").animate(
+          [{ transform: `translateX(${moved}px)` }, { transform: "none" }],
+          { duration: 620, delay: collapsed ? 120 : 0, fill: "backwards", easing: "cubic-bezier(0.3, 0, 0.2, 1)" }
+        );
+      }
+      sidebarToggleBtn.focus({ preventScroll: true });
+    };
+
     const openSidebar = () => {
       if (window.innerWidth <= 768) {
         if (sidebarEl) sidebarEl.classList.add("sidebar-open");
         if (appShellEl) appShellEl.classList.add("sidebar-mobile-open");
         if (sidebarBackdrop) sidebarBackdrop.classList.remove("hidden");
       } else {
-        if (appShellEl) appShellEl.classList.remove("sidebar-collapsed");
-        localStorage.setItem(SIDEBAR_STORAGE_KEY, "0");
+        setSidebarCollapsed(false);
       }
+      syncSidebarToggle();
     };
 
     const closeSidebar = () => {
@@ -6517,9 +12013,9 @@
         if (appShellEl) appShellEl.classList.remove("sidebar-mobile-open");
         if (sidebarBackdrop) sidebarBackdrop.classList.add("hidden");
       } else {
-        if (appShellEl) appShellEl.classList.add("sidebar-collapsed");
-        localStorage.setItem(SIDEBAR_STORAGE_KEY, "1");
+        setSidebarCollapsed(true);
       }
+      syncSidebarToggle();
     };
 
     if (mobileSidebarBtn) {
@@ -6528,9 +12024,20 @@
     if (sidebarOpenLogoBtn) {
       sidebarOpenLogoBtn.addEventListener("click", openSidebar);
     }
-    if (sidebarCollapseBtn) {
-      sidebarCollapseBtn.addEventListener("click", closeSidebar);
-    }
+    // While the menu is closed the button rests at the bottom of the screen.
+    // A click first slides it up, and then the menu opens beside it.
+    const slideUpAndOpenSidebar = async () => {
+      if (sidebarToggleBtn.classList.contains("is-rising")) return;
+      sidebarToggleBtn.classList.add("is-rising");
+      await Promise.allSettled(sidebarToggleBtn.getAnimations().map((animation) => animation.finished));
+      sidebarToggleBtn.classList.remove("is-rising");
+      openSidebar();
+    };
+    sidebarToggleBtn.addEventListener("click", () => (isSidebarOpen() ? closeSidebar() : slideUpAndOpenSidebar()));
+    // On a phone, choosing a page closes the menu.
+    sidebarEl.addEventListener("click", syncSidebarToggle);
+    window.addEventListener("resize", syncSidebarToggle);
+    syncSidebarToggle();
     if (sidebarBackdrop) {
       sidebarBackdrop.addEventListener("click", closeSidebar);
     }
@@ -6571,6 +12078,12 @@
         _ignoringMailPopstate = false;
         return;
       }
+      if (dismissBillSavePopup()) {
+        if (!document.getElementById("shop-billing-modal").classList.contains("hidden")) {
+          window.history.pushState({ modalOpen: true, modalId: "shop-billing-modal" }, "");
+        }
+        return;
+      }
       if (_ignoringShopsPopstate) {
         _ignoringShopsPopstate = false;
         return;
@@ -6580,9 +12093,7 @@
       const topModalOrder = [
         "unsaved-changes-modal",
         "bulk-mail-exit-modal",
-        "warning-mail-confirm-modal",
         "single-send-mail-modal",
-        "send-mail-confirm-modal",
         "exit-website-modal",
       ];
       for (const mid of topModalOrder) {
@@ -6626,9 +12137,7 @@
       }
       const shopModalEl = document.getElementById("shop-modal");
       if (shopModalEl && !shopModalEl.classList.contains("hidden")) {
-        const shopFormEl = document.getElementById("shop-form");
-        const isEditing = shopFormEl && !shopFormEl.classList.contains("hidden");
-        if (isEditing && hasShopFormChanges()) {
+        if (isShopWindowEditing() && hasShopFormChanges()) {
           window.history.pushState({ modalOpen: true, modalId: "shop-modal" }, "");
           state.unsavedGuardContext = "shop";
           openModal("unsaved-changes-modal");
@@ -6654,14 +12163,6 @@
       // Priority 2: On normal page with no modals open -> show Exit Website? guard
       window.history.pushState({ appRoot: true, guard: true }, "");
       openModal("exit-website-modal");
-    });
-    document.querySelectorAll("[data-bill-status-filter]").forEach((pill) => {
-      pill.addEventListener("click", () => {
-        document.querySelectorAll("[data-bill-status-filter]").forEach((p) => p.classList.remove("active"));
-        pill.classList.add("active");
-        state.billStatusFilter = pill.dataset.billStatusFilter || "all";
-        renderBillingCardsGrid();
-      });
     });
     const billSearchInp = document.getElementById("bill-search-input");
     if (billSearchInp) {
@@ -6694,13 +12195,15 @@
   }
 
   // --- Auth, Session Strip & RBAC ---
+  // The lines of Manage roles. ROLE_SWITCHES are the lines below them.
   const RBAC_MODULES = [
-    ["overview", "Overview & Revenue Reports"],
-    ["upload", "Excel Master & Extra Merge"],
-    ["shops", "Shops Master"],
-    ["eb", "EB & Sub-Meters"],
-    ["billing", "Monthly Billing & Invoices"],
-    ["access_control", "User Management & Permissions"],
+    ["overview", "Dashboard", '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'],
+    ["billing", "Monthly Bills and Collections", '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/>'],
+    ["eb", "EB & Meters", '<path d="M13 2 3 14h9l-1 8 10-12h-9z"/>'],
+    ["shops", "Shops and Shop History", '<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>'],
+    ["enquiries", "Enquiries", '<path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5z"/><path d="M9.8 9.5a2.3 2.3 0 0 1 4.4.8c0 1.5-2.2 1.9-2.2 3.2M12 16h.01"/>'],
+    ["upload", "Import Data", '<path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>'],
+    ["access_control", "Access", '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>'],
   ];
   const RBAC_ROLES = [
     "Owner",
@@ -6711,13 +12214,6 @@
   ];
 
   function getEffectivePermissions() {
-    if (
-      state.previewRole &&
-      state.allRolesPermissions &&
-      state.allRolesPermissions[state.previewRole]
-    ) {
-      return state.allRolesPermissions[state.previewRole];
-    }
     return state.permissions || {};
   }
 
@@ -6850,14 +12346,18 @@
     state.currentUser = null;
     state.permissions = {};
     state.allRolesPermissions = {};
-    state.previewRole = "";
     state.auditPages = {};
     state.usersList = [];
-    const previewSelect = document.getElementById("preview-role-select");
-    if (previewSelect) previewSelect.value = "";
+    newEnquiries.counts.clear();
+    newEnquiries.known.clear();
+    newEnquiries.opened.clear();
+    renderNewEnquiries();
+    document.querySelectorAll(".modal:not(.hidden)").forEach(({ id }) => closeModal(id, true));
+    clearBranchData();
     apiCache.clear();
     localStorage.removeItem("pms_auth_token");
     showLoginView(msg);
+    updateLiveEnquiries();
   }
 
   function applyRolePermissionsToUI() {
@@ -6872,10 +12372,7 @@
     }
     document.getElementById("session-user-name").textContent = displayActor;
     const roleBadgeEl = document.getElementById("session-role-badge");
-    if (state.previewRole) {
-      roleBadgeEl.classList.remove("hidden");
-      roleBadgeEl.textContent = `${displayRole} -> ${formatRoleLabel(state.previewRole)}`;
-    } else if (displayActor === displayRole) {
+    if (displayActor === displayRole) {
       roleBadgeEl.classList.add("hidden");
       roleBadgeEl.textContent = "";
     } else {
@@ -6888,17 +12385,15 @@
       importBtn.classList.toggle("hidden", getEffectivePermissions().upload !== "write");
     }
 
-    const previewSelect = document.getElementById("preview-role-select");
-    if (user.role === "Owner" || user.role === "Manager") {
-      previewSelect.classList.remove("hidden");
-    } else {
-      previewSelect.classList.add("hidden");
-    }
+    renderVacateNotices();
 
     const perms = getEffectivePermissions();
     const tabMap = {
       overview: perms.overview !== "none" || perms.upload !== "none",
       shops: perms.shops !== "none",
+      enquiries: perms.enquiries !== "none",
+      settlement: canOpenSettlements(),
+      "shop-history": perms.shops !== "none",
       eb: perms.eb !== "none",
       collections: perms.billing !== "none",
       billing: perms.billing !== "none",
@@ -6955,21 +12450,17 @@
     [
       "btn-generate-bills",
       "btn-toggle-send-mail",
-      "btn-sdb-save",
-      "btn-sdb-undo",
-      "btn-sdb-redo",
     ].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.classList.toggle("hidden", !canWriteBilling);
     });
+    // A missing maintenance amount is written into the bill, so that is also only for the MD.
+    ["btn-sdb-save", "btn-sdb-undo", "btn-sdb-redo", "btn-open-maintenance-modal"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle("hidden", !canEditBills());
+    });
 
-    const canWriteAccess = perms.access_control === "write";
-    const saveMatrixBtn = document.getElementById("btn-save-rbac-matrix");
-    if (saveMatrixBtn) saveMatrixBtn.classList.toggle("hidden", !canWriteAccess);
-    const createUserForm = document.getElementById("create-user-form");
-    if (createUserForm) createUserForm.classList.toggle("hidden", !canWriteAccess);
-    renderRbacMatrix();
-    renderUsersTable();
+    renderAccessPage();
     renderShopsCards();
     renderBillingCardsGrid();
     syncAuditLogVisibility();
@@ -6979,7 +12470,7 @@
   const AUDIT_PAGE_SIZE = 5;
 
   function canViewAuditLogs() {
-    const effectiveRole = state.previewRole || state.currentUser?.role || "";
+    const effectiveRole = state.currentUser?.role || "";
     return effectiveRole === "Owner" || effectiveRole === "Manager";
   }
 
@@ -7003,14 +12494,6 @@
   }
 
   function syncAuditLogVisibility() {
-    document.addEventListener("click", (e) => {
-      if (!e.target.closest("#col-cat-popover") && !e.target.closest("[data-col-cat-view-id]")) {
-        closeCategoryBreakdownPopover();
-      }
-    });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeCategoryBreakdownPopover();
-    });
   }
 
   async function loadAuditLogs(_mod, _page = 1) {
@@ -7088,290 +12571,566 @@
       ]);
       state.allRolesPermissions = matrixRes.all_roles_permissions || {};
       state.usersList = usersRes || [];
-      renderRbacMatrix();
-      renderUsersTable();
+      renderAccessPage();
     } catch (err) {
-      // Ignore if current preview role lacks access
+      // Ignore if the role has no access
     }
   }
 
-  let pendingRbacPermChange = null;
+  // --- Access page: the people who sign in (Manage users) and what each role can do (Manage roles) ---
+  const accessIcon = (path) =>
+    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+  const LOCK_ICON = accessIcon('<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>');
+  const ROLE_LEVELS = [
+    ["none", "No access"],
+    ["view", "See only"],
+    ["write", "Can change"],
+  ];
+  // `draft` holds the changes that are not saved yet: { role: { module: level } }
+  const accessPage = { tab: "users", role: "", draft: {}, isSaving: false };
 
-  function formatPermLevel(level) {
-    if (level === "write") return "Write";
-    if (level === "view") return "View";
-    return "None";
+  const getAccessRole = () => state.currentUser?.role || "";
+
+  function canManageAccess() {
+    return ["Owner", "Manager"].includes(getAccessRole()) && getEffectivePermissions().access_control === "write";
   }
 
-  function cancelPendingRbacPermChange() {
-    if (pendingRbacPermChange && pendingRbacPermChange.selectEl) {
-      pendingRbacPermChange.selectEl.value = pendingRbacPermChange.oldLevel;
-    }
-    pendingRbacPermChange = null;
-    closeModal("rbac-perm-confirm-modal");
+  // The MD always has everything. Only the MD changes the manager.
+  function canEditRole(role) {
+    return canManageAccess() && role !== "Owner" && (role !== "Manager" || getAccessRole() === "Owner");
   }
 
-  function renderRbacMatrix() {
-    const tbody = document.getElementById("rbac-matrix-tbody");
-    if (!tbody) return;
-    const effectiveRole = state.previewRole || state.currentUser?.role || "";
-    const canWrite = getEffectivePermissions().access_control === "write";
+  const getSavedLevel = (role, moduleKey) => state.allRolesPermissions?.[role]?.[moduleKey] || "none";
+  const getRoleLevel = (role, moduleKey) => accessPage.draft[role]?.[moduleKey] ?? getSavedLevel(role, moduleKey);
+  const levelLabel = (level) => ROLE_LEVELS.find(([key]) => key === level)[1];
 
-    const subtitleEl = document.getElementById("rbac-matrix-subtitle");
-    if (subtitleEl) {
-      subtitleEl.textContent =
-        "Configure module access levels (None, View, Write) per role. MD permissions remain locked; Manager permissions can only be modified by the MD.";
-    }
-
-    tbody.innerHTML = RBAC_MODULES.map(([modKey, modLabel]) => {
-      const cells = RBAC_ROLES.map((roleName) => {
-        const val =
-          (state.allRolesPermissions[roleName] &&
-            state.allRolesPermissions[roleName][modKey]) ||
-          "none";
-        const isLocked =
-          !canWrite ||
-          roleName === "Owner" ||
-          (roleName === "Manager" && effectiveRole !== "Owner");
-        return `
-          <td>
-            <select class="rbac-select" data-role="${escapeHtml(roleName)}" data-module="${escapeHtml(modKey)}" data-module-label="${escapeHtml(modLabel)}" data-prev-value="${escapeHtml(val)}" ${isLocked ? "disabled" : ""
-          }>
-              <option value="none" ${val === "none" ? "selected" : ""}>None</option>
-              <option value="view" ${val === "view" ? "selected" : ""}>View</option>
-              <option value="write" ${val === "write" ? "selected" : ""}>Write</option>
-            </select>
-          </td>`;
-      }).join("");
-      return `<tr><td><strong>${escapeHtml(modLabel)}</strong></td>${cells}</tr>`;
-    }).join("");
-
-    tbody.querySelectorAll(".rbac-select").forEach((sel) => {
-      sel.addEventListener("change", () => {
-        const roleName = sel.dataset.role || "";
-        const modKey = sel.dataset.module || "";
-        const modLabel = sel.dataset.moduleLabel || modKey;
-        const oldLevel = sel.dataset.prevValue || "none";
-        const newLevel = sel.value;
-        if (newLevel === oldLevel) return;
-        pendingRbacPermChange = {
-          selectEl: sel,
-          roleName,
-          modKey,
-          modLabel,
-          oldLevel,
-          newLevel,
-        };
-        const msgEl = document.getElementById("rbac-perm-confirm-message");
-        if (msgEl) {
-          msgEl.textContent = `Are you sure you want to change permission for "${roleName}" on "${modLabel}" from "${formatPermLevel(oldLevel)}" to "${formatPermLevel(newLevel)}"?`;
-        }
-        openModal("rbac-perm-confirm-modal");
-      });
+  function renderAccessPage() {
+    if (!state.currentUser) return;
+    const isUsers = accessPage.tab === "users";
+    const unsaved = Object.keys(accessPage.draft);
+    document.querySelectorAll("#access-tabs button").forEach((btn) => {
+      const isOpen = btn.dataset.accessTab === accessPage.tab;
+      btn.setAttribute("aria-selected", String(isOpen));
+      btn.tabIndex = isOpen ? 0 : -1;
+      btn.classList.toggle("is-unsaved", btn.dataset.accessTab === "roles" && unsaved.length > 0);
     });
+    document.getElementById("access-users").classList.toggle("hidden", !isUsers);
+    document.getElementById("access-roles").classList.toggle("hidden", isUsers);
+    document.getElementById("btn-add-user").classList.toggle("hidden", !isUsers || !canManageAccess());
+
+    const changes = unsaved.reduce((sum, role) => sum + Object.keys(accessPage.draft[role]).length, 0);
+    document.getElementById("role-unsaved").classList.toggle("hidden", isUsers || !changes);
+    document.getElementById("role-unsaved-text").textContent =
+      `Not saved yet. Press Save to apply the ${changes === 1 ? "change" : "changes"}.`;
+    const saveBtn = document.getElementById("btn-save-roles");
+    saveBtn.classList.toggle("hidden", isUsers || !canManageAccess());
+    saveBtn.disabled = !changes || accessPage.isSaving;
+    saveBtn.textContent = accessPage.isSaving ? "Saving" : "Save";
+    document.getElementById("btn-undo-roles").disabled = accessPage.isSaving;
+    renderUsersList();
+    renderRolePermissions();
   }
 
-  function syncAddUserRoleOptions(ownerExists) {
-    const newRoleSel = document.getElementById("new-user-role");
-    if (!newRoleSel) return;
-    const prevVal = newRoleSel.value;
-    const orderedRoles = [
-      "Manager",
-      "Finance Team",
-      "Store Manager",
-      "Store Incharge",
-      "Owner",
-    ].filter((r) => !(ownerExists && r === "Owner"));
-    newRoleSel.innerHTML = orderedRoles
-      .map((r) => `<option value="${escapeHtml(r)}">${escapeHtml(formatRoleLabel(r))}</option>`)
+  // --- Manage users ---
+  // Only the MD sees staff of more than one branch.
+  function getUserBranchName(user) {
+    if (!canChangeBranch() || user.role === "Owner") return "";
+    return getBranches().find((branch) => branch.id === user.branch)?.name || "No branch";
+  }
+
+  function renderUsersList() {
+    const canManage = canManageAccess();
+    const rows = state.usersList.map((user) => {
+      const isOwner = user.role === "Owner";
+      const isMe = user.id === state.currentUser.id;
+      const name = formatActorDisplayName(user.name, user.role);
+      const safeName = escapeHtml(name);
+      const role =
+        isOwner || !canManage
+          ? `<b>${escapeHtml(formatRoleLabel(user.role))}</b>`
+          : `<select data-user-role aria-label="Role of ${safeName}">${RBAC_ROLES.filter((r) => r !== "Owner")
+              .map((r) => `<option${r === user.role ? " selected" : ""}>${escapeHtml(r)}</option>`)
+              .join("")}</select>`;
+      const signIn = isOwner
+        ? "<small>Always</small>"
+        : `<button type="button" class="access-switch" role="switch" data-user-switch aria-checked="${Boolean(user.is_active)}"
+             aria-label="${safeName} can sign in"${canManage && !isMe ? "" : " disabled"}><i></i></button>`;
+      const canEdit = canManage && (!isOwner || getAccessRole() === "Owner");
+      const edit = `<button type="button" data-user-edit aria-label="Edit ${safeName}">${accessIcon('<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>')}Edit</button>`;
+      const remove = `<button type="button" class="is-remove" data-user-remove aria-label="Remove ${safeName}">${accessIcon('<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/>')}Remove</button>`;
+      return `
+        <li class="access-user${user.is_active ? "" : " is-off"}" data-user-id="${escapeHtml(user.id)}">
+          <span class="access-person"><b aria-hidden="true">${enquiryInitial(name)}</b><span><strong>${safeName}</strong><small>${escapeHtml([user.email, getUserBranchName(user)].filter(Boolean).join(" \u00b7 "))}</small></span></span>
+          <span class="access-role">${role}</span>
+          <span class="access-signin"><em>Can sign in</em>${signIn}</span>
+          <span class="access-user-buttons">${canEdit ? edit : ""}${canManage && !isOwner && !isMe ? remove : ""}</span>
+        </li>`;
+    });
+    document.getElementById("access-user-list").innerHTML = rows.join("") || '<li class="access-empty">No users yet.</li>';
+  }
+
+  const findUser = (el) => state.usersList.find((user) => user.id === el.closest("[data-user-id]")?.dataset.userId);
+
+  async function updateUser(user, change, message) {
+    try {
+      await apiRequest(`/api/users/${encodeURIComponent(user.id)}`, { method: "PUT", body: JSON.stringify(change) });
+      showToast(message);
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+    await loadAccessControlData();
+  }
+
+  async function changeUserRole(select) {
+    const user = findUser(select);
+    const role = select.value;
+    if (await confirmAction(`Change the role of ${user.name} from ${user.role} to ${role}?`, "Change role", "Change")) {
+      await updateUser(user, { role }, `${user.name} is now ${role}.`);
+    } else {
+      renderUsersList();
+    }
+  }
+
+  async function switchUserSignIn(user) {
+    const isActive = !user.is_active;
+    const question = `${user.name} is signed out and cannot sign in until you switch it on again.`;
+    if (!isActive && !(await confirmAction(question, "Stop signing in?", "Stop"))) return;
+    await updateUser(user, { is_active: isActive }, `${user.name} ${isActive ? "can sign in again" : "cannot sign in any more"}.`);
+  }
+
+  async function removeUser(user) {
+    if (!(await confirmAction(`${user.name} is removed for good and cannot sign in any more.`, "Remove user?", "Remove"))) return;
+    const row = document.querySelector(`#access-user-list [data-user-id="${CSS.escape(user.id)}"]`);
+    try {
+      await deleteWithDustbin([row], () =>
+        apiRequest(`/api/users/${encodeURIComponent(user.id)}`, { method: "DELETE", showLoader: false })
+      );
+      showToast(`${user.name} was removed.`);
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+    await loadAccessControlData();
+  }
+
+  // --- The window to add or edit a user ---
+  let editedUser = null;
+
+  function renderUserPreview() {
+    const { elements } = document.getElementById("user-form");
+    const name = elements.name.value.trim();
+    document.getElementById("user-preview-initial").innerHTML = name ? enquiryInitial(name) : "?";
+    document.getElementById("user-preview-name").textContent = name || "Name";
+    document.getElementById("user-preview-email").textContent = elements.email.value.trim() || "Email";
+    document.getElementById("user-preview-role").textContent =
+      editedUser?.role === "Owner"
+        ? "MD"
+        : [elements.role.value || "Choose a role", getBranches().find((b) => b.id === elements.branch?.value)?.name]
+            .filter(Boolean)
+            .join(", ");
+  }
+
+  function setPasswordShown(isShown) {
+    document.getElementById("user-form").elements.password.type = isShown ? "text" : "password";
+    document.getElementById("btn-show-user-password").textContent = isShown ? "Hide" : "Show";
+  }
+
+  function openUserWindow(user = null) {
+    editedUser = user;
+    const form = document.getElementById("user-form");
+    form.reset();
+    form.querySelectorAll(".is-missing").forEach((field) => field.classList.remove("is-missing"));
+    // Only the MD chooses the branch. A manager adds users to their own branch.
+    document.getElementById("user-branch-field").classList.toggle("hidden", !canChangeBranch() || user?.role === "Owner");
+    const chosenBranch = user?.branch || (canChangeBranch() ? "" : state.branch);
+    document.getElementById("user-branch-options").innerHTML = getBranches()
+      .map(
+        ({ id, name: text }) =>
+          `<label><input type="radio" name="branch" value="${escapeHtml(id)}"${id === chosenBranch ? " checked" : ""} /><span>${escapeHtml(text)}</span></label>`
+      )
       .join("");
-    if (orderedRoles.includes(prevVal)) {
-      newRoleSel.value = prevVal;
-    } else if (orderedRoles.length > 0) {
-      newRoleSel.value = orderedRoles[0];
+    const { name, email, password, role, shops } = form.elements;
+    name.value = user ? formatActorDisplayName(user.name, user.role) : "";
+    email.value = user?.email || "";
+    role.value = user?.role || "";
+    shops.value = (user?.assigned_shops || []).join(", ");
+    password.required = !user;
+    password.placeholder = user ? "Leave empty to keep the password" : "At least 8 letters or numbers";
+    setPasswordShown(false);
+    document.getElementById("user-password-star").classList.toggle("hidden", Boolean(user));
+    document.getElementById("user-role-field").classList.toggle("hidden", user?.role === "Owner");
+    document.getElementById("user-window-title").textContent = user ? "Edit user" : "Add user";
+    document.getElementById("btn-save-user").textContent = user ? "Save" : "Add user";
+    document.getElementById("user-message").textContent = "";
+    renderUserPreview();
+    openModal("user-modal");
+    name.focus();
+  }
+
+  // The text that says what is wrong, or "" when everything is filled in.
+  function checkUserForm(form) {
+    const { name, email, password, role } = form.elements;
+    const branch = form.querySelector('[name="branch"]:checked');
+    const wrong = {
+      name: !name.value.trim(),
+      email: !email.value.trim() || !email.checkValidity(),
+      password: password.value ? password.value.length < 8 : !editedUser,
+      role: editedUser?.role !== "Owner" && !role.value,
+      branch: editedUser?.role !== "Owner" && canChangeBranch() && !branch,
+    };
+    Object.entries(wrong).forEach(([field, isWrong]) => {
+      form.querySelector(`[data-user-field="${field}"]`).classList.toggle("is-missing", isWrong);
+    });
+    const first = Object.keys(wrong).find((field) => wrong[field]);
+    if (!first) return "";
+    form.querySelector(`[name="${first}"]`).focus();
+    return {
+      name: "Please type the name.",
+      email: "Please type a correct email.",
+      password: "The password needs at least 8 letters or numbers.",
+      role: "Please choose a role.",
+      branch: "Please choose a branch.",
+    }[first];
+  }
+
+  async function saveUser(form) {
+    const message = document.getElementById("user-message");
+    message.textContent = checkUserForm(form);
+    if (message.textContent) return;
+    const { name, email, password, role, shops } = form.elements;
+    const user = {
+      name: name.value.trim(),
+      email: email.value.trim(),
+      assigned_shops: shops.value.split(",").map((shop) => shop.trim()).filter(Boolean),
+    };
+    if (password.value) user.password = password.value;
+    if (editedUser?.role !== "Owner") {
+      user.role = role.value;
+      if (canChangeBranch()) user.branch = form.querySelector('[name="branch"]:checked').value;
+    }
+    const saveBtn = document.getElementById("btn-save-user");
+    saveBtn.disabled = true;
+    try {
+      const saved = await apiRequest(editedUser ? `/api/users/${encodeURIComponent(editedUser.id)}` : "/api/users", {
+        method: editedUser ? "PUT" : "POST",
+        body: JSON.stringify(user),
+      });
+      if (saved.id === state.currentUser.id) {
+        Object.assign(state.currentUser, { name: saved.name, email: saved.email });
+        document.getElementById("session-user-name").textContent = formatActorDisplayName(saved.name, saved.role);
+      }
+      closeModal("user-modal");
+      showToast(`${saved.name} was ${editedUser ? "saved" : "added"}.`);
+      await loadAccessControlData();
+    } catch (err) {
+      message.textContent = err.message;
+    } finally {
+      saveBtn.disabled = false;
     }
   }
 
-  let pendingRoleChange = null;
-
-  function cancelPendingRoleChange() {
-    if (pendingRoleChange && pendingRoleChange.selectEl) {
-      pendingRoleChange.selectEl.value = pendingRoleChange.oldRole;
-    }
-    pendingRoleChange = null;
-    closeModal("role-change-confirm-modal");
-  }
-
-  let pendingUserStatusChange = null;
-
-  function openUserStatusConfirmModal(uid, userName, targetActive) {
-    pendingUserStatusChange = { uid, targetActive };
-    const actionWord = targetActive ? "enable" : "disable";
-    const msgEl = document.getElementById("user-status-confirm-message");
-    if (msgEl) {
-      msgEl.textContent = `Are you sure you want to ${actionWord} ${userName}?`;
-    }
-    const okBtn = document.getElementById("btn-confirm-user-status");
-    if (okBtn) {
-      okBtn.disabled = false;
-      okBtn.textContent = "OK";
-    }
-    openModal("user-status-confirm-modal");
-  }
-
-  function renderUsersTable() {
-    const tbody = document.getElementById("users-mgmt-tbody");
-    if (!tbody) return;
-    const effectiveRole = state.previewRole || state.currentUser?.role || "";
-    const isOwnerOrManager =
-      effectiveRole === "Owner" || effectiveRole === "Manager";
-    const canWrite =
-      isOwnerOrManager && getEffectivePermissions().access_control === "write";
-    const ownerExists = state.usersList.some((u) => u.role === "Owner");
-    syncAddUserRoleOptions(ownerExists);
-
-    if (state.usersList.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">No users found.</td></tr>`;
-      return;
-    }
-
-    tbody.innerHTML = state.usersList
-      .map((u) => {
-        const locked = !canWrite || (effectiveRole === "Manager" && u.role === "Owner");
-        const isOwnerRow = u.role === "Owner";
-        const availableRoles = RBAC_ROLES.filter(
-          (r) => !(ownerExists && r === "Owner") && !(effectiveRole === "Manager" && r === "Owner")
-        );
-        const roleOpts = availableRoles
-          .map(
-            (r) =>
-              `<option value="${escapeHtml(r)}" ${u.role === r ? "selected" : ""}>${escapeHtml(formatRoleLabel(r))}</option>`
-          )
-          .join("");
-        const roleCellHtml = isOwnerRow
-          ? `<span class="badge">MD</span>`
-          : `<select class="rbac-select user-role-select" data-prev-role="${escapeHtml(u.role)}" ${locked ? "disabled" : ""}>
-              ${roleOpts}
-            </select>`;
-        const editBtnHtml =
-          isOwnerOrManager && !locked
-            ? `<button type="button" class="btn btn-secondary btn-sm btn-edit-user">Edit</button>`
-            : "";
-        const statusActionBtnsHtml = isOwnerRow
-          ? ""
-          : `<button type="button" class="btn btn-secondary btn-sm btn-enable-user" ${locked || u.is_active ? "disabled" : ""}>Enable</button>
-             <button type="button" class="btn btn-secondary btn-sm btn-disable-user" ${locked || !u.is_active ? "disabled" : ""}>Disable</button>`;
-        return `
-        <tr data-user-id="${escapeHtml(u.id)}">
-          <td><strong>${escapeHtml(formatActorDisplayName(u.name, u.role))}</strong></td>
-          <td>${escapeHtml(u.email)}</td>
-          <td>
-            ${roleCellHtml}
-          </td>
-          <td>${escapeHtml((u.assigned_shops || []).join(", ") || "All Shops")}</td>
-          <td>
-            <span class="status-pill ${u.is_active ? "status-active" : "status-vacated"}">
-              ${u.is_active ? "Active" : "Disabled"}
-            </span>
-          </td>
-          <td>
-            <div style="display:flex; gap:6px; align-items:center;">
-              ${editBtnHtml}
-              ${statusActionBtnsHtml}
-            </div>
-          </td>
-        </tr>`;
-      })
+  // --- Manage roles ---
+  function renderRolePermissions() {
+    const roles = RBAC_ROLES;
+    if (!roles.includes(accessPage.role)) accessPage.role = roles.find(canEditRole) || roles[0];
+    const role = accessPage.role;
+    const canEdit = canEditRole(role) && !accessPage.isSaving;
+    document.getElementById("access-role-tabs").innerHTML = roles
+      .map(
+        (name) =>
+          `<button type="button" role="tab" data-role="${escapeHtml(name)}" aria-selected="${name === role}" tabindex="${name === role ? 0 : -1}">${escapeHtml(
+            formatRoleLabel(name)
+          )}${accessPage.draft[name] ? '<i title="Not saved yet"><span class="sr-only">, not saved yet</span></i>' : ""}</button>`
+      )
       .join("");
+    document.getElementById("access-role-title").textContent = 
+      `What can the ${formatRoleLabel(role)} do${canChangeBranch() ? ` in ${getBranches().find((b) => b.id === state.branch)?.name}` : ""}?`;
+    let note = "";
+    if (role === "Owner") note = "The MD always has full access.";
+    else if (role === "Manager" && getAccessRole() !== "Owner") note = "Only the MD can change this role.";
+    document.getElementById("access-role-note").textContent = note;
 
-    tbody.querySelectorAll(".btn-edit-user").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const uid = btn.closest("tr").dataset.userId;
-        const user = state.usersList.find((u) => u.id === uid);
-        if (user) openEditUserModal(user);
+    const rows = RBAC_MODULES.map(([moduleKey, label, icon]) => {
+      const level = getRoleLevel(role, moduleKey);
+      const isChanged = accessPage.draft[role]?.[moduleKey] !== undefined;
+      const levels = ROLE_LEVELS.map(
+        ([key, text]) =>
+          `<button type="button" role="radio" data-module="${moduleKey}" data-level="${key}" aria-checked="${key === level}" tabindex="${key === level ? 0 : -1}"${canEdit ? "" : " disabled"}>${text}</button>`
+      ).join("");
+      return `
+        <div class="access-row${isChanged ? " is-changed" : ""}">
+          ${accessIcon(icon)}<strong>${escapeHtml(label)}</strong>
+          ${isChanged ? `<small>Before: ${levelLabel(getSavedLevel(role, moduleKey))}</small>` : ""}
+          <div class="access-levels" role="radiogroup" aria-label="${escapeHtml(label)}">${levels}</div>
+        </div>`;
+    });
+    const switches = ROLE_SWITCHES.map((item) => renderRoleSwitch(role, canEdit, item));
+    document.getElementById("access-role-rows").innerHTML = [...rows, ...switches, renderBillPaymentsRow(role)].join("");
+  }
+
+  // Only the MD changes these lines, also for the roles a manager may edit.
+  const MD_LINES = ["payment_details", "send_enquiry_link"];
+  const canEditMdLine = (role) => getAccessRole() === "Owner" && canEditRole(role);
+
+  // Who sees how a bill was paid.
+  function renderBillPaymentsRow(role) {
+    const hasBills = getRoleLevel(role, "billing") !== "none";
+    const level = hasBills ? getRoleLevel(role, "payment_details") : "none";
+    const isChanged = accessPage.draft[role]?.payment_details !== undefined;
+    const canEdit = canEditMdLine(role) && hasBills && !accessPage.isSaving;
+    // Only the MD edits bills, so the other roles choose between two levels.
+    const levels = ROLE_LEVELS.filter(([key]) => key !== "write" || role === "Owner").map(
+      ([key, text]) =>
+        `<button type="button" role="radio" data-module="payment_details" data-level="${key}" aria-checked="${key === level}" tabindex="${key === level ? 0 : -1}"${canEdit ? "" : " disabled"}>${text}</button>`
+    ).join("");
+    const note = hasBills ? `${LOCK_ICON}Only the MD can change this` : "Needs access to Monthly Bills";
+    return `
+      <div class="access-row is-approve${isChanged ? " is-changed" : ""}">
+        ${accessIcon('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9.5 8h5M9.5 12h5"/>')}<strong>Bill and how it was paid<em>Payment way, date, time and who took the money</em></strong>
+        ${isChanged ? `<small>Before: ${levelLabel(getSavedLevel(role, "payment_details"))}</small>` : `<span class="access-locked">${note}</span>`}
+        <div class="access-levels${role === "Owner" ? "" : " is-two"}" role="radiogroup" aria-label="Bill and how it was paid">${levels}</div>
+      </div>`;
+  }
+
+  // What a role can do or not. Nobody can send a link or approve on a page that they cannot see.
+  const ROLE_SWITCHES = [
+    { key: "send_enquiry_link", label: "Generate enquiry link", icon: '<path d="M20.5 3.5 10.5 13.5M20.5 3.5l-6.3 17-3.7-7-7-3.7z"/>', needsEnquiries: true, isForAll: true },
+    { key: "approve_enquiries", label: "Approve enquiries", icon: '<circle cx="12" cy="12" r="9"/><path d="M8.5 12.3l2.4 2.4 4.8-5"/>', needsEnquiries: true },
+    { key: "settlement", label: "See and pay Settlement", icon: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.2V12l3.2 2"/>' },
+  ];
+
+  // Without `isForAll` only the MD and the manager can have it.
+  function renderRoleSwitch(role, canEdit, { key, label, icon, needsEnquiries, isForAll }) {
+    const isChanged = accessPage.draft[role]?.[key] !== undefined;
+    const isMdLine = MD_LINES.includes(key);
+    let control = `<span class="access-locked">${LOCK_ICON}Only MD and Manager</span>`;
+    if (isForAll || role === "Owner" || role === "Manager") {
+      const canSee = !needsEnquiries || getRoleLevel(role, "enquiries") !== "none";
+      const isOn = canSee && getRoleLevel(role, key) === "write";
+      const isLocked = !canEdit || !canSee || (isMdLine && !canEditMdLine(role));
+      control = `
+        <span class="access-yes${isOn ? " is-on" : ""}">${canSee ? (isOn ? "Yes" : "No") : "Needs access to Enquiries"}</span>
+        <button type="button" class="access-switch" role="switch" data-role-switch="${key}" aria-checked="${isOn}" aria-label="${label}"${isLocked ? " disabled" : ""}><i></i></button>`;
+    }
+    const before = getSavedLevel(role, key) === "write" ? "Yes" : "No";
+    const hint = isMdLine ? `<span class="access-locked">${LOCK_ICON}Only the MD can change this</span>` : "";
+    return `
+      <div class="access-row is-approve${isChanged ? " is-changed" : ""}">
+        ${accessIcon(icon)}<strong>${label}</strong>
+        ${isChanged ? `<small>Before: ${before}</small>` : hint}
+        ${control}
+      </div>`;
+  }
+
+  function changeRoleLevel(moduleKey, level) {
+    const role = accessPage.role;
+    if (!canEditRole(role) || accessPage.isSaving) return;
+    if (MD_LINES.includes(moduleKey) && !canEditMdLine(role)) return;
+    const changes = { ...accessPage.draft[role], [moduleKey]: level };
+    // Back to what is saved: nothing to save for this line.
+    if (level === getSavedLevel(role, moduleKey)) delete changes[moduleKey];
+    if (Object.keys(changes).length) accessPage.draft[role] = changes;
+    else delete accessPage.draft[role];
+    renderAccessPage();
+  }
+
+  async function saveRoles() {
+    const changes = accessPage.draft;
+    const roles = Object.keys(changes);
+    if (!roles.length || accessPage.isSaving) return;
+    accessPage.isSaving = true;
+    renderAccessPage();
+    try {
+      const data = await apiRequest("/api/roles/permissions", {
+        method: "PUT",
+        body: JSON.stringify({ permissions_by_role: changes }),
+        showLoader: false,
       });
+      state.allRolesPermissions = data.all_roles_permissions || {};
+      state.permissions = state.allRolesPermissions[state.currentUser?.role] || state.permissions;
+      accessPage.draft = {};
+      showSavedNote(roles.length === 1 ? `${roles[0]} role has been saved` : `${roles.length} roles have been saved`);
+    } catch (err) {
+      showToast(`The role is not saved. ${err.message}`, "error");
+    } finally {
+      accessPage.isSaving = false;
+    }
+    applyRolePermissionsToUI();
+  }
+
+  // Arrow keys move between the buttons of one group, as in every tab list and radio group.
+  function moveWithArrows(e) {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    const group = e.target.closest('[role="tablist"], [role="radiogroup"]');
+    if (!step || !group) return;
+    e.preventDefault();
+    const buttons = [...group.querySelectorAll("button")];
+    const next = buttons[(buttons.indexOf(e.target.closest("button")) + step + buttons.length) % buttons.length];
+    next.click();
+    refocusAccess(next);
+  }
+
+  // The rows are drawn again after each click, so the focus goes to the new copy of the button.
+  function refocusAccess(btn) {
+    const key = ["module", "level", "role", "accessTab", "roleSwitch"]
+      .filter((name) => btn.dataset[name] !== undefined)
+      .map((name) => `[data-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${btn.dataset[name]}"]`)
+      .join("");
+    if (key) document.querySelector(`#tab-access button${key}`)?.focus();
+  }
+
+  function initAccessPage() {
+    const page = document.getElementById("tab-access");
+    page.addEventListener("click", (e) => {
+      const btn = e.target.closest("button");
+      if (!btn || btn.disabled) return;
+      if (btn.dataset.accessTab) {
+        accessPage.tab = btn.dataset.accessTab;
+        renderAccessPage();
+      } else if (btn.dataset.role) {
+        accessPage.role = btn.dataset.role;
+        renderAccessPage();
+      } else if (btn.dataset.level) {
+        changeRoleLevel(btn.dataset.module, btn.dataset.level);
+      } else if (btn.dataset.roleSwitch) {
+        changeRoleLevel(btn.dataset.roleSwitch, btn.getAttribute("aria-checked") === "true" ? "none" : "write");
+      } else if (btn.dataset.userSwitch !== undefined) {
+        switchUserSignIn(findUser(btn));
+      } else if (btn.dataset.userEdit !== undefined) {
+        openUserWindow(findUser(btn));
+      } else if (btn.dataset.userRemove !== undefined) {
+        removeUser(findUser(btn));
+      }
+      if (!btn.isConnected) refocusAccess(btn);
+    });
+    page.addEventListener("keydown", moveWithArrows);
+    page.addEventListener("change", (e) => {
+      if (e.target.matches("[data-user-role]")) changeUserRole(e.target);
+    });
+    document.getElementById("btn-add-user").addEventListener("click", () => openUserWindow());
+    document.getElementById("btn-save-roles").addEventListener("click", saveRoles);
+    document.getElementById("btn-undo-roles").addEventListener("click", () => {
+      accessPage.draft = {};
+      renderAccessPage();
     });
 
-    tbody.querySelectorAll(".user-role-select").forEach((sel) => {
-      sel.addEventListener("change", () => {
-        const uid = sel.closest("tr").dataset.userId;
-        const oldRole = sel.dataset.prevRole || "";
-        const newRole = sel.value;
-        if (newRole === oldRole) return;
-        const user = state.usersList.find((u) => u.id === uid);
-        const userName = user?.name || "this user";
-        pendingRoleChange = { uid, selectEl: sel, oldRole, newRole };
-        const msgEl = document.getElementById("role-change-confirm-message");
-        if (msgEl) {
-          msgEl.textContent = `Are you sure you want to change ${userName}'s role from "${oldRole}" to "${newRole}"?`;
-        }
-        const okBtn = document.getElementById("btn-confirm-role-change");
-        if (okBtn) {
-          okBtn.disabled = false;
-          okBtn.textContent = "OK";
-        }
-        openModal("role-change-confirm-modal");
-      });
+    const form = document.getElementById("user-form");
+    form.addEventListener("input", (e) => {
+      e.target.closest("[data-user-field]")?.classList.remove("is-missing");
+      document.getElementById("user-message").textContent = "";
+      renderUserPreview();
     });
-
-    tbody.querySelectorAll(".btn-enable-user").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const uid = btn.closest("tr").dataset.userId;
-        const user = state.usersList.find((u) => u.id === uid);
-        openUserStatusConfirmModal(uid, user?.name || "this user", true);
-      });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      saveUser(form);
     });
-
-    tbody.querySelectorAll(".btn-disable-user").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const uid = btn.closest("tr").dataset.userId;
-        const user = state.usersList.find((u) => u.id === uid);
-        openUserStatusConfirmModal(uid, user?.name || "this user", false);
-      });
+    document.getElementById("btn-show-user-password").addEventListener("click", () => {
+      setPasswordShown(form.elements.password.type === "password");
     });
   }
 
-  function openEditUserModal(user) {
-    document.getElementById("edit-user-id").value = user.id;
-    document.getElementById("edit-user-name").value = user.name || "";
-    document.getElementById("edit-user-email").value = user.email || "";
-    const pwEl = document.getElementById("edit-user-password");
-    pwEl.value = "";
-    pwEl.type = "password";
+  // --- The small message at the bottom right: it slides in, stays 2.5 seconds and melts away like water ---
+  const SAVED_NOTE_SHOWN_MS = 3000; // With the half second it needs to slide in.
+  const SAVED_NOTE_MELT_MS = 1500;
 
-    const roleSelect = document.getElementById("edit-user-role");
-    roleSelect.value = user.role || "Store Incharge";
-    const effectiveRole = state.previewRole || state.currentUser?.role || "";
-    const ownerExists = state.usersList.some((u) => u.role === "Owner");
-    roleSelect.disabled = user.role === "Owner";
-    const ownerOpt = roleSelect.querySelector('option[value="Owner"]');
-    if (ownerOpt) {
-      const hideOwner =
-        (ownerExists && user.role !== "Owner") ||
-        (effectiveRole === "Manager" && user.role !== "Owner");
-      ownerOpt.disabled = hideOwner;
-      ownerOpt.hidden = hideOwner;
+  function showSavedNote(text) {
+    const note = document.createElement("div");
+    note.className = "saved-note";
+    note.setAttribute("role", "status");
+    note.innerHTML = `
+      <svg class="saved-note-water" aria-hidden="true"></svg>
+      <div class="saved-note-card"><b>${enquiryIcon('<path d="M6 12.5l4 4 8-9"/>')}</b><strong>${escapeHtml(text)}</strong></div>`;
+    document.getElementById("toast-container").appendChild(note);
+    setTimeout(() => {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        note.remove();
+        return;
+      }
+      const start = performance.now();
+      const draw = (now) => {
+        const progress = Math.max(0, now - start) / SAVED_NOTE_MELT_MS;
+        if (progress >= 1) note.remove();
+        else {
+          drawMelting(note, progress);
+          requestAnimationFrame(draw);
+        }
+      };
+      requestAnimationFrame(draw);
+    }, SAVED_NOTE_SHOWN_MS);
+  }
+
+  // One picture of the melting message, `progress` from 0 to 1. The right side melts first.
+  function drawMelting(note, progress) {
+    const card = note.querySelector(".saved-note-card");
+    const width = note.offsetWidth;
+    const height = note.offsetHeight;
+    const part = (start, length) => Math.min(1, Math.max(0, (progress - start) / length));
+    const ease = (x) => (x < 0.5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2);
+    const time = (progress * SAVED_NOTE_MELT_MS) / 1000;
+
+    // The surface sinks in waves.
+    const surface = (x) => {
+      const melted = part(0.42 * (1 - x / width), 0.52);
+      const waves = 5 * Math.sin(x * 0.045 + time * 7) + 2.5 * Math.sin(x * 0.09 - time * 5);
+      return ease(melted) * (height + 2) + Math.sin(Math.PI * Math.min(1, melted * 1.1)) * waves;
+    };
+    const corner = (x) => {
+      const edge = Math.min(x, width - x);
+      return edge < 18 ? 18 - Math.sqrt(324 - (18 - edge) ** 2) : 0;
+    };
+    const top = [];
+    const bottom = [];
+    const visible = [];
+    for (let step = 0; step <= 80; step += 1) {
+      const x = (width * step) / 80;
+      top.push(`${x} ${Math.min(height - corner(x), surface(x) + corner(x))}`);
+      bottom.unshift(`${x} ${height - corner(x)}`);
+      visible.push(`${x}px ${surface(x)}px`);
     }
 
-    document.getElementById("edit-user-shops").value = (
-      user.assigned_shops || []
-    ).join(", ");
-    openModal("edit-user-modal");
+    // Drops run off the bottom and make rings.
+    let drops = "";
+    let rings = "";
+    [0.87, 0.69, 0.52, 0.33, 0.15].forEach((place, i) => {
+      const x = width * place;
+      const start = 0.12 + i * 0.1;
+      const size = i % 2 ? 7.2 : 6.2;
+      const fall = part(start, 0.32);
+      if (fall > 0 && fall < 1) {
+        const long = 1 + 0.5 * Math.sin(Math.PI * fall);
+        drops += `<ellipse cx="${x}" cy="${height - 8 + fall ** 2 * 24}" rx="${size * (1 - 0.35 * fall)}" ry="${size * long}"/>`;
+      }
+      const ring = part(start + 0.29, 0.22);
+      if (ring > 0 && ring < 1) {
+        const wide = 1 - (1 - ring) ** 3;
+        rings += `<ellipse cx="${x}" cy="${height + 13}" rx="${5 + wide * 30}" ry="${1.5 + wide * 4}" opacity="${0.9 * (1 - ring)}"/>`;
+      }
+    });
+    note.classList.add("is-melting");
+    note.querySelector(".saved-note-water").innerHTML = `
+      <path class="is-white" d="M${top.join("L")}L${bottom.join("L")}Z" opacity="${part(0, 0.3) < 1 ? 1 : 0}"/>
+      <g filter="url(#water-drops)" fill="url(#water-fill)" opacity="${Math.min(part(0, 0.3), 1 - part(0.9, 0.1))}"><path d="M${top.join("L")}L${bottom.join("L")}Z"/>${drops}</g>
+      <g class="saved-note-rings">${rings}</g>`;
+    card.style.clipPath = `polygon(${visible.join()}, 100% 100%, 0 100%)`;
+    const gone = 100 - part(0, 0.5) * 150;
+    card.style.maskImage = `linear-gradient(90deg, #000 ${gone}%, transparent ${gone + 50}%)`;
   }
 
   async function showAuthenticatedApp() {
     document.getElementById("login-view").classList.add("hidden");
     document.getElementById("app-main-shell").classList.remove("hidden");
+    clearBranchData();
+    initBranch();
     applyRolePermissionsToUI();
+    renderOverview();
     try {
       await withGlobalLoader(async () => {
-        await checkDbHealth();
-        await loadAllData(false);
+        await Promise.all([checkDbHealth(), loadAllData(false)]);
         await loadAccessControlData();
       });
     } catch (err) {
       showToast(`Could not load initial data: ${err.message}`, "error");
     }
+    updateLiveEnquiries();
   }
 
   function initAuthAndAccessControls() {
@@ -7385,15 +13144,6 @@
     document.getElementById("btn-toggle-pw").addEventListener("click", () => {
       pwInput.type = pwInput.type === "password" ? "text" : "password";
     });
-
-    const newUserPwInput = document.getElementById("new-user-password");
-    const newUserPwBtn = document.getElementById("btn-toggle-new-user-pw");
-    if (newUserPwBtn && newUserPwInput) {
-      newUserPwBtn.addEventListener("click", () => {
-        newUserPwInput.type =
-          newUserPwInput.type === "password" ? "text" : "password";
-      });
-    }
 
     initLoginMascotTracking();
     const loginPwEl = document.getElementById("login-password");
@@ -7438,10 +13188,7 @@
         state.currentUser = res.user;
         state.permissions = res.permissions || {};
         state.allRolesPermissions = res.all_roles_permissions || {};
-        state.previewRole = "";
         state.auditPages = {};
-        const previewSelect = document.getElementById("preview-role-select");
-        if (previewSelect) previewSelect.value = "";
         localStorage.setItem("pms_auth_token", res.token);
         setMascotState("happy", "Welcome back!");
         btn.innerHTML = "<span>Welcome!</span>";
@@ -7457,145 +13204,7 @@
       }
     });
 
-    const editUserPwInput = document.getElementById("edit-user-password");
-    const editUserPwBtn = document.getElementById("btn-toggle-edit-user-pw");
-    if (editUserPwBtn && editUserPwInput) {
-      editUserPwBtn.addEventListener("click", () => {
-        editUserPwInput.type =
-          editUserPwInput.type === "password" ? "text" : "password";
-      });
-    }
-
-    document.querySelectorAll("[data-close-role-modal]").forEach((el) => {
-      el.addEventListener("click", cancelPendingRoleChange);
-    });
-    const confirmRoleBtn = document.getElementById("btn-confirm-role-change");
-    if (confirmRoleBtn) {
-      confirmRoleBtn.addEventListener("click", async () => {
-        if (!pendingRoleChange) return;
-        const { uid, selectEl, oldRole, newRole } = pendingRoleChange;
-        confirmRoleBtn.disabled = true;
-        confirmRoleBtn.textContent = "Updating...";
-        try {
-          await apiRequest(`/api/users/${encodeURIComponent(uid)}`, {
-            method: "PUT",
-            body: JSON.stringify({ role: newRole }),
-          });
-          pendingRoleChange = null;
-          closeModal("role-change-confirm-modal");
-          showToast("User role updated.");
-          await loadAccessControlData();
-          loadAuditLogs("access", 1);
-        } catch (err) {
-          if (selectEl) selectEl.value = oldRole;
-          pendingRoleChange = null;
-          closeModal("role-change-confirm-modal");
-          showToast(err.message, "error");
-          await loadAccessControlData();
-        } finally {
-          confirmRoleBtn.disabled = false;
-          confirmRoleBtn.textContent = "OK";
-        }
-      });
-    }
-
-    const confirmUserStatusBtn = document.getElementById("btn-confirm-user-status");
-    if (confirmUserStatusBtn) {
-      confirmUserStatusBtn.addEventListener("click", async () => {
-        if (!pendingUserStatusChange) return;
-        const { uid, targetActive } = pendingUserStatusChange;
-        confirmUserStatusBtn.disabled = true;
-        confirmUserStatusBtn.textContent = targetActive ? "Enabling..." : "Disabling...";
-        try {
-          await apiRequest(`/api/users/${encodeURIComponent(uid)}`, {
-            method: "PUT",
-            body: JSON.stringify({ is_active: targetActive }),
-          });
-          pendingUserStatusChange = null;
-          closeModal("user-status-confirm-modal");
-          showToast(`User ${targetActive ? "enabled" : "disabled"}.`);
-          await loadAccessControlData();
-          loadAuditLogs("access", 1);
-        } catch (err) {
-          pendingUserStatusChange = null;
-          closeModal("user-status-confirm-modal");
-          showToast(err.message, "error");
-        } finally {
-          confirmUserStatusBtn.disabled = false;
-          confirmUserStatusBtn.textContent = "OK";
-        }
-      });
-    }
-
-    document.querySelectorAll("[data-close-rbac-perm-modal]").forEach((el) => {
-      el.addEventListener("click", cancelPendingRbacPermChange);
-    });
-    const confirmRbacPermBtn = document.getElementById("btn-confirm-rbac-perm");
-    if (confirmRbacPermBtn) {
-      confirmRbacPermBtn.addEventListener("click", () => {
-        if (!pendingRbacPermChange) return;
-        const { selectEl, roleName, modKey, newLevel } = pendingRbacPermChange;
-        if (!state.allRolesPermissions[roleName]) {
-          state.allRolesPermissions[roleName] = {};
-        }
-        state.allRolesPermissions[roleName][modKey] = newLevel;
-        if (selectEl) {
-          selectEl.dataset.prevValue = newLevel;
-          selectEl.value = newLevel;
-        }
-        pendingRbacPermChange = null;
-        closeModal("rbac-perm-confirm-modal");
-      });
-    }
-
-    const editUserForm = document.getElementById("edit-user-form");
-    if (editUserForm) {
-      editUserForm.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const uid = document.getElementById("edit-user-id").value;
-        const pwVal = document.getElementById("edit-user-password").value;
-        const shopsRaw = document.getElementById("edit-user-shops").value.trim();
-        const assigned = shopsRaw
-          ? shopsRaw.split(",").map((s) => s.trim()).filter(Boolean)
-          : [];
-        const payload = {
-          name: document.getElementById("edit-user-name").value.trim(),
-          email: document.getElementById("edit-user-email").value.trim(),
-          role: document.getElementById("edit-user-role").value,
-          assigned_shops: assigned,
-        };
-        if (pwVal) {
-          payload.password = pwVal;
-        }
-        const ok = await confirmAction(
-          `Are you sure you want to save changes for "${payload.name}"?`,
-          "Confirm Save User",
-          "Confirm"
-        );
-        if (!ok) return;
-        try {
-          const updated = await apiRequest(
-            `/api/users/${encodeURIComponent(uid)}`,
-            {
-              method: "PUT",
-              body: JSON.stringify(payload),
-            }
-          );
-          if (state.currentUser && state.currentUser.id === uid) {
-            state.currentUser.name = updated.name;
-            state.currentUser.email = updated.email;
-            document.getElementById("session-user-name").textContent =
-              updated.name || "-";
-          }
-          closeModal("edit-user-modal");
-          showToast("Staff account updated.");
-          await loadAccessControlData();
-          loadAuditLogs("access", 1);
-        } catch (err) {
-          showToast(err.message, "error");
-        }
-      });
-    }
+    initAccessPage();
 
     const prevHistBtn = document.getElementById("btn-history-prev");
     const nextHistBtn = document.getElementById("btn-history-next");
@@ -7635,95 +13244,11 @@
     document.getElementById("btn-logout").addEventListener("click", () => {
       logoutUser();
     });
-
-    document
-      .getElementById("preview-role-select")
-      .addEventListener("change", (e) => {
-        state.previewRole = e.target.value;
-        applyRolePermissionsToUI();
-      });
-
-    document
-      .getElementById("btn-save-rbac-matrix")
-      .addEventListener("click", async () => {
-        const ok = await confirmAction(
-          "Are you sure you want to save all role permission changes?",
-          "Confirm Save Permissions",
-          "Confirm"
-        );
-        if (!ok) return;
-        const payload = {};
-        document.querySelectorAll("#rbac-matrix-tbody .rbac-select").forEach((sel) => {
-          const role = sel.dataset.role;
-          const mod = sel.dataset.module;
-          if (!payload[role]) payload[role] = {};
-          payload[role][mod] = sel.value;
-        });
-        try {
-          const res = await apiRequest("/api/roles/permissions", {
-            method: "PUT",
-            body: JSON.stringify({ permissions_by_role: payload }),
-          });
-          state.allRolesPermissions = res.all_roles_permissions || {};
-          if (state.currentUser && state.allRolesPermissions[state.currentUser.role]) {
-            state.permissions = state.allRolesPermissions[state.currentUser.role];
-          }
-          applyRolePermissionsToUI();
-          showToast("Role permissions saved to MongoDB.");
-          loadAuditLogs("access", 1);
-        } catch (err) {
-          showToast(err.message, "error");
-        }
-      });
-
-    document
-      .getElementById("create-user-form")
-      .addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const name = document.getElementById("new-user-name").value.trim();
-        const email = document.getElementById("new-user-email").value.trim();
-        const password = document.getElementById("new-user-password").value;
-        const role = document.getElementById("new-user-role").value;
-        if (!name || !email || !password || password.length < 4 || !role) {
-          showToast("Please fill in Name, Email, Password (min 4 chars), and Role.", "error");
-          return;
-        }
-        const ok = await confirmAction(
-          `Are you sure you want to add user "${name}" (${email}) with role "${role}"?`,
-          "Confirm Add User",
-          "Confirm"
-        );
-        if (!ok) return;
-        const shopsRaw = document.getElementById("new-user-shops").value.trim();
-        const assigned = shopsRaw
-          ? shopsRaw.split(",").map((s) => s.trim()).filter(Boolean)
-          : [];
-        try {
-          await apiRequest("/api/users", {
-            method: "POST",
-            body: JSON.stringify({
-              name,
-              email,
-              password,
-              role,
-              assigned_shops: assigned,
-            }),
-          });
-          e.target.reset();
-          showToast("User account created.");
-          await loadAccessControlData();
-          loadAuditLogs("access", 1);
-        } catch (err) {
-          showToast(err.message, "error");
-        }
-      });
   }
 
   // =========================================================
   // COLLECTIONS & PAYMENTS MODULE
   // =========================================================
-  const COLLECTIONS_STORAGE_KEY = "cft_collections_v1";
-
   function getTodayLocalDateStr() {
     const d = new Date();
     const y = d.getFullYear();
@@ -7737,24 +13262,6 @@
     const hh = String(d.getHours()).padStart(2, "0");
     const mm = String(d.getMinutes()).padStart(2, "0");
     return `${getTodayLocalDateStr()}T${hh}:${mm}`;
-  }
-
-  function loadCollectionsFromStorage() {
-    try {
-      const raw = localStorage.getItem(COLLECTIONS_STORAGE_KEY);
-      const parsed = raw ? JSON.parse(raw) : [];
-      state.collections = Array.isArray(parsed) ? parsed : [];
-    } catch (_e) {
-      state.collections = [];
-    }
-  }
-
-  function saveCollectionsToStorage() {
-    try {
-      localStorage.setItem(COLLECTIONS_STORAGE_KEY, JSON.stringify(state.collections));
-    } catch (_e) {
-      /* noop */
-    }
   }
 
   function getShopBillForCollection(shopId, ym) {
@@ -7879,23 +13386,6 @@
     };
   }
 
-  function allocateWaterfallPaise(amountRupees, dues) {
-    let rem = Math.max(0, toPaise(amountRupees));
-    const eb = Math.min(rem, toPaise(dues.eb)); rem -= eb;
-    const gst = Math.min(rem, toPaise(dues.gst)); rem -= gst;
-    const maint = Math.min(rem, toPaise(dues.maint)); rem -= maint;
-    const rent = Math.min(rem, toPaise(dues.rent)); rem -= rent;
-    const prev = Math.min(rem, toPaise(dues.prev)); rem -= prev;
-    return {
-      eb: fromPaise(eb),
-      gst: fromPaise(gst),
-      maint: fromPaise(maint),
-      rent: fromPaise(rent),
-      prev: fromPaise(prev),
-      credit: fromPaise(rem),
-    };
-  }
-
   function normalizeIsoDate(dateStr) {
     const s = String(dateStr || "").trim();
     const dmy = s.match(/^(\d{2})-(\d{2})-(\d{4})$/);
@@ -7904,30 +13394,22 @@
     return getTodayLocalDateStr();
   }
 
-  async function loadPaymentsFromApi(dateStr = null) {
+  // The collections of the open month. The server sends the MD everything, and everyone else only their own.
+  async function loadMoneyLog() {
+    const month = state.billingMonth;
+    const view = branchView();
+    const isStale = () => month !== state.billingMonth || view !== branchView();
     try {
-      const targetDate = normalizeIsoDate(dateStr || state.colDateFilter || getTodayLocalDateStr());
-      const params = new URLSearchParams();
-      if (targetDate) params.set("date", targetDate);
-      const res = await apiRequest(`${API_BASE}/payments?${params.toString()}`, {
-        cache: "no-store",
-      });
-      const list = Array.isArray(res) ? res : (res?.items || res?.payments || []);
-      if (Array.isArray(list)) {
-        const localOnly = (state.collections || []).filter(
-          (c) => String(c.id || "").startsWith("col_") && !list.some((s) => s.client_ref && s.client_ref === c.client_ref)
-        );
-        const merged = [...list, ...localOnly];
-        state.payments = merged;
-        state.collections = merged;
-        saveCollectionsToStorage();
-        return merged;
-      }
-    } catch (_err) {
-      loadCollectionsFromStorage();
-      state.payments = state.collections || [];
+      const log = await apiRequest(`${API_BASE}/payments/log?month=${encodeURIComponent(month)}`, { cache: "no-store" });
+      if (isStale()) return;
+      state.moneyLog = log;
+      state.moneyLogError = "";
+    } catch (err) {
+      if (isStale()) return;
+      state.moneyLog = null;
+      state.moneyLogError = err.message || "Please try again.";
     }
-    return state.payments || [];
+    renderCollectionsPage();
   }
 
   function updateCollectionLiveTotal() {
@@ -8056,37 +13538,6 @@
     };
   }
 
-  async function syncCollectionToBill(entry, sign = 1) {
-    const ym = (entry.datetime || "").slice(0, 7) || state.billingMonth;
-    const bill = getShopBillForCollection(entry.shop_id, ym);
-    if (!bill) return null;
-
-    const addAccCash = sign * ((entry.rs || 0) + (entry.maint || 0));
-    const addEb = sign * (entry.eb || 0);
-    const addGst = sign * (entry.gst || 0);
-
-    const payload = {
-      paid_acc_and_cash: Math.max(0, Math.round((Number(bill.paid_acc_and_cash || 0) + addAccCash) * 100) / 100),
-      eb_paid_online: Math.max(0, Math.round((Number(bill.eb_paid_online || 0) + addEb) * 100) / 100),
-      paid_gst: Math.max(0, Math.round((Number(bill.paid_gst || 0) + addGst) * 100) / 100),
-    };
-
-    const updated = await apiRequest(
-      `${API_BASE}/bills/${encodeURIComponent(bill.id)}`,
-      {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      }
-    );
-    await loadBills();
-    renderOverview();
-    if (getEffectivePermissions().overview !== "none") {
-      runOverviewReport();
-    }
-    return updated;
-  }
-
   function formatCollectionTime(dtStr) {
     if (!dtStr) return "-";
     const parts = dtStr.split("T");
@@ -8098,87 +13549,28 @@
     return `${h12}:${mm} ${ampm}`;
   }
 
-  function buildCollectionCategorySummary(entry) {
-    const tags = [];
-    if ((entry.eb || 0) > 0) tags.push(`EB ${formatCurrency(entry.eb)}`);
-    if ((entry.gst || 0) > 0) tags.push(`GST ${formatCurrency(entry.gst)}`);
-    if ((entry.maint || 0) > 0) tags.push(`Maint ${formatCurrency(entry.maint)}`);
-    if ((entry.rs || 0) > 0) tags.push(`Rent ${formatCurrency(entry.rs)}`);
-    if ((entry.cash || 0) > 0) tags.push(`Cash Amt ${formatCurrency(entry.cash)}`);
-    if ((entry.prev || 0) > 0) tags.push(`Pending ${formatCurrency(entry.prev)}`);
-    if ((entry.credit || 0) > 0) tags.push(`+ Credit ${formatCurrency(entry.credit)}`);
-    return tags.join(" · ") || "General";
+  function getPaidForText(entry) {
+    const parts = [
+      ["Rent", entry.rs],
+      ["Maintenance", entry.maint],
+      ["GST", entry.gst],
+      ["EB", entry.eb],
+      ["Cash amount", entry.cash],
+      ["Previous pending", entry.prev],
+      ["Credit", entry.credit],
+    ];
+    return parts.filter(([, amount]) => Math.abs(Number(amount || 0)) > 0.004).map(([name]) => name).join(", ") || "Payment";
   }
 
-  function getCollectionSplitItems(entry) {
-    const pp = entry.paid_paise && typeof entry.paid_paise === "object" ? entry.paid_paise : null;
-    const eb = pp ? Number(pp.eb || 0) / 100 : Number(entry.eb || 0);
-    const gst = pp ? Number(pp.gst || 0) / 100 : Number(entry.gst || 0);
-    const maint = pp ? Number(pp.maint || 0) / 100 : Number(entry.maint || 0);
-    const rent = pp ? Number(pp.rent || 0) / 100 : Number(entry.rs || 0);
-    const cash = pp ? Number(pp.cash || 0) / 100 : Number(entry.cash || 0);
-    const prev = pp ? Number(pp.prev || 0) / 100 : Number(entry.prev || 0);
-    const credit = entry.extra_paise !== undefined ? Number(entry.extra_paise || 0) / 100 : Number(entry.credit || 0);
-    const items = [];
-    if (rent > 0) items.push({ key: "Rent", label: "Rent / RS Licensing Fee", amount: rent });
-    if (maint > 0) items.push({ key: "Maint", label: "Maintenance", amount: maint });
-    if (gst > 0) items.push({ key: "GST", label: "GST (18%)", amount: gst });
-    if (eb > 0) items.push({ key: "EB", label: "EB Charges", amount: eb });
-    if (cash > 0) items.push({ key: "Cash Amt", label: "Cash Amount", amount: cash });
-    if (prev > 0) items.push({ key: "Pending", label: "Previous Pending", amount: prev });
-    if (credit > 0) items.push({ key: "+ Credit", label: "Shop Credit", amount: credit });
-    return items;
+  function getPaidHowText(entry) {
+    if (entry.source === "bill") return entry.total < 0 ? "Lowered in the bill" : "Typed in the bill";
+    return entry.payment_mode === "Bank" ? "Bank transfer" : entry.payment_mode || "Cash";
   }
 
-  function buildCollectionCategoryHtml(entry, rowKey) {
-    const items = getCollectionSplitItems(entry);
-    if (items.length === 0) {
-      return `<span class="col-cat-summary-pill">General</span>`;
-    }
-    const primary = items[0];
-    const extraCount = items.length - 1;
-    const pillText = extraCount > 0
-      ? `${primary.key}: ${formatCurrency(primary.amount)} +${extraCount} more`
-      : `${primary.key}: ${formatCurrency(primary.amount)}`;
-    return `<span class="col-cat-summary-pill" tabindex="0" data-col-cat-view-id="${escapeHtml(rowKey)}" aria-label="Category breakdown: ${escapeHtml(pillText)}">${escapeHtml(pillText)}</span>`;
-  }
-
-  function closeCategoryBreakdownPopover() {
-    const pop = document.getElementById("col-cat-popover");
-    if (pop) pop.classList.add("hidden");
-  }
-
-  function openCategoryBreakdownPopover(entry, anchorEl) {
-    const pop = document.getElementById("col-cat-popover");
-    if (!pop || !entry) return;
-    const items = getCollectionSplitItems(entry);
-    const totalAmt = Number(entry.amount ?? entry.total ?? 0);
-    const billRef = entry.installment_label || entry.bill_label || entry.receipt_no || "-";
-    pop.innerHTML = `
-      <div class="col-cat-pop-head">
-        <strong>Category Split</strong>
-        <span>${escapeHtml(billRef)}</span>
-      </div>
-      ${items.map((it) => `
-        <div class="col-cat-pop-row">
-          <span>${escapeHtml(it.label)}</span>
-          <strong>${formatCurrency(it.amount)}</strong>
-        </div>
-      `).join("")}
-      <div class="col-cat-pop-total">
-        <span>Total Paid</span>
-        <strong>${formatCurrency(totalAmt)}</strong>
-      </div>
-    `;
-    pop.classList.remove("hidden");
-    if (anchorEl) {
-      const rect = anchorEl.getBoundingClientRect();
-      const top = Math.min(window.innerHeight - pop.offsetHeight - 16, rect.bottom + 8);
-      const left = Math.min(window.innerWidth - pop.offsetWidth - 16, Math.max(16, rect.left - 40));
-      pop.style.top = `${Math.max(16, top)}px`;
-      pop.style.left = `${left}px`;
-    }
-  }
+  const canCollectMoney = () => getEffectivePermissions().billing === "write";
+  // Only the MD edits a bill, on every page. The server refuses it for everyone else.
+  const canEditBills = () => getAccessRole() === "Owner";
+  const seesAllCollections = () => state.currentUser?.role === "Owner";
 
   function openCollectionDetailModal(entry) {
     if (!entry) return;
@@ -8188,13 +13580,13 @@
 
     const shopNums = entry.shop_numbers || (entry.shop_number ? `Shop ${entry.shop_number}` : "-");
     const billLabel = entry.installment_label || entry.bill_label || "";
-    const modeLabel = entry.method || entry.payment_mode || "Cash";
+    const modeLabel = getPaidHowText(entry);
     const amtVal = Number(entry.amount ?? entry.total ?? 0);
     const remaining =
       entry.balance_after_paise !== undefined
         ? Number(entry.balance_after_paise) / 100
         : (entry.remaining_balance !== undefined ? Number(entry.remaining_balance) : getShopPendingBalance(entry.shop_id));
-    const receiptNo = entry.receipt_no || billLabel || `CFT/RCPT/${String(entry.id || "").slice(-4).toUpperCase()}`;
+    const receiptNo = entry.receipt_no || "";
 
     const pp = entry.paid_paise && typeof entry.paid_paise === "object" ? entry.paid_paise : null;
     const eb = pp ? Number(pp.eb || 0) / 100 : Number(entry.eb || 0);
@@ -8210,7 +13602,7 @@
       metaEl.innerHTML = `
         <span class="wallet-meta-shop-pill">${escapeHtml(shopNums)}</span>
         ${billLabel ? `<span class="col-bill-badge" style="margin-left:0;">${escapeHtml(billLabel)}</span>` : ""}
-        <span class="wallet-meta-month">${escapeHtml(receiptNo)}</span>
+        ${receiptNo ? `<span class="wallet-meta-month">${escapeHtml(receiptNo)}</span>` : ""}
       `;
     }
     if (bodyEl) {
@@ -8240,306 +13632,262 @@
           ${prev > 0 ? `<div class="wallet-breakdown-row"><span class="wallet-row-label">Previous Pending</span><strong class="wallet-row-value">${formatCurrency(prev)}</strong></div>` : ""}
           ${credit > 0 ? `<div class="wallet-breakdown-row"><span class="wallet-row-label">Shop Credit</span><strong class="wallet-row-value" style="color:#059669;">+${formatCurrency(credit)}</strong></div>` : ""}
           ${entry.reference ? `<div class="wallet-breakdown-row"><span class="wallet-row-label">Reference / UTR</span><strong class="wallet-row-value">${escapeHtml(entry.reference)}</strong></div>` : ""}
-          <div class="wallet-breakdown-row"><span class="wallet-row-label">Collected By</span><strong class="wallet-row-value">${escapeHtml(entry.collector || "Staff")}</strong></div>
+          <div class="wallet-breakdown-row"><span class="wallet-row-label">Collected By</span><strong class="wallet-row-value">${escapeHtml(entry.collector || "Not recorded")}</strong></div>
         </div>
+        ${
+          canCollectMoney() && entry.source !== "bill"
+            ? `<button type="button" class="money-delete" data-money-delete="${escapeHtml(entry.id)}">Delete this collection</button>`
+            : ""
+        }
       `;
     }
     openModal("collection-detail-modal");
   }
 
-  function renderQuickCollectShopsGrid() {
-    const grid = document.getElementById("col-shops-quick-grid");
-    if (!grid) return;
+  const COLLECT_SHOPS_PER_PAGE = 8;
+  const MONEY_ROWS_PER_PAGE = 8;
 
-    const statusFilter = state.colShopStatusFilter || "all";
-    const q = (state.colShopSearchQuery || "").trim().toLowerCase();
+  // Whole rupees are shown without .00, so the amounts are easy to read.
+  const plainMoney = (amount) => dashMoney(amount).replace('<span class="dash-paise">.00</span>', "");
 
-    const activeShops = (state.shops || []).filter((s) => (s.agreement_status || "Active") === "Active");
-    const cards = activeShops
+  function getCollectShops() {
+    const query = state.collectSearch.trim().toLowerCase();
+    return (state.shops || [])
+      .filter((shop) => (shop.agreement_status || "Active") === "Active")
       .map((shop) => {
-        const bill = getShopBillForCollection(shop.id, state.billingMonth);
-        const dues = getShopDueBuckets(shop.id);
-        const totalBilled = bill
-          ? Number(bill.monthly_total || 0) + Number(bill.previous_outstandings || 0)
-          : dues.totalPending;
-        const paidAmt = bill ? getBillPaidAmount(bill) : 0;
-        const pendingAmt = bill ? getBillPendingBalance(bill) : dues.totalPending;
-        const pct = totalBilled > 0.01
-          ? Math.min(100, Math.max(0, Math.round((paidAmt / totalBilled) * 100)))
-          : (pendingAmt <= 0.01 && bill ? 100 : 0);
-        let statusKey = "pending";
-        let statusLabel = "Pending";
-        let statusCls = "col-quick-status-pill--pending";
-        if (bill && pendingAmt <= 0.01) {
-          statusKey = "paid";
-          statusLabel = "Paid";
-          statusCls = "col-quick-status-pill--paid";
-        } else if (paidAmt > 0.01 && pendingAmt > 0.01) {
-          statusKey = "partial";
-          statusLabel = "Partially Paid";
-          statusCls = "col-quick-status-pill--partial";
-        }
-        return { shop, dues, totalBilled, paidAmt, pendingAmt, pct, statusKey, statusLabel, statusCls };
+        const bill = (state.bills || []).find((b) => b.shop_id === shop.id && b.billing_month === state.billingMonth);
+        const pending = bill ? getBillPendingBalance(bill) : 0;
+        return { shop, bill, pending, isDue: pending > 0.01 };
       })
-      .filter((item) => {
-        if (statusFilter !== "all" && item.statusKey !== statusFilter) return false;
-        if (q) {
-          const hay = `${item.shop.shop_name || ""} ${(item.shop.shop_numbers || []).join(" ")}`.toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
-        return true;
-      });
+      .filter(({ shop, bill }) => {
+        const matches = bill ? getShopStatusMatches(bill) : {};
+        if (state.collectStatuses.length && !state.collectStatuses.some((status) => matches[status])) return false;
+        return `${shop.shop_name || ""} ${(shop.shop_numbers || []).join(" ")}`.toLowerCase().includes(query);
+      })
+      .sort((a, b) => Math.max(0, b.pending) - Math.max(0, a.pending));
+  }
 
-    if (cards.length === 0) {
-      grid.innerHTML = `<div class="shop-overview-empty">No matching shops for ${escapeHtml(state.billingMonth)}.</div>`;
+  function renderCollectShops() {
+    const shops = getCollectShops();
+    const pageKey = [state.billingMonth, state.collectSearch, ...state.collectStatuses].join("|");
+    if (state.collectPageKey !== pageKey) {
+      state.collectPageKey = pageKey;
+      state.collectPage = 1;
+    }
+    state.collectPage = Math.max(1, Math.min(state.collectPage, Math.ceil(shops.length / COLLECT_SHOPS_PER_PAGE)));
+    renderShopPager("collect-pager", state.collectPage, shops.length, state.collectStatuses, {
+      perPage: COLLECT_SHOPS_PER_PAGE,
+    });
+
+    const canCollect = canCollectMoney();
+    const start = (state.collectPage - 1) * COLLECT_SHOPS_PER_PAGE;
+    document.getElementById("collect-grid").innerHTML =
+      shops
+        .slice(start, start + COLLECT_SHOPS_PER_PAGE)
+        .map(({ shop, bill, pending, isDue }) => {
+          const collects = canCollect && isDue;
+          const name = shop.shop_name || "Shop";
+          const paid = getBillPaidAmount(bill);
+          const label = !bill ? "No bill" : pending < -0.01 ? "Credit" : isDue ? "Pending" : "Paid";
+          const amount = label === "Paid" ? paid : Math.abs(pending);
+          return `
+          <button type="button" class="collect-card" data-collect-shop="${escapeHtml(shop.id)}"${collects ? " data-collects" : ""}
+            aria-label="${escapeHtml(collects ? `Collect money from ${name}, ${formatCurrency(pending)} pending` : `Open the bill of ${name}`)}">
+            <strong title="${escapeHtml(name)}">${escapeHtml(name)}</strong>
+            <span class="collect-card-no">
+              <span>${escapeHtml((shop.shop_numbers || []).join(", ") || "-")}</span>
+              ${isDue && paid > 0.01 ? `<span class="collect-card-paid">${plainMoney(paid)} paid</span>` : ""}
+            </span>
+            <span class="collect-card-foot">
+              <span>
+                <span class="money-label">${label}</span>
+                <span class="dash-money">${bill ? plainMoney(amount) : "-"}</span>
+              </span>
+              ${collects ? `<span class="collect-card-go">Collect</span>` : ""}
+            </span>
+          </button>`;
+        })
+        .join("") ||
+      `<div class="shop-overview-empty">No matching shops for ${escapeHtml(formatMonthFull(state.billingMonth))}.</div>`;
+  }
+
+  // The collections this person may see.
+  function getVisibleCollections() {
+    const items = state.moneyLog?.items || [];
+    return seesAllCollections() ? items : items.filter((item) => item.collector_id === state.currentUser?.id);
+  }
+
+  function getMoneyDayLabel(day) {
+    const date = new Date(`${day}T00:00:00`);
+    if (Number.isNaN(date.getTime())) return "Date not recorded";
+    if (day === getTodayLocalDateStr()) return "Today";
+    return date.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  }
+
+  function getMoneyRows() {
+    const isToday = state.moneyRange === "today" && state.billingMonth === getCurrentYearMonth();
+    const collected = getVisibleCollections().map((entry) => ({
+      id: entry.id,
+      day: (entry.received_at || "").slice(0, 10),
+      time: formatCollectionTime(entry.received_at),
+      shop: entry.shop_name,
+      shopNo: (entry.shop_numbers || []).join(", "),
+      paidFor: getPaidForText(entry),
+      paidHow: getPaidHowText(entry),
+      mode: entry.source === "bill" ? "" : entry.payment_mode,
+      collector: entry.collector || "Not recorded",
+      amount: entry.total,
+    }));
+    const unrecorded = seesAllCollections()
+      ? (state.moneyLog?.unrecorded || []).map((row) => ({
+          id: "",
+          day: "",
+          time: "-",
+          shop: row.shop_name,
+          shopNo: (row.shop_numbers || []).join(", "),
+          paidFor: "Already on the bill",
+          paidHow: "",
+          mode: "",
+          collector: "Not recorded",
+          amount: row.amount,
+        }))
+      : [];
+
+    const query = state.moneySearch.trim().toLowerCase();
+    return [...collected, ...unrecorded].filter((row) => {
+      if (isToday && row.day !== getTodayLocalDateStr()) return false;
+      if (state.moneyModes.length && !state.moneyModes.includes(row.mode)) return false;
+      return `${row.shop} ${row.shopNo} ${row.collector} ${getMoneyDayLabel(row.day)}`.toLowerCase().includes(query);
+    });
+  }
+
+  function renderMoneyTotals() {
+    const totals = seesAllCollections() ? state.moneyLog?.totals : null;
+    document.getElementById("money-top").classList.toggle("hidden", !totals);
+    document.getElementById("money-own-note").classList.toggle("hidden", seesAllCollections());
+    if (!totals) {
+      document.getElementById("money-people").replaceChildren();
       return;
     }
 
-    grid.innerHTML = cards
-      .map(({ shop, totalBilled, paidAmt, pendingAmt, pct, statusLabel, statusCls }, idx) => {
-        const rawNo = (shop.shop_numbers || [])[0] || `Shop ${shop.sno || idx + 1}`;
-        const numMatch = String(rawNo).match(/(\d+)/);
-        const shopCode = numMatch ? `SHOP ${String(numMatch[1]).padStart(2, "0")}` : String(rawNo).toUpperCase();
-        const initials = typeof getShopInitials === "function" ? getShopInitials(shop.shop_name) : String(shop.shop_name || "S").slice(0, 2).toUpperCase();
-        const toneCls = typeof getAvatarToneClass === "function" ? getAvatarToneClass(idx) : "avatar-tone-0";
-        return `
-          <div class="col-shop-quick-card" data-col-quick-shop-id="${escapeHtml(shop.id)}" role="button" tabindex="0">
-            <div class="col-shop-quick-top">
-              <div class="col-shop-quick-left">
-                <span class="col-shop-quick-avatar ${toneCls}">${escapeHtml(initials)}</span>
-                <div class="col-shop-quick-ident">
-                  <span class="col-shop-quick-num">${escapeHtml(shopCode)}</span>
-                  <span class="col-shop-quick-name">${escapeHtml(shop.shop_name || "Shop")}</span>
-                </div>
-              </div>
-              <span class="col-quick-status-pill ${statusCls}">${escapeHtml(statusLabel)}</span>
-            </div>
-            <div class="col-shop-quick-rows">
-              <div class="col-shop-quick-row">
-                <span>Total Billed</span>
-                <strong>${formatCurrency(totalBilled)}</strong>
-              </div>
-              <div class="col-shop-quick-row">
-                <span>Paid Amount</span>
-                <strong class="${paidAmt > 0.01 ? "is-paid-val" : ""}">${formatCurrency(paidAmt)}</strong>
-              </div>
-              <div class="col-shop-quick-progress">
-                <div class="col-shop-quick-track">
-                  <div class="col-shop-quick-fill ${pct >= 100 ? "is-full" : ""}" style="width: ${pct}%;"></div>
-                </div>
-                <span class="col-shop-quick-pct">${pct}%</span>
-              </div>
-            </div>
-            <div class="col-shop-quick-balance-strip">
-              <span>Balance Due</span>
-              <strong class="col-shop-quick-balance-val ${pendingAmt > 0.01 ? "is-due" : ""}">${formatCurrency(pendingAmt)}</strong>
-            </div>
-            <div class="col-shop-quick-actions">
-              <button type="button" class="col-quick-collect-btn" data-col-quick-collect-id="${escapeHtml(shop.id)}">+ Collect Payment</button>
-              <button type="button" class="col-quick-ledger-btn" data-col-view-ledger-id="${escapeHtml(shop.id)}">View Ledger &rarr;</button>
-            </div>
-          </div>
-        `;
-      })
+    const { cash, upi, card = 0, bank, other } = totals.modes;
+    document.getElementById("money-month").textContent = `Collected in ${formatMonthFull(state.billingMonth)}`;
+    document.getElementById("money-total").innerHTML = plainMoney(totals.total);
+    document.getElementById("money-modes").innerHTML = getMoneyModeTexts(cash, upi + card + bank, other, true)
+      .map((text) => `<p>${text}</p>`)
+      .join("");
+
+    const added = totals.people.reduce((sum, person) => sum + Math.max(0, person.amount), 0);
+    document.getElementById("money-people").innerHTML =
+      totals.people
+        .map(
+          ({ name, amount }) => `
+          <li>
+            <span>${escapeHtml(name || "Not recorded")}</span>
+            <span class="money-bar"><i style="width:${added > 0 ? (Math.max(0, amount) / added) * 100 : 0}%"></i></span>
+            <span class="dash-money">${plainMoney(amount)}</span>
+          </li>`
+        )
+        .join("") || `<li class="money-empty">No money collected in this month yet.</li>`;
+  }
+
+  // "Cash 3,000" and so on. Money typed straight into a bill has no payment mode, so it is "Other".
+  function getMoneyModeTexts(cash, digital, other, showZero = false) {
+    return [
+      ["Cash", cash, showZero],
+      ["UPI, card and bank", digital, showZero],
+      ["Other", other, false],
+    ]
+      .filter(([, amount, always]) => always || Math.abs(amount) > 0.004)
+      .map(([name, amount]) => `${name} ${plainMoney(amount)}`);
+  }
+
+  function renderMoneyToday() {
+    const isMd = seesAllCollections();
+    const today = state.moneyLog?.today || { total: 0, cash: 0, digital: 0 };
+    const bills = state.bills || [];
+    const pending = bills.reduce((sum, bill) => sum + getBillPendingBalance(bill), 0);
+    const dueCount = bills.filter((bill) => getBillPendingBalance(bill) > 0.01).length;
+    const dueText = dueCount ? `${dueCount} ${dueCount === 1 ? "shop" : "shops"}` : bills.length ? "All shops have paid" : "No bills yet";
+    const modes = getMoneyModeTexts(today.cash, today.digital, today.total - today.cash - today.digital);
+    document.getElementById("money-today").innerHTML = [
+      ["Still pending", pending, dueText],
+      [isMd ? "Collected today" : "You collected today", today.total, modes.join(", ") || "No payment yet"],
+    ]
+      .map(
+        ([name, amount, note]) =>
+          `<div><dt class="money-label">${name}</dt><dd class="dash-money">${plainMoney(amount)}</dd><dd class="money-label">${note}</dd></div>`
+      )
+      .join("");
+  }
+
+  // One thing at a time: the shops to collect from, or the money log.
+  function renderMoneySwitch() {
+    const isLog = state.moneyShow === "log";
+    document.querySelectorAll("#money-switch [data-money-show]").forEach((btn) => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.moneyShow === state.moneyShow));
+    });
+    ["collect-tools", "collect-section"].forEach((id) => document.getElementById(id).classList.toggle("hidden", isLog));
+    ["money-tools", "money-section"].forEach((id) => document.getElementById(id).classList.toggle("hidden", !isLog));
+  }
+
+  function renderMoneyRows() {
+    const isThisMonth = state.billingMonth === getCurrentYearMonth();
+    document.getElementById("money-range").classList.toggle("hidden", !isThisMonth);
+    document.querySelectorAll("#money-range [data-money-range]").forEach((btn) => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.moneyRange === state.moneyRange));
+    });
+
+    const rows = getMoneyRows();
+    const pageKey = [state.billingMonth, state.moneyRange, state.moneySearch, ...state.moneyModes].join("|");
+    if (state.moneyPageKey !== pageKey) {
+      state.moneyPageKey = pageKey;
+      state.moneyPage = 1;
+    }
+    state.moneyPage = Math.max(1, Math.min(state.moneyPage, Math.ceil(rows.length / MONEY_ROWS_PER_PAGE)));
+    renderShopPager("money-pager", state.moneyPage, rows.length, [], {
+      perPage: MONEY_ROWS_PER_PAGE,
+      noun: "collection",
+    });
+
+    const list = document.getElementById("money-rows");
+    if (rows.length === 0) {
+      const text = state.moneyLogError
+        ? `The money log could not be loaded. ${state.moneyLogError}`
+        : !state.moneyLog
+          ? "Loading the money log..."
+          : state.moneySearch || state.moneyModes.length
+            ? "No collection matches."
+            : `No collections ${isThisMonth && state.moneyRange === "today" ? "today" : `in ${formatMonthFull(state.billingMonth)}`} yet.`;
+      list.innerHTML = `<p class="money-empty">${escapeHtml(text)}</p>`;
+      return;
+    }
+
+    const start = (state.moneyPage - 1) * MONEY_ROWS_PER_PAGE;
+    list.innerHTML = rows
+      .slice(start, start + MONEY_ROWS_PER_PAGE)
+      .map(
+        (row) => `
+          <div class="money-row"${row.id ? ` data-money-row="${escapeHtml(row.id)}"` : ""}>
+            <span class="money-time">${escapeHtml(row.day ? `${getMoneyDayLabel(row.day)}, ${row.time}` : "Not recorded")}</span>
+            <strong>${escapeHtml(row.shop)}</strong>
+            <span class="money-by">${escapeHtml(row.collector)}</span>
+            <span class="money-how">${escapeHtml(row.paidHow || row.paidFor)}</span>
+            <span class="dash-money">${plainMoney(row.amount)}</span>
+            ${row.id ? `<button type="button" class="money-view" data-money-view="${escapeHtml(row.id)}" aria-label="View the payment of ${escapeHtml(row.shop)}">View</button>` : "<span></span>"}
+          </div>`
+      )
       .join("");
   }
 
   function renderCollectionsPage() {
     populateCollectionShopSelect();
-    renderQuickCollectShopsGrid();
-    const dateVal = normalizeIsoDate(state.colDateFilter || getTodayLocalDateStr());
-    const dateInput = document.getElementById("col-date-filter");
-    if (dateInput && dateInput.value !== dateVal) dateInput.value = dateVal;
-
-    const headerDateEl = document.getElementById("col-header-date-label");
-    if (headerDateEl) {
-      headerDateEl.textContent = dateVal === getTodayLocalDateStr() ? "Today" : dateVal;
-    }
-
-    const sourceList = (state.payments && state.payments.length > 0 ? state.payments : state.collections) || [];
-    const dayEntries = sourceList.filter(
-      (c) => c.status !== "void" && (c.received_at || c.datetime || "").slice(0, 10) === dateVal
-    );
-
-    // Include any prior paid Monthly Bills amount not yet tracked in payments collection
-    const paidSumByShop = new Map();
-    sourceList
-      .filter((c) => c.status !== "void")
-      .forEach((c) => {
-        const sid = c.shop_id;
-        paidSumByShop.set(sid, (paidSumByShop.get(sid) || 0) + Number(c.amount ?? c.total ?? 0));
-      });
-    const isViewingToday = dateVal === getTodayLocalDateStr();
-    (state.bills || []).forEach((b) => {
-      const paidAmt = getBillPaidAmount(b);
-      const trackedAmt = paidSumByShop.get(b.shop_id) || 0;
-      const untrackedAmt = Math.round((paidAmt - trackedAmt) * 100) / 100;
-      if (untrackedAmt <= 0.009) return;
-      const billDate = String(b.updated_at || "").slice(0, 10);
-      if (!isViewingToday && billDate !== dateVal) return;
-
-      const shopNumMatch = String((b.shop_numbers || [])[0] || "0").match(/(\d+)/);
-      const shopNumClean = shopNumMatch ? shopNumMatch[1] : "0";
-      dayEntries.push({
-        id: `bill_${b.id}`,
-        shop_id: b.shop_id,
-        shop_name: b.shop_name || "Shop",
-        shop_numbers: (b.shop_numbers || []).join(", ") || "-",
-        shop_number: shopNumClean,
-        installment_label: `Prior Paid`,
-        bill_label: `Prior Paid`,
-        receipt_no: `BILL-${String(b.id || "").slice(-4).toUpperCase()}`,
-        received_at: b.updated_at || `${dateVal}T12:00`,
-        datetime: b.updated_at || `${dateVal}T12:00`,
-        method: "Cash",
-        payment_mode: "Cash",
-        reference: "Synced from Monthly Bills",
-        amount: untrackedAmt,
-        total: untrackedAmt,
-        eb: 0,
-        gst: 0,
-        maint: 0,
-        rs: untrackedAmt,
-        prev: 0,
-        credit: 0,
-        remaining_balance: getBillPendingBalance(b),
-        installment_no: 0,
-        status: "active",
-        _isBillSync: true,
-      });
-    });
-
-    // 4 KPI Cards
-    let totalDay = 0;
-    let cashDay = 0;
-    let cashCount = 0;
-    let upiDay = 0;
-    let upiCount = 0;
-    dayEntries.forEach((c) => {
-      const amt = Number(c.total || c.amount || 0);
-      totalDay += amt;
-      const modeLower = String(c.method || c.payment_mode || "").toLowerCase();
-      if (modeLower === "cash") {
-        cashDay += amt;
-        cashCount += 1;
-      } else {
-        upiDay += amt;
-        upiCount += 1;
-      }
-    });
-
-    const totalPending = (state.bills || []).reduce(
-      (acc, b) => acc + getBillPendingBalance(b),
-      0
-    );
-
-    const kpiTotalEl = document.getElementById("col-kpi-total");
-    const kpiTotalSub = document.getElementById("col-kpi-total-sub");
-    const kpiCashEl = document.getElementById("col-kpi-cash");
-    const kpiCashSub = document.getElementById("col-kpi-cash-sub");
-    const kpiUpiEl = document.getElementById("col-kpi-upi");
-    const kpiUpiSub = document.getElementById("col-kpi-upi-sub");
-    const kpiPendEl = document.getElementById("col-kpi-pending");
-
-    if (kpiTotalEl) kpiTotalEl.textContent = formatCurrency(totalDay);
-    if (kpiTotalSub) kpiTotalSub.textContent = `${dayEntries.length} collection${dayEntries.length === 1 ? "" : "s"}`;
-    if (kpiCashEl) kpiCashEl.textContent = formatCurrency(cashDay);
-    if (kpiCashSub) kpiCashSub.textContent = `${cashCount} cash visit${cashCount === 1 ? "" : "s"} · Ready to deposit`;
-    if (kpiUpiEl) kpiUpiEl.textContent = formatCurrency(upiDay);
-    if (kpiUpiSub) kpiUpiSub.textContent = `${upiCount} verified transfer${upiCount === 1 ? "" : "s"}`;
-    if (kpiPendEl) kpiPendEl.textContent = formatCurrency(totalPending);
-
-    // Filter rows
-    const q = (state.colSearchQuery || "").trim().toLowerCase();
-    const modeFilter = state.colModeFilter || "all";
-    const extraFilter = state.colExtraFilter || "all";
-
-    const filtered = dayEntries.filter((c) => {
-      const modeVal = c.method || c.payment_mode || "Cash";
-      if (modeFilter !== "all" && modeVal !== modeFilter) return false;
-      if (extraFilter === "sent" && !c.mail_sent) return false;
-      if (extraFilter === "unsent" && c.mail_sent) return false;
-      if (extraFilter === "partial" && !c.part_label && !c.installment_no) return false;
-      if (q) {
-        const hay = `${c.shop_name} ${c.shop_numbers} ${c.reference || ""} ${c.collector || ""}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-
-    const tbody = document.getElementById("col-history-tbody");
-    if (!tbody) return;
-    state.visibleCollectionEntries = filtered;
-    if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8" class="empty-cell">No collections logged for ${escapeHtml(dateVal)}.</td></tr>`;
-      return;
-    }
-
-    tbody.innerHTML = filtered
-      .map((c, idx) => {
-        const modeLabel = c.method || c.payment_mode || "Cash";
-        const modeClass =
-          modeLabel === "Cash"
-            ? "col-mode-badge--cash"
-            : modeLabel === "UPI / GPay"
-              ? "col-mode-badge--upi"
-              : "col-mode-badge--bank";
-        const billLabel = c.installment_label || c.bill_label || "";
-        const amtVal = Number(c.amount ?? c.total ?? 0);
-        const remaining =
-          c.balance_after_paise !== undefined
-            ? Number(c.balance_after_paise) / 100
-            : (c.remaining_balance !== undefined ? Number(c.remaining_balance) : getShopPendingBalance(c.shop_id));
-        const receiptNo = c.receipt_no || billLabel || `CFT/RCPT/${String(c.id || "").slice(-4).toUpperCase()}`;
-        const partText = c.installment_no ? `Part ${c.installment_no}` : (c.part_label || "");
-        const canVoid =
-          getEffectivePermissions().billing === "write" ||
-          (state.currentUser && (state.currentUser.role === "Owner" || state.currentUser.role === "Manager"));
-
-        const modeIcon =
-          modeLabel === "Cash"
-            ? `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/></svg>`
-            : modeLabel === "UPI / GPay"
-              ? `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>`
-              : `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M3 10h18"/><path d="M5 6l7-3 7 3"/><path d="M4 10v11"/><path d="M20 10v11"/></svg>`;
-        const rowKey = c.id || c._id || c.client_ref || "";
-        return `
-        <tr class="${c._isBillSync ? "col-row--prior" : ""}" data-col-id="${escapeHtml(rowKey)}">
-          <td><strong>${idx + 1}</strong></td>
-          <td>${escapeHtml(formatCollectionTime(c.received_at || c.datetime))}</td>
-          <td>
-            <div class="col-shop-cell">
-              <strong>${escapeHtml(c.shop_name)}${billLabel ? `<span class="col-bill-badge">${escapeHtml(billLabel)}</span>` : ""}</strong>
-              <span>${escapeHtml(c.shop_numbers || (c.shop_number ? `Shop ${c.shop_number}` : "-"))}</span>
-            </div>
-          </td>
-          <td>${buildCollectionCategoryHtml(c, rowKey)}</td>
-          <td>
-            <span class="col-mode-badge ${modeClass}">${modeIcon}${escapeHtml(modeLabel === "Bank" ? "Bank Transfer" : modeLabel)}</span>
-            ${c.reference ? `<span class="col-due-sub">${escapeHtml(c.reference)}</span>` : ""}
-          </td>
-          <td class="num"><strong>${formatCurrency(amtVal)}</strong></td>
-          <td class="num">
-            <strong>${remaining < 0 ? `Credit ${formatCurrency(Math.abs(remaining))}` : formatCurrency(remaining)}</strong>
-            ${partText ? `<span class="col-due-sub">${escapeHtml(partText)}</span>` : ""}
-          </td>
-          <td class="num">
-            <div class="col-receipt-actions">
-              <span class="col-sent-pill">${escapeHtml(receiptNo)}</span>
-              <button type="button" class="col-view-btn" data-col-view-id="${escapeHtml(rowKey)}" aria-label="View Payment Details">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-                <span>View</span>
-              </button>
-              ${canVoid
-                ? `<button type="button" class="col-del-btn" data-col-del-id="${escapeHtml(rowKey)}" aria-label="Delete Collection" title="Delete &amp; Reverse">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-              </button>`
-                : ""}
-            </div>
-          </td>
-        </tr>`;
-      })
-      .join("");
+    document.getElementById("btn-add-collection").classList.toggle("hidden", !canCollectMoney());
+    renderMoneyTotals();
+    renderMoneyToday();
+    renderMoneySwitch();
+    renderCollectShops();
+    renderMoneyRows();
   }
 
   function extractGpayMetadata(file) {
@@ -8611,144 +13959,56 @@
   }
 
   function initCollectionsControls() {
-    loadCollectionsFromStorage();
-    state.colDateFilter = getTodayLocalDateStr();
-
-    const dateInput = document.getElementById("col-date-filter");
     const dtInput = document.getElementById("col-datetime-input");
-    if (dateInput) dateInput.value = state.colDateFilter;
     if (dtInput) dtInput.value = getCurrentLocalDateTimeStr();
 
-    const shiftColDate = async (delta) => {
-      const cur = state.colDateFilter || getTodayLocalDateStr();
-      const d = new Date(`${cur}T00:00:00Z`);
-      d.setUTCDate(d.getUTCDate() + delta);
-      state.colDateFilter = d.toISOString().slice(0, 10);
-      await loadPaymentsFromApi(state.colDateFilter);
-      renderCollectionsPage();
-    };
-
-    document.getElementById("btn-col-prev-date")?.addEventListener("click", () => shiftColDate(-1));
-    document.getElementById("btn-col-next-date")?.addEventListener("click", () => shiftColDate(1));
-    dateInput?.addEventListener("change", async () => {
-      state.colDateFilter = dateInput.value || getTodayLocalDateStr();
-      await loadPaymentsFromApi(state.colDateFilter);
-      renderCollectionsPage();
-    });
-
-    document.getElementById("col-shops-quick-grid")?.addEventListener("click", (e) => {
-      const ledgerBtn = e.target.closest("[data-col-view-ledger-id]");
-      if (ledgerBtn) {
-        e.stopPropagation();
-        const sid = ledgerBtn.dataset.colViewLedgerId;
-        if (sid) openShopBillingDashboard(sid);
-        return;
-      }
-      const collectBtn = e.target.closest("[data-col-quick-collect-id]");
-      if (collectBtn) {
-        e.stopPropagation();
-        openCollectionRecordModal(collectBtn.dataset.colQuickCollectId || "");
-        return;
-      }
-      const card = e.target.closest("[data-col-quick-shop-id]");
+    // A shop with money pending opens the payment window. A paid shop opens its bill.
+    document.getElementById("collect-grid").addEventListener("click", (e) => {
+      const card = e.target.closest("[data-collect-shop]");
       if (!card) return;
-      openCollectionRecordModal(card.dataset.colQuickShopId || "");
+      if ("collects" in card.dataset) openCollectionRecordModal(card.dataset.collectShop);
+      else openShopBillingDashboard(card.dataset.collectShop).catch((err) => showToast(err.message, "error"));
+    });
+    document.getElementById("btn-add-collection").addEventListener("click", () => openCollectionRecordModal());
+    document.getElementById("collect-search").addEventListener("input", (e) => {
+      state.collectSearch = e.target.value;
+      renderCollectShops();
+    });
+    initShopFilter("collect-filter", (statuses) => {
+      state.collectStatuses = statuses;
+      renderCollectShops();
+    });
+    initShopPager("collect-pager", "collect-section", (page) => {
+      state.collectPage = page;
+      renderCollectShops();
     });
 
-    document.getElementById("col-shop-status-pills")?.addEventListener("click", (e) => {
-      const pill = e.target.closest("[data-col-shop-status]");
-      if (!pill) return;
-      state.colShopStatusFilter = pill.dataset.colShopStatus || "all";
-      document.querySelectorAll("#col-shop-status-pills [data-col-shop-status]").forEach((p) => {
-        p.classList.toggle("active", p === pill);
-      });
-      renderQuickCollectShopsGrid();
+    document.getElementById("money-switch").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-money-show]");
+      if (!btn) return;
+      state.moneyShow = btn.dataset.moneyShow;
+      renderMoneySwitch();
     });
 
-    document.getElementById("col-shop-grid-search")?.addEventListener("input", (e) => {
-      state.colShopSearchQuery = e.target.value || "";
-      renderQuickCollectShopsGrid();
+    document.getElementById("money-search").addEventListener("input", (e) => {
+      state.moneySearch = e.target.value;
+      renderMoneyRows();
     });
-
-    document.getElementById("col-search-input")?.addEventListener("input", (e) => {
-      state.colSearchQuery = e.target.value || "";
-      const histSearch = document.getElementById("col-history-search");
-      if (histSearch && histSearch.value !== state.colSearchQuery) histSearch.value = state.colSearchQuery;
-      renderCollectionsPage();
+    document.getElementById("money-range").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-money-range]");
+      if (!btn) return;
+      state.moneyRange = btn.dataset.moneyRange;
+      renderMoneyRows();
     });
-    document.getElementById("col-history-search")?.addEventListener("input", (e) => {
-      state.colSearchQuery = e.target.value || "";
-      const topSearch = document.getElementById("col-search-input");
-      if (topSearch && topSearch.value !== state.colSearchQuery) topSearch.value = state.colSearchQuery;
-      renderCollectionsPage();
+    initShopFilter("money-filter", (modes) => {
+      state.moneyModes = modes;
+      renderMoneyRows();
     });
-
-    // Extra filter popover
-    const colFilterBtn = document.getElementById("btn-col-filter-toggle");
-    const colFilterPop = document.getElementById("col-filter-popover");
-    if (colFilterBtn && colFilterPop) {
-      colFilterBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        colFilterPop.classList.toggle("hidden");
-      });
-      colFilterPop.querySelectorAll(".eb-filter-opt").forEach((opt) => {
-        opt.addEventListener("click", () => {
-          state.colExtraFilter = opt.dataset.colExtraFilter || "all";
-          colFilterPop.querySelectorAll(".eb-filter-opt").forEach((o) => o.classList.toggle("active", o === opt));
-          colFilterPop.classList.add("hidden");
-          renderCollectionsPage();
-        });
-      });
-      document.addEventListener("click", (e) => {
-        if (!e.target.closest("#col-filter-popover") && !e.target.closest("#btn-col-filter-toggle")) {
-          colFilterPop.classList.add("hidden");
-        }
-      });
-    }
-
-    // Mode filter pills
-    document.querySelectorAll(".col-mode-pill[data-col-mode]").forEach((pill) => {
-      pill.addEventListener("click", () => {
-        state.colModeFilter = pill.dataset.colMode || "all";
-        document.querySelectorAll(".col-mode-pill[data-col-mode]").forEach((p) => p.classList.toggle("active", p === pill));
-        renderCollectionsPage();
-      });
+    initShopPager("money-pager", "money-section", (page) => {
+      state.moneyPage = page;
+      renderMoneyRows();
     });
-
-    // Open Log New Collection modal
-    document.getElementById("btn-col-focus-form")?.addEventListener("click", () => {
-      openCollectionRecordModal();
-    });
-
-    // Export CSV
-    document.getElementById("btn-col-export-csv")?.addEventListener("click", () => {
-      const dateVal = state.colDateFilter || getTodayLocalDateStr();
-      const rows = (state.collections || []).filter((c) => (c.datetime || "").slice(0, 10) === dateVal);
-      if (rows.length === 0) {
-        showToast("No collections to export for this date.", "error");
-        return;
-      }
-      const csvLines = [
-        ["Time", "Shop", "Shop No", "Category", "Payment Mode", "Amount Paid", "Reference", "Remaining Due"].join(","),
-        ...rows.map((c) => [
-          `"${formatCollectionTime(c.datetime)}"`,
-          `"${String(c.shop_name || "").replace(/"/g, '""')}"`,
-          `"${String(c.shop_numbers || "").replace(/"/g, '""')}"`,
-          `"${buildCollectionCategorySummary(c).replace(/"/g, '""')}"`,
-          `"${c.payment_mode}"`,
-          Number(c.total || 0).toFixed(2),
-          `"${String(c.reference || "").replace(/"/g, '""')}"`,
-          getShopPendingBalance(c.shop_id).toFixed(2),
-        ].join(",")),
-      ];
-      const blob = new Blob([csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `collections-${dateVal}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-    });
+    document.getElementById("btn-money-export").addEventListener("click", exportMoneyLog);
 
     // Shop select change
     document.getElementById("col-shop-select")?.addEventListener("change", () => {
@@ -8931,22 +14191,9 @@
         }
       }
 
-      const savedDate = normalizeIsoDate((savedEntry.received_at || savedEntry.datetime || dtVal).slice(0, 10));
-      state.colDateFilter = savedDate;
-      state.colModeFilter = "all";
-      document.querySelectorAll(".col-mode-pill[data-col-mode]").forEach((p) => {
-        p.classList.toggle("active", p.dataset.colMode === "all");
-      });
-      const dateFilterEl = document.getElementById("col-date-filter");
-      if (dateFilterEl) dateFilterEl.value = savedDate;
-
-      const nextList = [savedEntry, ...(state.payments || state.collections || [])];
-      state.payments = nextList;
-      state.collections = nextList;
-      saveCollectionsToStorage();
       state.isCollectionDirty = false;
 
-      // Reset form inputs and immediately render Collection History + KPIs + Dashboard
+      // Reset the form and show the new balance at once
       ["col-amount-received", "col-cat-rs", "col-cat-eb", "col-cat-gst", "col-cat-maint", "col-ref-input"].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.value = "";
@@ -8956,169 +14203,85 @@
       closeModal("collection-record-modal");
       renderOverview();
       renderCollectionsPage();
-      showToast(`${savedEntry.installment_label || savedEntry.bill_label || "Collection"} (${formatCurrency(total)}) saved to Collection History`);
+      showToast(`${savedEntry.installment_label || savedEntry.bill_label || "Collection"} (${formatCurrency(total)}) saved in the money log`);
 
       // Background sync with server
-      Promise.all([loadBills(), loadPaymentsFromApi(savedDate)]).then(() => {
+      Promise.all([loadBills(), loadMoneyLog()]).then(() => {
         renderOverview();
-        if (getEffectivePermissions().overview !== "none") {
-          runOverviewReport();
-        }
         renderCollectionsPage();
       });
     });
 
-    let catHoverTimer = null;
-    const cancelCatClose = () => {
-      if (catHoverTimer) {
-        clearTimeout(catHoverTimer);
-        catHoverTimer = null;
-      }
-    };
-    const scheduleCatClose = () => {
-      cancelCatClose();
-      catHoverTimer = setTimeout(() => {
-        closeCategoryBreakdownPopover();
-      }, 180);
-    };
-
-    const tbodyEl = document.getElementById("col-history-tbody");
-    const catPopEl = document.getElementById("col-cat-popover");
-
-    tbodyEl?.addEventListener("mouseover", (e) => {
-      const pill = e.target.closest("[data-col-cat-view-id]");
-      if (!pill) return;
-      cancelCatClose();
-      const viewId = pill.dataset.colCatViewId;
-      const entry = (state.visibleCollectionEntries || []).find(
-        (c) => (c.id || c._id || c.client_ref || "") === viewId
-      );
-      if (entry) openCategoryBreakdownPopover(entry, pill);
-    });
-    tbodyEl?.addEventListener("mouseout", (e) => {
-      const pill = e.target.closest("[data-col-cat-view-id]");
-      if (pill && !pill.contains(e.relatedTarget)) {
-        scheduleCatClose();
-      }
-    });
-    tbodyEl?.addEventListener("focusin", (e) => {
-      const pill = e.target.closest("[data-col-cat-view-id]");
-      if (!pill) return;
-      cancelCatClose();
-      const viewId = pill.dataset.colCatViewId;
-      const entry = (state.visibleCollectionEntries || []).find(
-        (c) => (c.id || c._id || c.client_ref || "") === viewId
-      );
-      if (entry) openCategoryBreakdownPopover(entry, pill);
-    });
-    tbodyEl?.addEventListener("focusout", (e) => {
-      const pill = e.target.closest("[data-col-cat-view-id]");
-      if (pill) scheduleCatClose();
-    });
-    catPopEl?.addEventListener("mouseenter", cancelCatClose);
-    catPopEl?.addEventListener("mouseleave", scheduleCatClose);
-
-    // History table delegated View & Void/Delete
-    tbodyEl?.addEventListener("click", async (e) => {
-      const catViewBtn = e.target.closest("[data-col-cat-view-id]");
-      if (catViewBtn) {
-        e.stopPropagation();
-        cancelCatClose();
-        const viewId = catViewBtn.dataset.colCatViewId;
-        const entry = (state.visibleCollectionEntries || []).find(
-          (c) => (c.id || c._id || c.client_ref || "") === viewId
-        );
-        if (entry) openCategoryBreakdownPopover(entry, catViewBtn);
-        return;
-      }
-      const viewBtn = e.target.closest("[data-col-view-id]");
-      if (viewBtn) {
-        const viewId = viewBtn.dataset.colViewId;
-        const entry = (state.visibleCollectionEntries || []).find(
-          (c) => (c.id || c._id || c.client_ref || "") === viewId
-        );
-        if (entry) openCollectionDetailModal(entry);
-        return;
-      }
-      const delBtn = e.target.closest("[data-col-del-id]");
-      if (delBtn) {
-        const colId = delBtn.dataset.colDelId;
-        const pool = [
-          ...(state.visibleCollectionEntries || []),
-          ...(state.payments || []),
-          ...(state.collections || []),
-        ];
-        const entry = pool.find((c) => String(c.id || c._id || "") === String(colId));
-        if (!entry) return;
-        const amtVal = Number(entry.amount ?? entry.total ?? 0);
-        const label = entry.installment_label || entry.bill_label || entry.shop_name;
-        const ok = await confirmAction(
-          `Delete this ${formatCurrency(amtVal)} collection (${label}) and reverse its payment from Monthly Bills?`,
-          "Confirm Delete Collection",
-          "Confirm"
-        );
-        if (!ok) return;
-        try {
-          if (entry._isBillSync || String(colId).startsWith("bill_")) {
-            const billId = String(colId).replace(/^bill_/, "");
-            const bill = (state.bills || []).find((b) => b.id === billId);
-            if (bill) {
-              let remSub = amtVal;
-              const ac = Number(bill.paid_acc_and_cash || 0);
-              const subAc = Math.min(remSub, ac);
-              remSub = Math.round((remSub - subAc) * 100) / 100;
-              const gp = Number(bill.paid_gst || 0);
-              const subGp = Math.min(remSub, gp);
-              remSub = Math.round((remSub - subGp) * 100) / 100;
-              const ep = Number(bill.eb_paid_online || 0);
-              const subEp = Math.min(remSub, ep);
-              await apiRequest(`${API_BASE}/bills/${encodeURIComponent(bill.id)}`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  paid_acc_and_cash: Math.max(0, Math.round((ac - subAc) * 100) / 100),
-                  paid_gst: Math.max(0, Math.round((gp - subGp) * 100) / 100),
-                  eb_paid_online: Math.max(0, Math.round((ep - subEp) * 100) / 100),
-                }),
-              });
-            }
-          } else if (colId && !String(colId).startsWith("col_")) {
-            await apiRequest(`${API_BASE}/payments/${encodeURIComponent(colId)}`, {
-              method: "DELETE",
-            });
-          } else {
-            await syncCollectionToBill(entry, -1);
-          }
-          state.payments = (state.payments || []).filter((c) => String(c.id || c._id || "") !== String(colId));
-          state.collections = (state.collections || []).filter((c) => String(c.id || c._id || "") !== String(colId));
-          saveCollectionsToStorage();
-          await Promise.all([loadBills(), loadPaymentsFromApi(state.colDateFilter)]);
-          renderOverview();
-          if (getEffectivePermissions().overview !== "none") {
-            runOverviewReport();
-          }
-          renderCollectionsPage();
-          showToast("Collection deleted and Monthly Bills reversed.");
-        } catch (err) {
-          showToast(err.message || "Failed to reverse collection.", "error");
-        }
-      }
+    document.getElementById("money-rows").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-money-view]");
+      const entry = btn && getVisibleCollections().find((item) => item.id === btn.dataset.moneyView);
+      if (entry) openCollectionDetailModal(entry);
     });
 
-    document.addEventListener("click", (e) => {
-      if (!e.target.closest("#col-cat-popover") && !e.target.closest("[data-col-cat-view-id]")) {
-        closeCategoryBreakdownPopover();
-      }
-    });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeCategoryBreakdownPopover();
+    document.getElementById("col-detail-body").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-money-delete]");
+      const entry = btn && getVisibleCollections().find((item) => item.id === btn.dataset.moneyDelete);
+      if (entry) deleteCollection(entry);
     });
   }
 
+  async function deleteCollection(entry) {
+    closeModal("collection-detail-modal");
+    const ok = await confirmAction(
+      `Delete the ${formatCurrency(entry.total)} collected from ${entry.shop_name} and take it off the bill?`,
+      "Delete collection",
+      "Delete"
+    );
+    if (!ok) return;
+    const row = document.querySelector(`[data-money-row="${CSS.escape(entry.id)}"]`);
+    try {
+      await deleteWithDustbin(row ? [row] : [], () =>
+        apiRequest(`${API_BASE}/payments/${encodeURIComponent(entry.id)}`, { method: "DELETE", showLoader: false })
+      );
+      await Promise.all([loadBills(), loadMoneyLog()]);
+      renderOverview();
+      renderCollectionsPage();
+      showToast("Collection deleted and taken off the bill.");
+    } catch (err) {
+      showToast(err.message || "The collection was not deleted.", "error");
+    }
+  }
 
+  // The rows on the screen (all pages), with the same search and filter.
+  function exportMoneyLog() {
+    const rows = getMoneyRows();
+    if (rows.length === 0) {
+      showToast("There are no collections to download.", "error");
+      return;
+    }
+    // A leading = + - @ would run as a formula in Excel.
+    const cell = (value) => `"${String(value ?? "").replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
+    const lines = [
+      ["Date", "Time", "Shop", "Shop number", "Paid for", "Paid by", "Collected by", "Amount"].map(cell).join(","),
+      ...rows.map((row) =>
+        [
+          ...[row.day, row.day ? row.time : "", row.shop, row.shopNo, row.paidFor, row.paidHow, row.collector].map(cell),
+          Number(row.amount || 0).toFixed(2),
+        ].join(",")
+      ),
+    ];
+    const url = URL.createObjectURL(new Blob(["\ufeff", lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `money-log-${state.billingMonth}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
 
   document.addEventListener("DOMContentLoaded", async () => {
     initAuthAndAccessControls();
+    initVacateNotices();
+    initDashboardShopList();
+    initBillList();
+    initDashTip();
+    initDashCharges();
+    initShopPanel();
+    initShopGraph();
     initThemeToggle();
     initMonthControls();
     initTabs();
@@ -9131,6 +14294,7 @@
     initEbControls();
     initBillingControls();
     initCollectionsControls();
+    initLiveEnquiries();
 
     if (!state.authToken) {
       showLoginView();

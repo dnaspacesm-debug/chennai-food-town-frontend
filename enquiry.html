@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Enquiry form, Chennai Food Town</title>
+  <meta name="description" content="Open your shop in Chennai Food Town. Send us your menu and your details." />
+  <!-- Every customer has an own link, so search engines and other websites must not get it. -->
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="theme-color" content="#ff0000" />
+  <meta property="og:title" content="Your enquiry form for Chennai Food Town" />
+  <meta property="og:description" content="Send us your menu and your details." />
+  <link rel="icon" href="./enquiry-logo.png?v=20261229r" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./enquiry.css?v=20261229r" />
+</head>
+
+<body data-screen="loading">
+  <header class="brand">
+    <svg class="brand-arcs-phone" viewBox="0 0 390 232" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M80 150a118 118 0 0 1 24-104M307 98a118 118 0 0 1-14 84M53 116a142 142 0 0 0 10 60M335 150a142 142 0 0 0-14-96"/></svg>
+    <svg class="brand-arcs-computer" viewBox="0 0 500 768" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" aria-hidden="true"><path d="M48 260a218 218 0 0 1 170-94M444 356a218 218 0 0 1-76 194M10 480a242 242 0 0 0 150 140M300 152a242 242 0 0 1 126 86"/></svg>
+    <img src="./enquiry-logo.png?v=20261229r" width="440" height="440" alt="Chennai Food Town" />
+    <p class="brand-step"><strong>Chennai Food Town</strong><span data-step-text></span></p>
+  </header>
+
+  <main>
+    <section data-screen-name="loading" role="status">
+      <i class="turning" aria-hidden="true"></i>
+      <p class="sub">Opening your form</p>
+    </section>
+
+    <section data-screen-name="problem" hidden>
+      <h1 tabindex="-1">This form cannot be opened</h1>
+      <p class="sub" id="problem-text"></p>
+      <button type="button" id="btn-try-again" class="button">Try again</button>
+    </section>
+
+    <section data-screen-name="start" hidden>
+      <h1 tabindex="-1">Open your shop in Food Town</h1>
+      <p class="place" id="place"></p>
+      <h2 class="label">Your menu</h2>
+      <div class="ways">
+        <button type="button" id="btn-photo">
+          <i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/></svg></i>
+          <span><strong>Add a photo</strong><small id="photo-way-text">We read the foods from it</small></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+        <button type="button" id="btn-type">
+          <i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4"/></svg></i>
+          <span><strong>Type the menu</strong><small>Enter the foods yourself</small></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+      </div>
+      <p id="start-message" class="error" role="alert"></p>
+    </section>
+
+    <section data-screen-name="foods" hidden>
+      <h1 tabindex="-1" id="foods-title">Type your menu</h1>
+      <p class="step-text" data-step-text></p>
+      <div id="foods-body">
+        <div id="photo-box" class="photo-box" hidden>
+          <img id="photo-image" alt="Your menu" />
+          <p id="photo-reading" role="status"><span class="drop-dots" aria-hidden="true"><i></i><i></i><i></i></span><strong>Reading your menu</strong><small>Please wait a few seconds. We are finding your foods.</small></p>
+          <button type="button" id="btn-change-photo">Change photo</button>
+        </div>
+        <div>
+          <p id="photo-note" class="note" role="status" hidden></p>
+          <div id="food-entry" class="food-entry">
+            <label for="food-input" class="hidden-text">Food</label>
+            <input type="text" id="food-input" maxlength="200" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="Type a food, such as idli" role="combobox" aria-expanded="false" aria-controls="food-list" aria-autocomplete="list" />
+            <button type="button" id="btn-add-food" class="button">Add</button>
+            <div id="food-list" role="listbox" aria-label="Foods" hidden></div>
+          </div>
+          <h2 class="label" id="foods-label" hidden>Your foods</h2>
+          <ul id="foods"></ul>
+          <button type="button" id="btn-more-food" class="more" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a food
+          </button>
+        </div>
+      </div>
+      <p id="available-note" class="note" role="status" hidden></p>
+      <p id="foods-message" class="error" role="alert"></p>
+      <div class="buttons">
+        <button type="button" class="button is-light" data-back>Back</button>
+        <button type="button" id="btn-next" class="button">Next</button>
+      </div>
+    </section>
+
+    <section data-screen-name="shops" hidden>
+      <h1 tabindex="-1">Choose a shop</h1>
+      <p class="step-text" data-step-text></p>
+      <p class="hint" id="shops-text"></p>
+      <div id="shops" class="shops" role="radiogroup" aria-label="Shop"></div>
+      <p id="shops-message" class="error" role="alert"></p>
+      <div class="buttons">
+        <button type="button" class="button is-light" data-back>Back</button>
+        <button type="button" id="btn-shop-next" class="button">Next</button>
+      </div>
+    </section>
+
+    <section data-screen-name="details" hidden>
+      <h1 tabindex="-1">Your details</h1>
+      <p class="step-text" data-step-text></p>
+      <p class="hint">Only your name and phone number are needed. With your email we can write to you.</p>
+      <form id="details" novalidate>
+        <label>Your name<input name="name" maxlength="80" autocomplete="name" required /></label>
+        <label>Phone number<input name="phone" type="tel" maxlength="20" autocomplete="tel" required /></label>
+        <label>Email<input name="email" type="email" maxlength="120" autocomplete="email" /></label>
+        <label>Shop name<input name="shop_name" maxlength="80" autocomplete="organization" /></label>
+        <label>When do you want to start?<input name="start_date" type="date" /></label>
+        <p id="details-message" class="error" role="alert"></p>
+        <div class="buttons">
+          <button type="button" class="button is-light" data-back>Back</button>
+          <button type="submit" id="btn-send" class="button">Send enquiry</button>
+        </div>
+      </form>
+    </section>
+
+    <section data-screen-name="sent" hidden>
+      <i class="tick" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></i>
+      <h1 tabindex="-1">Enquiry sent</h1>
+      <p class="sub" id="sent-text"></p>
+      <dl id="sent-details"></dl>
+    </section>
+
+    <section data-screen-name="used" hidden>
+      <i class="tick" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></i>
+      <h1 tabindex="-1">You have already sent your enquiry</h1>
+      <p class="sub" id="used-text"></p>
+    </section>
+
+    <input type="file" id="photo-file" accept="image/*" hidden />
+    <noscript><p class="sub">Please switch on JavaScript in your browser to open the form.</p></noscript>
+  </main>
+
+  <script>
+    window.API_BASE_URL =
+      window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1"
+        ? "http://127.0.0.1:8000"
+        : window.location.port === "8000" // A test on a phone: the backend gives the form itself.
+        ? window.location.origin
+        : "https://chennai-food-town-backend.vercel.app";
+  </script>
+  <script src="./food-search.js?v=20261229r"></script>
+  <script src="./menu-photo.js?v=20261229r"></script>
+  <script src="./enquiry.js?v=20261229r"></script>
+</body>
+
+</html>

@@ -8,9 +8,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261223c" />
+  <link rel="stylesheet" href="./styles.css?v=20261229r" />
+  <link rel="stylesheet" href="./dashboard-clean.css?v=20261229r" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
 </head>
@@ -191,17 +192,18 @@
   </div>
 
   <!-- AUTHENTICATED APP SHELL -->
-  <div id="app-main-shell" class="hidden">
+  <div id="app-main-shell" class="hidden is-clean is-dashboard">
     <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
 
-    <button type="button" id="btn-sidebar-open-logo" class="floating-sidebar-logo-btn" data-tooltip="Open Menu" aria-label="Open Menu">
+    <button type="button" id="btn-sidebar-open-logo" class="floating-sidebar-logo-btn" title="Show menu" aria-label="Show menu">
       <img src="./logo.jpg" alt="Chennai Food Town" class="floating-sidebar-logo-img" />
     </button>
 
+    <button type="button" id="btn-sidebar-toggle" class="sidebar-toggle-btn" aria-controls="app-sidebar" aria-expanded="true" aria-label="Close menu" title="Close menu">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
+
     <aside id="app-sidebar" class="exec-sidebar" aria-label="Workspace Navigation">
-      <button type="button" id="btn-sidebar-collapse" class="exec-sidebar-collapse-btn" aria-label="Collapse Sidebar" title="Collapse Sidebar">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
-      </button>
       <div class="exec-sidebar-brand">
         <img src="./logo.jpg" alt="Chennai Food Town" class="exec-sidebar-logo" />
         <h1 class="exec-sidebar-title">Chennai Food Town</h1>
@@ -231,35 +233,45 @@
           <span>Shops</span>
           <span class="exec-nav-count" id="sidebar-shops-count">0</span>
         </button>
+        <button type="button" class="nav-tab exec-nav-link hidden" data-tab="settlement">
+          <svg class="exec-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.2V12l3.2 2"/></svg>
+          <span>Settlement</span>
+          <span class="exec-nav-count hidden" id="sidebar-settlement-count">0</span>
+        </button>
+        <button type="button" class="nav-tab exec-nav-link" data-tab="enquiries">
+          <svg class="exec-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5z"/><path d="M9.8 9.5a2.3 2.3 0 0 1 4.4.8c0 1.5-2.2 1.9-2.2 3.2M12 16h.01"/></svg>
+          <span>Enquiries</span>
+          <span class="exec-nav-count is-new hidden" id="sidebar-enquiries-count">0</span>
+        </button>
+        <button type="button" class="nav-tab exec-nav-link" data-tab="shop-history">
+          <svg class="exec-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.3"/><path d="M3.5 3.8v4.5H8M12 7.5V12l3 2"/></svg>
+          <span>Shop History</span>
+        </button>
         <button type="button" class="nav-tab exec-nav-link hidden" data-tab="access">
           <svg class="exec-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           <span>Access</span>
         </button>
       </nav>
 
-      <div class="exec-sidebar-heritage sidebar-skyline-3d" aria-hidden="true">
-        <div class="sidebar-skyline-stage">
-          <img src="./Chennai%20Skyline%20with%20South%20Indian%20Breakfast.png" alt="Chennai Skyline with South Indian Breakfast" class="sidebar-skyline-img" />
-
-          <!-- Subtle wind-swaying coconut palm overlay (left) -->
-          <svg class="skyline-palm-breeze" viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M28 32C20 26 12 28 8 33M28 32C21 22 14 20 8 23M28 32C28 21 33 16 40 15M28 32C37 25 44 26 49 32" stroke="rgba(101, 130, 52, 0.35)" stroke-width="1.6" stroke-linecap="round"/>
-          </svg>
-
-          <!-- Warm rising steam wisps above filter coffee & breakfast (right-center) -->
-          <div class="skyline-steam-layer">
-            <span class="skyline-steam-wisp skyline-steam-wisp--1"></span>
-            <span class="skyline-steam-wisp skyline-steam-wisp--2"></span>
-            <span class="skyline-steam-wisp skyline-steam-wisp--3"></span>
+      <div class="exec-sidebar-foot">
+        <div class="exec-account">
+          <div class="exec-user-chip">
+            <span id="session-user-avatar" class="exec-avatar">M</span>
+            <span class="exec-user-text">
+              <span id="session-user-name" class="exec-user-label">-</span>
+              <span id="session-role-badge" class="exec-role-sub hidden">-</span>
+              <button type="button" id="btn-branch-switch" class="branch-pick hidden" aria-haspopup="true" aria-expanded="false" aria-controls="branch-switch"></button>
+            </span>
           </div>
-
-          <!-- Continuously gliding terracotta birds across the golden sun -->
-          <div class="skyline-birds-layer">
-            <svg class="skyline-bird skyline-bird--1" viewBox="0 0 24 12" fill="none"><path d="M2 8Q7 2 12 7Q17 2 22 8" stroke="#B45309" stroke-width="1.8" stroke-linecap="round"/></svg>
-            <svg class="skyline-bird skyline-bird--2" viewBox="0 0 24 12" fill="none"><path d="M2 8Q7 2 12 7Q17 2 22 8" stroke="#9A3412" stroke-width="1.7" stroke-linecap="round"/></svg>
-            <svg class="skyline-bird skyline-bird--3" viewBox="0 0 24 12" fill="none"><path d="M2 8Q7 2 12 7Q17 2 22 8" stroke="#C2410C" stroke-width="1.6" stroke-linecap="round"/></svg>
-            <svg class="skyline-bird skyline-bird--4" viewBox="0 0 24 12" fill="none"><path d="M2 8Q7 2 12 7Q17 2 22 8" stroke="#B45309" stroke-width="1.5" stroke-linecap="round"/></svg>
-          </div>
+          <button type="button" id="btn-logout" class="exec-logout-btn" title="Sign Out" aria-label="Sign Out">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+          </button>
+          <div id="branch-switch" class="drop-menu branch-menu hidden" role="group" aria-label="Branch"></div>
         </div>
       </div>
     </aside>
@@ -283,6 +295,7 @@
               <button type="button" id="btn-report-month-label" class="report-stepper-label" aria-haspopup="true" aria-expanded="false">
                 <svg class="pill-leading-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
                 <span id="report-month-label-text">-</span>
+                <span id="report-month-label-long" class="report-month-long"></span>
               </button>
               <button type="button" id="btn-report-next-month" class="report-stepper-btn" title="Next Month" aria-label="Next Month">&rsaquo;</button>
             </div>
@@ -299,31 +312,32 @@
             </div>
           </div>
           <input type="month" id="global-billing-month" class="hidden" aria-label="Check EB and Rent for Month" />
-          <div class="exec-preview-pill">
-            <svg class="exec-preview-eye" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-            <select id="preview-role-select" class="exec-preview-select hidden" title="Preview UI as role"
-              aria-label="Preview as role">
-              <option value="">Preview</option>
-              <option value="Owner">Preview: MD</option>
-              <option value="Manager">Preview: Manager</option>
-              <option value="Finance Team">Preview: Finance Team</option>
-              <option value="Store Manager">Preview: Store Manager</option>
-              <option value="Store Incharge">Preview: Store Incharge</option>
-            </select>
+          <label class="bill-search">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+            <input type="search" id="bill-search-input" placeholder="Search shop name or number" aria-label="Search monthly bills" autocomplete="off" />
+          </label>
+          <label class="bill-search shops-search">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+            <input type="search" id="shop-search-input" placeholder="Search shop name or number" aria-label="Search shops" autocomplete="off" />
+          </label>
+          <div class="settle-drop">
+            <button type="button" id="btn-settlement-month" class="settle-pill settle-month" aria-haspopup="true" aria-expanded="false" aria-controls="settlement-months"><svg class="settle-calendar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg><span id="settlement-month-label"></span><svg class="drop-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <div id="settlement-months" class="drop-menu hidden" role="group" aria-label="Month"></div>
           </div>
-          <div class="exec-user-chip">
-            <span id="session-user-avatar" class="exec-avatar">M</span>
-            <span id="session-user-name" class="exec-user-label">-</span>
-            <span id="session-role-badge" class="exec-role-sub hidden">-</span>
+          <div id="settlement-unsettled" class="settle-drop hidden">
+            <button type="button" id="btn-settlement-unsettled" class="settle-pill" aria-haspopup="true" aria-expanded="false" aria-controls="settlement-unsettled-months">Not settled<b id="settlement-unsettled-count"></b><svg class="drop-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <div id="settlement-unsettled-months" class="drop-menu hidden" role="group" aria-label="Earlier months that are not settled"></div>
           </div>
-          <button type="button" id="btn-logout" class="exec-logout-btn" title="Sign Out" aria-label="Sign Out">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-              stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-              <polyline points="16 17 21 12 16 7" />
-              <line x1="21" y1="12" x2="9" y2="12" />
-            </svg>
-          </button>
+          <label class="bill-search settle-search">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+            <input type="search" id="settlement-search-input" placeholder="Search shop name or number" aria-label="Search settlements" autocomplete="off" />
+          </label>
+          <div id="vacate-notice-wrap" class="vacate-notice-wrap hidden">
+            <button type="button" id="btn-vacate-notice" class="vacate-notice-btn" title="Available shops and enquiries" aria-label="Notifications" aria-expanded="false" aria-haspopup="dialog" aria-controls="vacate-notice-drawer">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              <span id="vacate-notice-count" class="vacate-notice-count hidden">0</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -333,46 +347,8 @@
 
       <!-- TAB 1: EXECUTIVE DASHBOARD -->
       <section id="tab-overview" class="tab-panel active">
-        <div class="exec-kpi-grid">
-          <article class="pastel-kpi-card pastel-kpi--pink">
-            <div class="pastel-kpi-row">
-              <span class="pastel-icon-badge pastel-icon-badge--lg pastel-icon--pink">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-              </span>
-              <div class="pastel-kpi-body">
-                <span class="kpi-label">Monthly Revenue</span>
-                <strong class="kpi-value num" id="kpi-monthly-billed">₹0.00</strong>
-              </div>
-            </div>
-            <svg class="pastel-wave-svg" viewBox="0 0 160 72" fill="none" aria-hidden="true"><path d="M0 54C34 52 46 22 86 30C122 38 134 10 160 14V72H0V54Z" fill="rgba(225,29,72,0.09)"/><path d="M24 66C56 58 74 34 108 42C134 48 144 26 160 28V72H24V66Z" fill="rgba(225,29,72,0.06)"/></svg>
-          </article>
-
-          <article class="pastel-kpi-card pastel-kpi--mint">
-            <div class="pastel-kpi-row">
-              <span class="pastel-icon-badge pastel-icon-badge--lg pastel-icon--mint">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
-              </span>
-              <div class="pastel-kpi-body">
-                <span class="kpi-label">Collected</span>
-                <strong class="kpi-value num" id="kpi-collected-amount">₹0.00</strong>
-              </div>
-            </div>
-            <svg class="pastel-wave-svg" viewBox="0 0 160 72" fill="none" aria-hidden="true"><path d="M0 54C38 48 56 22 94 32C126 40 136 14 160 18V72H0V54Z" fill="rgba(16,185,129,0.11)"/><path d="M20 66C58 58 78 36 114 44C138 49 148 28 160 32V72H20V66Z" fill="rgba(16,185,129,0.07)"/></svg>
-          </article>
-
-          <article class="pastel-kpi-card pastel-kpi--amber">
-            <div class="pastel-kpi-row">
-              <span class="pastel-icon-badge pastel-icon-badge--lg pastel-icon--amber">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-              </span>
-              <div class="pastel-kpi-body">
-                <span class="kpi-label">Pending Balance</span>
-                <strong class="kpi-value kpi-value-crimson num" id="kpi-total-balance">₹0.00</strong>
-              </div>
-            </div>
-            <svg class="pastel-wave-svg" viewBox="0 0 160 72" fill="none" aria-hidden="true"><path d="M0 50C36 56 54 24 92 34C124 42 134 12 160 16V72H0V50Z" fill="rgba(245,158,11,0.12)"/><path d="M22 66C60 60 80 38 116 46C140 52 148 30 160 34V72H22V66Z" fill="rgba(245,158,11,0.07)"/></svg>
-          </article>
-        </div>
+        <div id="dash-boxes" class="dash-boxes"></div>
+        <div id="dash-branches" class="dash-branches hidden"></div>
 
         <div id="overview-alerts-banner" class="alert-banner hidden">
           <div class="alert-banner-header">
@@ -392,220 +368,256 @@
           <ul id="overview-warnings-list" class="banner-list"></ul>
         </div>
 
-        <!-- ROW 2: DETAILED BREAKDOWN (4 EQUAL COLUMNS) -->
-        <div class="exec-kpi-grid-4">
-          <article class="pastel-kpi-card pastel-kpi--indigo">
-            <div class="pastel-kpi-row">
-              <span class="pastel-icon-badge pastel-icon-badge--md pastel-icon--indigo">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="9" y1="22" x2="9" y2="12"/><line x1="15" y1="22" x2="15" y2="12"/><line x1="9" y1="12" x2="15" y2="12"/></svg>
-              </span>
-              <div class="pastel-kpi-body">
-                <span class="kpi-label">Total RS Fee</span>
-                <strong class="kpi-value kpi-value--md num" id="rep-rs">₹0.00</strong>
-                <span class="kpi-sub">Rent &amp; revenue share</span>
-              </div>
-            </div>
-            <svg class="pastel-wave-svg" viewBox="0 0 160 72" fill="none" aria-hidden="true"><path d="M0 54C32 50 48 24 84 32C120 40 132 12 160 16V72H0V54Z" fill="rgba(79,70,229,0.09)"/></svg>
-          </article>
-
-          <article class="pastel-kpi-card pastel-kpi--cyan">
-            <div class="pastel-kpi-row">
-              <span class="pastel-icon-badge pastel-icon-badge--md pastel-icon--cyan">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-              </span>
-              <div class="pastel-kpi-body">
-                <span class="kpi-label">Total Maintenance</span>
-                <strong class="kpi-value kpi-value--md num" id="rep-maint">₹0.00</strong>
-                <span class="kpi-sub">CAM &amp; facility charges</span>
-              </div>
-            </div>
-            <svg class="pastel-wave-svg" viewBox="0 0 160 72" fill="none" aria-hidden="true"><path d="M0 52C36 48 52 24 88 32C122 38 134 14 160 18V72H0V52Z" fill="rgba(8,145,178,0.1)"/></svg>
-          </article>
-
-          <article class="pastel-kpi-card pastel-kpi--violet">
-            <div class="pastel-kpi-row">
-              <span class="pastel-icon-badge pastel-icon-badge--md pastel-icon--violet">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
-              </span>
-              <div class="pastel-kpi-body">
-                <span class="kpi-label">Total GST (18%)</span>
-                <strong class="kpi-value kpi-value--md num" id="rep-gst">₹0.00</strong>
-                <div class="kpi-split-row">
-                  <div class="kpi-split-item">
-                    <span>Paid:</span>
-                    <strong id="rep-gst-paid" class="kpi-split-paid num">₹0.00</strong>
-                  </div>
-                  <div class="kpi-split-item">
-                    <span>Pending:</span>
-                    <strong id="rep-gst-pending" class="kpi-split-pending num">₹0.00</strong>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <svg class="pastel-wave-svg" viewBox="0 0 160 72" fill="none" aria-hidden="true"><path d="M0 54C34 50 52 24 90 32C124 40 134 12 160 16V72H0V54Z" fill="rgba(124,58,237,0.06)"/></svg>
-          </article>
-
-          <article class="pastel-kpi-card pastel-kpi--yellow">
-            <div class="pastel-kpi-row">
-              <span class="pastel-icon-badge pastel-icon-badge--md pastel-icon--yellow">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-              </span>
-              <div class="pastel-kpi-body">
-                <span class="kpi-label">Total EB Charges</span>
-                <strong class="kpi-value kpi-value--md num" id="rep-eb">₹0.00</strong>
-                <div class="kpi-split-row">
-                  <div class="kpi-split-item">
-                    <span>Paid:</span>
-                    <strong id="rep-eb-paid" class="kpi-split-paid num">₹0.00</strong>
-                  </div>
-                  <div class="kpi-split-item">
-                    <span>Pending:</span>
-                    <strong id="rep-eb-pending" class="kpi-split-pending num">₹0.00</strong>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <svg class="pastel-wave-svg" viewBox="0 0 160 72" fill="none" aria-hidden="true"><path d="M0 50C34 56 54 24 90 34C122 42 134 12 160 16V72H0V50Z" fill="rgba(202,138,4,0.07)"/></svg>
-          </article>
+        <!-- CHARGES OF THE MONTH -->
+        <!-- SHARE OF REVENUE, WITH ITS CHARGES BESIDE IT -->
+        <div class="dash-half">
+          <div id="dash-half" class="dash-half-in">
+            <section class="dash-panel" aria-labelledby="revenue-pie-title">
+              <h2 id="revenue-pie-title">Share of revenue</h2>
+              <div id="revenue-pie" class="revenue-pie"></div>
+            </section>
+            <section class="dash-panel" aria-labelledby="dash-charges-title">
+              <h2 id="dash-charges-title">Charges</h2>
+              <div id="dash-charges" class="dash-charges"></div>
+            </section>
+          </div>
         </div>
 
-        <!-- SHOP-WISE OVERVIEW CARD GRID -->
-        <div id="dashboard-quick-shops-card" class="shop-overview-section" style="margin-top: 22px;">
-          <div class="shop-overview-header">
-            <div class="title-with-badge">
-              <span class="trend-header-icon">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-              </span>
-              <h2>Shop-wise Overview</h2>
-              <span id="quick-shops-count-pill" class="shop-count-pill">0 Active</span>
+        <!-- ALL SHOPS -->
+        <div id="dashboard-quick-shops-card" class="dash-card dash-list-card">
+          <div class="dash-list-head">
+            <h2 id="dash-list-title" class="dash-title" role="status">All shops</h2>
+            <button type="button" id="btn-dash-show-all" class="dash-show-all hidden">Show all shops</button>
+            <label class="dash-search">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+              <input type="search" id="dash-search-input" placeholder="Search shop" aria-label="Search shops" autocomplete="off" />
+            </label>
+            <div id="shop-view" class="shop-filter">
+              <button type="button" id="btn-shop-view" class="shop-filter-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="shop-view-menu">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="5.5" height="5.5" rx="1.4"/><rect x="3.5" y="14" width="5.5" height="5.5" rx="1.4"/><path d="M13 7.25h7.5M13 16.75h7.5"/></svg>
+                <span>View</span>
+                <svg class="shop-tool-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div id="shop-view-menu" class="shop-filter-menu shop-view-menu hidden" role="menu" aria-label="View">
+                <button type="button" role="menuitemradio" data-shop-look="list" aria-checked="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>List view</span><svg class="shop-view-tick" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+                <button type="button" role="menuitemradio" data-shop-look="cards" aria-checked="false"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg><span>Card view</span><svg class="shop-view-tick" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+              </div>
             </div>
-            <div class="shop-filter-segment" id="quick-shops-filter-group" role="group" aria-label="Filter shops by payment status">
-              <button type="button" class="shop-filter-btn active" data-quick-filter="all">All</button>
-              <button type="button" class="shop-filter-btn" data-quick-filter="paid">Paid</button>
-              <button type="button" class="shop-filter-btn" data-quick-filter="partial">Partially Paid</button>
-              <button type="button" class="shop-filter-btn" data-quick-filter="pending">Pending</button>
-              <button type="button" id="quick-filter-flagged-btn" class="shop-filter-btn shop-filter-btn--flagged" data-quick-filter="flagged">Flagged</button>
+            <div id="shop-filter" class="shop-filter">
+              <button type="button" id="btn-shop-filter" class="shop-filter-toggle" aria-expanded="false" aria-controls="shop-filter-menu">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16l-6.2 7.4v5.4l-3.6 1.7v-7.1z"/></svg>
+                <span class="shop-filter-label">Filter</span>
+                <svg class="shop-tool-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div id="shop-filter-menu" class="shop-filter-menu hidden" role="group" aria-label="Filter and sort shops">
+                <p class="shop-filter-title">Payment status</p>
+                <label><input type="checkbox" value="paid" /><span>Paid</span><small></small></label>
+                <label><input type="checkbox" value="partial" /><span>Partially paid</span><small></small></label>
+                <label><input type="checkbox" value="pending" /><span>Pending</span><small></small></label>
+                <label class="shop-filter-flagged"><input type="checkbox" value="flagged" /><span>Flagged</span><small></small></label>
+                <p class="shop-filter-title">Sort by pending</p>
+                <label><input type="radio" name="shop-sort" value="" checked /><span>Normal order</span></label>
+                <label><input type="radio" name="shop-sort" value="asc" /><span>Low to high</span></label>
+                <label><input type="radio" name="shop-sort" value="desc" /><span>High to low</span></label>
+                <button type="button" class="shop-filter-clear">Clear all</button>
+              </div>
             </div>
           </div>
-          <div id="dashboard-quick-shops-grid" class="shop-overview-grid">
+          <div id="dashboard-quick-shops-grid" class="dash-list">
             <div class="shop-overview-empty">Loading shops...</div>
           </div>
-        </div>
-
-        <!-- CHARTS SECTION (MOVED TO BOTTOM) -->
-        <div id="report-error-banner" class="alert-banner hidden" role="alert" style="margin-top: 20px;">
-          <strong id="report-error-text"></strong>
-        </div>
-
-        <div id="report-results-container" class="hidden" style="margin-top: 20px;">
-
-            <div id="report-empty-card" class="empty-report-card hidden">
-              <strong>No data found for the selected period</strong>
-              <p class="muted">Try another month, year, or range, or generate/upload bills for that period.</p>
-            </div>
-
-            <div id="report-charts-grid" class="charts-grid hidden">
-              <div class="chart-card chart-card--full">
-                <div class="chart-card-header">
-                  <h3>Revenue Component Breakdown</h3>
-                  <span class="muted">RS Fee, GST (18%), Maintenance &amp; EB</span>
-                </div>
-                <div class="donut-split-wrap">
-                  <div class="chart-canvas-wrap donut-canvas-wrap">
-                    <canvas id="overview-pie-canvas"></canvas>
-                  </div>
-                  <div id="overview-pie-legend" class="donut-legend-card"></div>
-                </div>
-              </div>
-              <div class="chart-card chart-card--full">
-                <div class="chart-card-header ov-bar-header">
-                  <div class="ov-bar-heading">
-                    <h3 id="overview-bar-title">Collection Status</h3>
-                    <span id="overview-bar-sub" class="muted">Total Billed vs Paid vs Pending Balance</span>
-                    <div id="overview-shop-summary" class="ov-shop-summary hidden" aria-live="polite"></div>
-                  </div>
-                  <div id="overview-shop-switcher" class="ov-shop-switcher hidden" role="group" aria-label="Change shop">
-                    <button type="button" id="btn-overview-shop-prev" class="ov-shop-step" aria-label="Previous shop">&#8249;</button>
-                    <select id="overview-shop-select" aria-label="Select shop"></select>
-                    <button type="button" id="btn-overview-shop-next" class="ov-shop-step" aria-label="Next shop">&#8250;</button>
-                  </div>
-                </div>
-                <div class="ov-bar-scroll">
-                  <div id="overview-bar-inner" class="chart-canvas-wrap chart-canvas-wrap--tall">
-                    <canvas id="overview-bar-canvas"></canvas>
-                  </div>
-                </div>
-              </div>
-            </div>
-        </div>
-
-        <!-- REVENUE TREND AREA CHART CARD -->
-        <div id="revenue-trend-card" class="card" style="margin-top: 18px;">
-          <div class="card-header">
-            <div class="title-with-badge">
-              <span class="trend-header-icon">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-              </span>
-              <h2>Revenue Trend</h2>
-            </div>
-            <div class="trend-toggle-group" role="group" aria-label="Revenue trend timeframe">
-              <button type="button" class="trend-toggle-btn active" data-trend-mode="monthly">Monthly</button>
-              <button type="button" class="trend-toggle-btn" data-trend-mode="quarterly">Quarterly</button>
-              <button type="button" class="trend-toggle-btn" data-trend-mode="yearly">Yearly</button>
-            </div>
-          </div>
-          <div class="chart-canvas-wrap" style="height: 280px;">
-            <canvas id="revenue-trend-canvas"></canvas>
+          <div id="dashboard-shop-pager" class="dash-pager hidden">
+            <p id="dashboard-shop-pager-text" role="status"></p>
+            <nav id="dashboard-shop-pager-nav" aria-label="Shop pages"></nav>
           </div>
         </div>
 
+        <div id="shop-graph-card" class="dash-card shop-graph-card">
+          <div class="shop-graph-head">
+            <div>
+              <h2 class="dash-title">Shop collections</h2>
+              <p id="shop-graph-period" class="shop-graph-period" aria-live="polite"></p>
+            </div>
+            <div class="shop-graph-controls">
+              <div id="shop-graph-key" class="shop-graph-key"></div>
+              <div class="shop-graph-choice">
+                <button type="button" id="btn-shop-graph-report" class="shop-graph-report" aria-haspopup="menu" aria-expanded="false" aria-controls="shop-graph-menu">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="4"/><path d="M3 10h18M8 2v4M16 2v4"/></svg>
+                  <span id="shop-graph-report">Monthly report</span>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                </button>
+                <div id="shop-graph-menu" class="shop-graph-menu hidden" role="menu" aria-label="Choose the report">
+                  <button type="button" role="menuitemradio" data-graph-report="monthly" aria-checked="true">Month<small></small></button>
+                  <button type="button" role="menuitemradio" data-graph-report="quarterly" aria-checked="false">Quarter<small></small></button>
+                  <button type="button" role="menuitemradio" data-graph-report="yearly" aria-checked="false">Year<small></small></button>
+                  <button type="button" role="menuitemradio" data-graph-report="day" aria-checked="false">Day<small>Choose a date</small></button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div id="shop-graph-plot" class="shop-graph-plot">
+            <div id="shop-graph-axis" class="shop-graph-axis" aria-hidden="true"></div>
+            <div id="shop-graph-bars" class="shop-graph-bars" data-tip-group tabindex="0" role="group"></div>
+          </div>
+          <div id="shop-graph-pager" class="dash-pager hidden">
+            <p id="shop-graph-pager-text"></p>
+            <nav id="shop-graph-pager-nav" aria-label="Pages of shops in the graph"></nav>
+          </div>
+          <p id="shop-graph-empty" class="shop-graph-empty hidden"></p>
+          <p id="shop-graph-note" class="dash-sub"></p>
+        </div>
       </section>
 
       <!-- TAB 2: SHOPS MASTER -->
       <section id="tab-shops" class="tab-panel">
-        <div id="eb-meter-editor-card" class="card">
-          <div class="shops-header-row">
-            <div class="shops-header-left">
-              <h2>Shops</h2>
-              <p class="shops-header-sub">Your business at a glance</p>
-            </div>
-            <div class="shops-header-toolbar">
-              <input type="search" id="shop-search-input" class="shop-search-pill" placeholder="Search shop name or number..." aria-label="Search shops" />
-              <button type="button" id="btn-toggle-shop-select" class="billing-pill-btn billing-pill-btn--mail">Select</button>
-              <select id="shop-status-filter" class="shop-status-pill" aria-label="Filter shops by status">
-                <option value="">All Statuses</option>
-                <option value="Active">Active</option>
-                <option value="Vacated">Vacated</option>
-              </select>
-              <button type="button" id="btn-open-import-modal" class="exec-capsule-btn exec-import-btn">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                <span>Import Data</span>
-                <svg class="pill-chevron-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-              </button>
-              <button type="button" id="btn-add-shop" class="billing-pill-btn billing-pill-btn--generate">+ Add Shop</button>
-            </div>
+        <svg class="hidden" aria-hidden="true">
+          <symbol id="shop-picture-open" viewBox="0 0 100 92"><rect x="16" y="34" width="68" height="50" rx="4" fill="#fff"/><rect x="23" y="49" width="28" height="22" rx="3" fill="#ffdf9e"/><path d="M23 63h28v5a3 3 0 0 1-3 3H26a3 3 0 0 1-3-3z" fill="#f7b85a"/><rect x="58" y="49" width="19" height="35" rx="3" fill="#4a3ab0"/><circle cx="73" cy="67" r="1.7" fill="#fff"/><path d="M18 12h64l8 10H10z" fill="#3a2d92"/><path d="M10 22h16v14a8 8 0 0 1-16 0z" fill="#6f5ee0"/><path d="M26 22h16v14a8 8 0 0 1-16 0z" fill="#fff"/><path d="M42 22h16v14a8 8 0 0 1-16 0z" fill="#6f5ee0"/><path d="M58 22h16v14a8 8 0 0 1-16 0z" fill="#fff"/><path d="M74 22h16v14a8 8 0 0 1-16 0z" fill="#6f5ee0"/><rect x="10" y="83" width="80" height="4" rx="2" fill="#b9aeea"/></symbol>
+          <symbol id="shop-picture-closed" viewBox="0 0 100 92"><rect x="16" y="34" width="68" height="50" rx="4" fill="#f7f6fa"/><rect x="23" y="47" width="54" height="37" rx="3" fill="#bdb8cf"/><path d="M23 53h54M23 59h54M23 65h54M23 71h54M23 77h54" stroke="#a39dba" stroke-width="1.8"/><rect x="45" y="78" width="10" height="3.4" rx="1.7" fill="#6d6689"/><path d="M18 12h64l8 10H10z" fill="#8a83a5"/><path d="M10 22h16v14a8 8 0 0 1-16 0z" fill="#a9a3c0"/><path d="M26 22h16v14a8 8 0 0 1-16 0z" fill="#efedf5"/><path d="M42 22h16v14a8 8 0 0 1-16 0z" fill="#a9a3c0"/><path d="M58 22h16v14a8 8 0 0 1-16 0z" fill="#efedf5"/><path d="M74 22h16v14a8 8 0 0 1-16 0z" fill="#a9a3c0"/><rect x="10" y="83" width="80" height="4" rx="2" fill="#c9c5d8"/></symbol>
+        </svg>
+        <div class="shops-bar">
+          <div class="shops-counts" role="status">
+            <span><i></i><strong id="shops-active-count">0</strong>Active</span>
+            <span class="is-vacated"><i></i><strong id="shops-vacated-count">0</strong>Vacated</span>
           </div>
-
-          <div id="shops-import-status-pill" class="sic-status-pill hidden" role="status" aria-live="polite">
-            <span class="sic-status-dot"></span>
-            <span id="shops-import-status-text" class="sic-status-text"></span>
-            <button type="button" id="btn-dismiss-import-status" class="sic-status-dismiss" aria-label="Dismiss status">&times;</button>
-          </div>
-
-          <div id="shop-selection-controls" class="send-mail-toolbar shop-selection-bar hidden">
-            <label class="select-all-toggle mail-select-all" for="select-all-shops">
-              <input type="checkbox" id="select-all-shops" />
-              <span>Select All</span>
-              <span id="select-all-label" class="mail-select-count-pill">0 / 0</span>
-            </label>
-            <div class="send-mail-actions">
-              <button type="button" id="btn-delete-selected-shops" class="mail-send-pill" disabled>Delete Selected (0)</button>
-              <button type="button" id="btn-cancel-shop-select" class="mail-cancel-pill">Cancel</button>
+          <button type="button" id="btn-open-import-modal" class="shops-tool" title="Import data from an Excel file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 9.5 12 14l4.5-4.5"/><path d="M4 15v3a2.5 2.5 0 0 0 2.5 2.5h11A2.5 2.5 0 0 0 20 18v-3"/></svg>Import</button>
+          <button type="button" id="btn-coming-shops" class="shops-tool is-first-right" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3.5"/><path d="M3.5 10h17M8.5 3v4M15.5 3v4"/></svg>Coming shops<span id="coming-shops-count" class="shops-tool-count hidden">0</span></button>
+          <button type="button" id="btn-toggle-shop-select" class="shops-tool" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="5"/><path d="m8.5 12.2 2.5 2.5 4.7-5.2"/></svg>Select</button>
+          <div id="shops-status-filter" class="shop-filter">
+            <button type="button" class="shop-filter-toggle" aria-expanded="false" aria-controls="shops-status-filter-menu">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg>
+              <span class="shop-filter-label">Filter</span>
+            </button>
+            <div id="shops-status-filter-menu" class="shop-filter-menu hidden" role="group" aria-label="Filter shops">
+              <label><input type="checkbox" value="active" /><span>Active</span></label>
+              <label><input type="checkbox" value="vacated" /><span>Vacated</span></label>
+              <button type="button" class="shop-filter-clear">Clear all</button>
             </div>
           </div>
+        </div>
 
-          <div id="shops-card-grid" class="shops-card-grid">
-            <p class="muted">Loading shops...</p>
+        <div id="shops-import-status-pill" class="sic-status-pill hidden" role="status" aria-live="polite">
+          <span class="sic-status-dot"></span>
+          <span id="shops-import-status-text" class="sic-status-text"></span>
+          <button type="button" id="btn-dismiss-import-status" class="sic-status-dismiss" aria-label="Dismiss status">&times;</button>
+        </div>
+
+        <div id="shops-card-grid" class="shops-card-grid">
+          <div class="shop-overview-empty">Loading shops...</div>
+        </div>
+        <div id="shops-pager" class="dash-pager hidden">
+          <p id="shops-pager-text" role="status"></p>
+          <nav id="shops-pager-nav" aria-label="Shop pages"></nav>
+        </div>
+        <button type="button" id="btn-add-shop"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></i>Add shop</button>
+        <div id="shop-selection-controls" class="hidden" role="group" aria-label="Selected shops">
+          <strong id="selected-shops-count" role="status"></strong>
+          <label class="bill-mail-all" for="select-all-shops">
+            <input type="checkbox" id="select-all-shops" />
+            <span>Select all</span>
+          </label>
+          <button type="button" id="btn-delete-selected-shops" class="is-delete" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/></svg>Delete</button>
+          <button type="button" id="btn-cancel-shop-select">Cancel</button>
+        </div>
+      </section>
+
+      <!-- TAB: ENQUIRIES -->
+      <section id="tab-enquiries" class="tab-panel">
+        <div class="desk-bar">
+          <div id="enquiry-tabs" class="desk-tabs" role="tablist" aria-label="Enquiries">
+            <button type="button" role="tab" data-desk-tab="enquiry" aria-controls="desk-enquiry" aria-selected="true">Enquiry<small id="enquiry-count"></small></button>
+            <button type="button" role="tab" data-desk-tab="approval" aria-controls="desk-approval" aria-selected="false" tabindex="-1">Approval<small id="approval-count">0</small></button>
+          </div>
+          <label class="desk-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" id="enquiry-search" placeholder="Search a name or a food" aria-label="Search a name, a food, a phone number or a shop" autocomplete="off" /></label>
+          <button type="button" id="btn-enquiry-link" class="desk-button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13.5a4.5 4.5 0 0 0 6.4.5l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2M14 10.5a4.5 4.5 0 0 0-6.4-.5l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></svg>Generate enquiry link</button>
+          <button type="button" id="btn-new-enquiry" class="desk-button is-main" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New enquiry</button>
+        </div>
+
+        <div id="desk-approval" class="desk-split" role="tabpanel" aria-label="Approval">
+          <div class="desk-card desk-people">
+            <div class="desk-filter">
+              <div id="approval-filter" role="group" aria-label="Where the enquiry came from"></div>
+              <button type="button" id="approval-shop" class="hidden" aria-label="Show all shops again"><span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+            </div>
+            <div id="approval-list"></div>
+            <div id="approval-list-nav" class="line-nav"></div>
+          </div>
+          <article id="approval-person" class="desk-card desk-person"></article>
+          <p id="approval-empty" class="desk-card" role="status"></p>
+        </div>
+
+        <div id="desk-enquiry" class="hidden" role="tabpanel" aria-label="Enquiry">
+          <div id="enquiry-shops" class="desk-strip"></div>
+          <div id="enquiry-table" class="desk-card desk-table">
+            <div class="desk-filter">
+              <div id="enquiry-filter" role="group" aria-label="Where the enquiry came from"></div>
+              <label>Status
+                <select id="enquiry-status">
+                  <option value="all">All</option>
+                  <option value="waiting">Waiting</option>
+                  <option value="approved">Approved</option>
+                  <option value="rejected">Rejected</option>
+                  <option value="not_filled">Link not filled yet</option>
+                  <option value="not_interested">Booking removed</option>
+                </select>
+              </label>
+            </div>
+            <div id="enquiry-heads" class="desk-heads" aria-hidden="true"></div>
+            <div id="enquiry-rows"></div>
+          </div>
+          <div id="enquiry-pager" class="dash-pager hidden">
+            <p id="enquiry-pager-text" role="status"></p>
+            <nav id="enquiry-pager-nav" aria-label="Enquiry pages"></nav>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: SETTLEMENT -->
+      <section id="tab-settlement" class="tab-panel">
+        <aside class="settle-panel" aria-label="Totals of the month">
+          <svg class="settle-arcs" viewBox="0 0 400 400" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M40 150A170 170 0 0 1 180 32M245 36A170 170 0 0 1 356 132M368 210A170 170 0 0 1 300 338M150 363A170 170 0 0 1 34 240"/><path d="M92 160A116 116 0 0 1 200 84M308 240A116 116 0 0 1 210 316"/></svg>
+          <div id="settlement-sum" class="settle-sum"></div>
+        </aside>
+        <div class="settle-list">
+          <h2 id="settlement-title"></h2>
+          <ul id="settlement-rows"></ul>
+          <p id="settlement-empty" class="shop-overview-empty hidden" role="status"></p>
+          <div id="settlement-pager" class="settle-pager hidden">
+            <p id="settlement-pager-text" role="status"></p>
+            <nav id="settlement-pager-nav" aria-label="Settlement pages"></nav>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: SHOP HISTORY -->
+      <section id="tab-shop-history" class="tab-panel">
+        <div class="shops-bar">
+          <div class="shops-counts" role="status">
+            <span><i></i><strong id="history-present-count">0</strong>Owners now</span>
+            <span class="is-past"><i></i><strong id="history-past-count">0</strong>Past owners</span>
+          </div>
+          <label class="bill-search shops-search history-search">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+            <input type="search" id="history-search-input" placeholder="Search shop, owner or menu" aria-label="Search the shop history" autocomplete="off" />
+          </label>
+          <button type="button" id="btn-add-past-owner" class="shops-tool is-main"><span class="shops-tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>Add older owner</button>
+        </div>
+        <div id="history-view" class="history-view" data-view="years">
+          <p id="history-empty" class="shop-overview-empty" role="status"></p>
+          <aside aria-label="Years or shop numbers">
+            <div id="history-shops" class="history-shops"></div>
+            <div id="history-shops-nav" class="history-nav"></div>
+          </aside>
+          <div class="history-people">
+            <header>
+              <button type="button" id="btn-history-years"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>All years</button>
+              <h2 id="history-title"></h2>
+              <div id="history-owners-nav" class="history-nav"></div>
+            </header>
+            <table class="history-table">
+              <thead><tr><th scope="col">Shop</th><th scope="col">Menu</th><th scope="col">Joined</th><th scope="col">Vacated</th></tr></thead>
+              <tbody id="history-rows"></tbody>
+            </table>
+            <ol id="history-owners"></ol>
           </div>
         </div>
       </section>
@@ -642,187 +654,211 @@
           </div>
         </div>
 
-        <div id="eb-cards-grid" class="eb-cards-grid">
-          <div class="shop-overview-empty">Loading EB summary...</div>
+        <div id="eb-list">
+          <svg width="0" height="0" aria-hidden="true" style="position: absolute"><defs><linearGradient id="eb-dial-colour" gradientUnits="userSpaceOnUse" x1="10" y1="100" x2="110" y2="30"><stop stop-color="#8f7ff0"/><stop offset="1" stop-color="#4a3ab0"/></linearGradient></defs></svg>
+          <div id="eb-cards-grid" class="dash-shop-grid">
+            <div class="shop-overview-empty">Loading EB summary...</div>
+          </div>
+          <div id="eb-pager" class="dash-pager hidden">
+            <p id="eb-pager-text" role="status"></p>
+            <nav id="eb-pager-nav" aria-label="EB pages"></nav>
+          </div>
         </div>
       </section>
 
-      <!-- TAB: COLLECTIONS & PAYMENTS -->
+      <!-- TAB: COLLECTIONS -->
       <section id="tab-collections" class="tab-panel">
-        <div class="col-page-header">
-          <p class="col-page-sub">Field collection log, installment tracking &amp; instant email confirmations &middot; <span id="col-header-date-label">Today</span></p>
-          <div class="col-page-toolbar">
-            <div class="eb-month-pill col-date-pill">
-              <button type="button" id="btn-col-prev-date" class="eb-month-arrow" aria-label="Previous Day">&lsaquo;</button>
-              <input type="date" id="col-date-filter" class="col-date-input" aria-label="Filter collections by date" />
-              <button type="button" id="btn-col-next-date" class="eb-month-arrow" aria-label="Next Day">&rsaquo;</button>
+        <!-- Month totals per person: the server sends them to the MD only -->
+        <div id="money-top" class="money-top hidden">
+          <div class="money-month">
+            <span id="money-month" class="money-label"></span>
+            <strong id="money-total" class="dash-money"></strong>
+            <div id="money-modes" class="money-modes"></div>
+          </div>
+          <section class="money-card" aria-labelledby="money-people-title">
+            <div class="money-card-head">
+              <h2 id="money-people-title">Collected by</h2>
+              <span class="money-only"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Only the MD sees this</span>
             </div>
-            <input type="search" id="col-search-input" class="col-search-pill-input" placeholder="Search shop, collector, or UTR..." aria-label="Search collections" />
-            <div class="eb-filter-wrap">
-              <button type="button" id="btn-col-filter-toggle" class="col-toolbar-pill-btn" aria-haspopup="true" aria-expanded="false">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-                <span id="col-filter-btn-label">Filter</span>
+            <ul id="money-people" class="money-people"></ul>
+          </section>
+        </div>
+
+        <dl id="money-today" class="money-card money-today"></dl>
+
+        <div class="money-head">
+          <div id="money-switch" class="money-switch" role="group" aria-label="What to show">
+            <button type="button" data-money-show="shops" aria-pressed="true">Shops</button>
+            <button type="button" data-money-show="log" aria-pressed="false">Money log</button>
+          </div>
+          <div id="collect-tools" class="money-tools">
+            <label class="money-search">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+              <input type="search" id="collect-search" placeholder="Search shop" aria-label="Search shops to collect from" autocomplete="off" />
+            </label>
+            <div id="collect-filter" class="shop-filter">
+              <button type="button" class="shop-filter-toggle" aria-expanded="false" aria-controls="collect-filter-menu">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="17" x2="14" y2="17"/></svg>
+                <span class="shop-filter-label">Filter</span>
               </button>
-              <div id="col-filter-popover" class="eb-filter-popover hidden" role="menu">
-                <button type="button" class="eb-filter-opt active" data-col-extra-filter="all">All Entries</button>
-                <button type="button" class="eb-filter-opt" data-col-extra-filter="unsent">Receipt Unsent</button>
-                <button type="button" class="eb-filter-opt" data-col-extra-filter="sent">Receipt Sent</button>
-                <button type="button" class="eb-filter-opt" data-col-extra-filter="partial">Part Payments Only</button>
+              <div id="collect-filter-menu" class="shop-filter-menu hidden" role="group" aria-label="Filter shops">
+                <p class="shop-filter-title">Payment status</p>
+                <label><input type="checkbox" value="paid" /><span>Paid</span></label>
+                <label><input type="checkbox" value="partial" /><span>Partially paid</span></label>
+                <label><input type="checkbox" value="pending" /><span>Pending</span></label>
+                <button type="button" class="shop-filter-clear">Clear all</button>
               </div>
             </div>
-            <button type="button" id="btn-col-export-csv" class="col-toolbar-pill-btn">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              <span>Export</span>
+            <button type="button" id="btn-add-collection" class="money-add">
+              <span class="money-add-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11V8a2 2 0 0 0-2-2H5a2 2 0 0 1 0-4h12v4M3 4v14a2 2 0 0 0 2 2h7"/><path d="M18 15v6M15 18h6"/></svg></span>
+              Add collection
             </button>
-            <button type="button" id="btn-col-focus-form" class="col-primary-pill-btn">+ Log New Collection</button>
           </div>
-        </div>
-
-        <div class="col-kpi-grid">
-          <div class="col-kpi-card">
-            <span class="col-kpi-label">TODAY'S TOTAL COLLECTED</span>
-            <strong id="col-kpi-total" class="col-kpi-val">₹0.00</strong>
-            <span id="col-kpi-total-sub" class="col-kpi-badge col-kpi-badge--mint">0 collections today</span>
-          </div>
-          <div class="col-kpi-card">
-            <span class="col-kpi-label">CASH IN HAND</span>
-            <strong id="col-kpi-cash" class="col-kpi-val">₹0.00</strong>
-            <span id="col-kpi-cash-sub" class="col-kpi-badge col-kpi-badge--amber">0 cash visits &middot; Ready to deposit</span>
-          </div>
-          <div class="col-kpi-card">
-            <span class="col-kpi-label">UPI / DIGITAL</span>
-            <strong id="col-kpi-upi" class="col-kpi-val">₹0.00</strong>
-            <span id="col-kpi-upi-sub" class="col-kpi-badge col-kpi-badge--teal">0 verified transfers</span>
-          </div>
-          <div class="col-kpi-card">
-            <span class="col-kpi-label">PENDING COLLECTION</span>
-            <strong id="col-kpi-pending" class="col-kpi-val">₹0.00</strong>
-            <span id="col-kpi-pending-sub" class="col-kpi-badge col-kpi-badge--rose">Across active shops</span>
-          </div>
-        </div>
-
-        <div class="col-card col-shops-quick-card">
-          <div class="col-card-head">
-            <div class="col-card-title-block">
-              <h3>Shops Collection Grid</h3>
-              <p class="col-card-sub">Click Collect Payment or any card to log a direct head-wise payment</p>
+          <div id="money-tools" class="money-tools hidden">
+            <label class="money-search">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+              <input type="search" id="money-search" placeholder="Search shop or person" aria-label="Search the money log" autocomplete="off" />
+            </label>
+            <div id="money-range" class="money-range" role="group" aria-label="Period">
+              <button type="button" data-money-range="today" aria-pressed="false">Today</button>
+              <button type="button" data-money-range="month" aria-pressed="true">This month</button>
             </div>
-            <div class="col-history-head-right">
-              <div id="col-shop-status-pills" class="col-mode-pills" role="tablist" aria-label="Filter shops by status">
-                <button type="button" class="col-mode-pill active" data-col-shop-status="all">All</button>
-                <button type="button" class="col-mode-pill" data-col-shop-status="paid">Paid</button>
-                <button type="button" class="col-mode-pill" data-col-shop-status="partial">Partially Paid</button>
-                <button type="button" class="col-mode-pill" data-col-shop-status="pending">Pending</button>
+            <div id="money-filter" class="shop-filter">
+              <button type="button" class="shop-filter-toggle" aria-expanded="false" aria-controls="money-filter-menu">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="17" x2="14" y2="17"/></svg>
+                <span class="shop-filter-label">Filter</span>
+              </button>
+              <div id="money-filter-menu" class="shop-filter-menu hidden" role="group" aria-label="Filter the money log">
+                <p class="shop-filter-title">Paid by</p>
+                <label><input type="checkbox" value="Cash" /><span>Cash</span></label>
+                <label><input type="checkbox" value="UPI / GPay" /><span>UPI / GPay</span></label>
+                <label><input type="checkbox" value="Card" /><span>Card</span></label>
+                <label><input type="checkbox" value="Bank" /><span>Bank transfer</span></label>
+                <button type="button" class="shop-filter-clear">Clear all</button>
+                <button type="button" id="btn-money-export" class="shop-filter-clear">Download for Excel</button>
               </div>
-              <input type="search" id="col-shop-grid-search" class="col-history-search-input" placeholder="Search shop name or number..." aria-label="Search quick collect shops" />
             </div>
           </div>
-          <div id="col-shops-quick-grid" class="col-shops-quick-grid">
+        </div>
+
+        <section id="collect-section" class="money-section" aria-label="Shops">
+          <div id="collect-grid" class="collect-grid">
             <div class="shop-overview-empty">Loading shops...</div>
           </div>
-        </div>
-
-        <div class="col-card col-history-card col-history-full">
-          <div class="col-card-head">
-            <div class="col-card-title-block">
-              <h3>Collection History</h3>
-              <p class="col-card-sub">Chennai Food Town &middot; Payments</p>
-            </div>
-            <div class="col-history-head-right">
-              <div class="col-mode-pills" role="tablist" aria-label="Filter by payment mode">
-                <button type="button" class="col-mode-pill active" data-col-mode="all">All</button>
-                <button type="button" class="col-mode-pill" data-col-mode="Cash">Cash</button>
-                <button type="button" class="col-mode-pill" data-col-mode="UPI / GPay">UPI / GPay</button>
-                <button type="button" class="col-mode-pill" data-col-mode="Bank">Bank Transfer</button>
-              </div>
-              <input type="search" id="col-history-search" class="col-history-search-input" placeholder="Search shop or receipt..." aria-label="Search collection history" />
-            </div>
+          <div id="collect-pager" class="dash-pager hidden">
+            <p id="collect-pager-text" role="status"></p>
+            <nav id="collect-pager-nav" aria-label="Shop pages"></nav>
           </div>
-          <div class="col-table-wrap">
-            <table class="col-history-table">
-              <thead>
-                <tr>
-                  <th>S.NO</th>
-                  <th>TIME</th>
-                  <th>SHOP</th>
-                  <th>CATEGORY</th>
-                  <th>PAYMENT MODE</th>
-                  <th class="num">AMOUNT PAID</th>
-                  <th class="num">REMAINING DUE</th>
-                  <th class="num">RECEIPT</th>
-                </tr>
-              </thead>
-              <tbody id="col-history-tbody">
-                <tr>
-                  <td colspan="8" class="empty-cell">No collections logged for this date yet.</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
+        </section>
 
-        <div id="col-cat-popover" class="col-cat-popover hidden" role="dialog" aria-label="Category Breakdown"></div>
+        <section id="money-section" class="money-section hidden" aria-label="Money log">
+          <p id="money-own-note" class="money-own-note hidden">Only the money you collected is shown here.</p>
+          <div class="money-card money-log">
+            <div class="money-row money-row-head" aria-hidden="true">
+              <span>Date</span><span>Shop</span><span>Collected by</span><span>Paid by</span><span>Amount</span><span></span>
+            </div>
+            <div id="money-rows"></div>
+          </div>
+          <div id="money-pager" class="dash-pager hidden">
+            <p id="money-pager-text" role="status"></p>
+            <nav id="money-pager-nav" aria-label="Money log pages"></nav>
+          </div>
+        </section>
       </section>
 
       <!-- TAB 4: MONTHLY BILLING & LEDGER -->
       <section id="tab-billing" class="tab-panel">
         <!-- VIEW 1: ALL-SHOPS BILLING CARD GRID -->
-        <div id="billing-grid-view" class="card">
-          <div class="billing-header-row">
-            <div class="billing-header-left">
-              <div class="title-with-badge">
-                <h2>Monthly Billing &amp; Ledger</h2>
-                <span id="billing-month-pill" class="billing-month-pill">-</span>
-                <span id="billing-count-badge" class="billing-count-badge">0 Bills Generated</span>
+        <div id="billing-grid-view">
+          <section id="bill-month" class="bill-month" aria-labelledby="billing-month-title">
+            <div>
+              <h2 id="billing-month-title">-</h2>
+              <p id="billing-count-badge" class="bill-month-count"></p>
+            </div>
+            <dl class="bill-month-figures">
+              <div><dt>Total to collect</dt><dd id="bill-month-total" class="dash-money">-</dd></div>
+              <div><dt>Collected</dt><dd id="bill-month-collected" class="dash-money">-</dd></div>
+              <div><dt>Pending</dt><dd id="bill-month-pending" class="dash-money">-</dd></div>
+            </dl>
+            <div class="bill-month-actions">
+              <button type="button" id="btn-toggle-send-mail" class="mail-btn">
+                <span class="mail-btn-icon" aria-hidden="true">
+                  <svg class="mail-btn-letter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7.5 8 6 8-6"/></svg>
+                </span>
+                <span>Send mail</span>
+              </button>
+              <button type="button" id="btn-generate-bills" class="bill-generate-btn">Generate bills</button>
+            </div>
+            <div id="send-mail-toolbar" class="bill-mail-tools hidden">
+              <label class="bill-mail-all" for="select-all-mail-shops">
+                <input type="checkbox" id="select-all-mail-shops" />
+                <span>Select all shops</span>
+              </label>
+              <div id="mail-type" class="mail-type">
+                <input type="hidden" id="mailTemplateSelect" value="invoice" />
+                <button type="button" id="mail-type-toggle" class="mail-type-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="mail-type-menu">
+                  <span class="mail-type-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></span>
+                  <span class="mail-type-label">Invoice</span>
+                  <svg class="mail-type-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div id="mail-type-menu" class="mail-type-menu hidden" role="menu" aria-label="Type of mail">
+                  <button type="button" role="menuitemradio" aria-checked="true" data-mail-template="invoice">
+                    <span class="mail-type-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></span>
+                    <span class="mail-type-name">Invoice<small>Full monthly bill</small></span>
+                    <svg class="mail-type-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 13 4.5 4.5L19 7"/></svg>
+                  </button>
+                  <button type="button" role="menuitemradio" aria-checked="false" data-mail-template="gst">
+                    <span class="mail-type-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/></svg></span>
+                    <span class="mail-type-name">GST<small>GST bill only</small></span>
+                    <svg class="mail-type-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 13 4.5 4.5L19 7"/></svg>
+                  </button>
+                </div>
               </div>
-              <p class="billing-header-sub">Click any shop card to view or edit its ledger.</p>
-            </div>
-            <div class="billing-header-actions">
-              <button type="button" id="btn-toggle-send-mail" class="billing-pill-btn billing-pill-btn--mail">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-                <span>Send Mail</span>
-              </button>
-              <button type="button" id="btn-generate-bills" class="billing-pill-btn billing-pill-btn--generate">
-                Generate Bills
+              <button type="button" id="btn-cancel-send-mail" class="bill-mail-cancel">Cancel</button>
+              <button type="button" id="btn-send-selected-mails" class="mail-btn" disabled>
+                <span class="mail-btn-icon" aria-hidden="true">
+                  <svg class="mail-btn-letter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7.5 8 6 8-6"/></svg>
+                  <svg class="mail-btn-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4.5 4.5L19 7" pathLength="100"/></svg>
+                </span>
+                <span class="mail-btn-label" aria-live="polite">Select shops</span>
               </button>
             </div>
-          </div>
+          </section>
 
-          <div id="send-mail-toolbar" class="send-mail-toolbar hidden">
-            <label class="select-all-toggle mail-select-all" for="select-all-mail-shops">
-              <input type="checkbox" id="select-all-mail-shops" />
-              <span>Select All</span>
-              <span id="select-all-mail-count" class="mail-select-count-pill">0 / 0</span>
-            </label>
-            <div class="send-mail-actions">
-              <select id="mailTemplateSelect" class="mail-template-pill" aria-label="Select Email Template">
-                <option value="invoice">Invoice</option>
-                <option value="gst">GST</option>
-              </select>
-              <button type="button" id="btn-send-selected-mails" class="mail-send-pill" disabled>
-                Send Selected (0)
-              </button>
-              <button type="button" id="btn-cancel-send-mail" class="mail-cancel-pill">
-                Cancel
-              </button>
+          <div id="send-mail-result-banner" class="bill-mail-result hidden" role="status"></div>
+
+          <div id="bill-list" class="shop-overview-section">
+            <div class="shop-overview-header">
+              <div class="title-with-badge">
+                <h2>All bills</h2>
+                <span id="bill-list-count" class="shop-count-pill"></span>
+              </div>
+              <div id="bill-status-filter" class="shop-filter">
+                <button type="button" class="shop-filter-toggle" aria-expanded="false" aria-controls="bill-status-filter-menu">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="17" x2="14" y2="17"/></svg>
+                  <span class="shop-filter-label">Filter</span>
+                </button>
+                <div id="bill-status-filter-menu" class="shop-filter-menu hidden" role="group" aria-label="Filter and sort bills">
+                  <p class="shop-filter-title">Payment status</p>
+                  <label><input type="checkbox" value="paid" /><span>Paid</span></label>
+                  <label><input type="checkbox" value="partial" /><span>Partially paid</span></label>
+                  <label><input type="checkbox" value="pending" /><span>Pending</span></label>
+                  <label class="shop-filter-flagged"><input type="checkbox" value="flagged" /><span>Flagged</span></label>
+                  <p class="shop-filter-title">Sort by pending</p>
+                  <label><input type="radio" name="bill-sort" value="" checked /><span>Normal order</span></label>
+                  <label><input type="radio" name="bill-sort" value="asc" /><span>Low to high</span></label>
+                  <label><input type="radio" name="bill-sort" value="desc" /><span>High to low</span></label>
+                  <button type="button" class="shop-filter-clear">Clear all</button>
+                </div>
+              </div>
             </div>
-          </div>
-
-          <div id="send-mail-result-banner" class="summary-box hidden" style="margin-bottom: 14px;"></div>
-
-          <div class="billing-filter-strip">
-            <div class="status-pill-group" role="group" aria-label="Filter bills by status">
-              <button type="button" class="filter-pill active" data-bill-status-filter="all">All</button>
-              <button type="button" class="filter-pill" data-bill-status-filter="paid">Paid</button>
-              <button type="button" class="filter-pill" data-bill-status-filter="partial">Partially Paid</button>
-              <button type="button" class="filter-pill" data-bill-status-filter="pending">Pending</button>
-              <button type="button" id="bill-filter-flagged-btn" class="filter-pill filter-pill--flagged" data-bill-status-filter="flagged">Flagged</button>
+            <div id="billing-cards-grid" class="dash-shop-grid">
+              <div class="shop-overview-empty">Loading monthly bills...</div>
             </div>
-            <input type="search" id="bill-search-input" class="bill-search-input" placeholder="Search shop name or number..." aria-label="Search monthly bills" />
-          </div>
-
-          <div id="billing-cards-grid" class="shop-overview-grid">
-            <p class="muted">Loading monthly bills...</p>
+            <div id="billing-pager" class="dash-pager hidden">
+              <p id="billing-pager-text" role="status"></p>
+              <nav id="billing-pager-nav" aria-label="Bill pages"></nav>
+            </div>
           </div>
         </div>
 
@@ -950,177 +986,153 @@
 
       </section>
 
-      <!-- TAB 5: ACCESS & USERS -->
+      <!-- TAB 5: ACCESS (users and roles) -->
       <section id="tab-access" class="tab-panel">
-        <div class="card" style="margin-bottom: 18px;">
-          <div class="card-header">
-            <div>
-              <h2>User Management</h2>
-              <p class="muted">Create staff accounts, assign roles, or toggle active status.</p>
-            </div>
+        <div class="shops-bar access-bar">
+          <div id="access-tabs" class="access-tabs" role="tablist" aria-label="Access">
+            <button type="button" role="tab" data-access-tab="users" aria-controls="access-users" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>Manage users</button>
+            <button type="button" role="tab" data-access-tab="roles" aria-controls="access-roles" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Manage roles</button>
           </div>
-          <form id="create-user-form" class="toolbar" style="margin-bottom: 16px;" autocomplete="off">
-            <input type="text" id="new-user-name" placeholder="Full Name *" required autocomplete="off" />
-            <input type="email" id="new-user-email" placeholder="Email Address *" required autocomplete="off" />
-            <div class="pw-input-wrap" style="width: 190px;">
-              <input type="password" id="new-user-password" placeholder="Password *" required minlength="4"
-                autocomplete="new-password" />
-              <button type="button" id="btn-toggle-new-user-pw" class="pw-toggle-btn" title="Show/Hide Password"
-                aria-label="Show password">&#x1F441;</button>
-            </div>
-            <select id="new-user-role" aria-label="New user role">
-              <option value="Manager">Manager</option>
-              <option value="Finance Team">Finance Team</option>
-              <option value="Store Manager">Store Manager</option>
-              <option value="Store Incharge">Store Incharge</option>
-              <option value="Owner">MD</option>
-            </select>
-            <input type="text" id="new-user-shops" placeholder="Assigned Shops (optional, comma-sep)" />
-            <button type="submit" id="btn-create-user" class="btn btn-primary btn-sm">+ Add User</button>
-          </form>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Email</th>
-                  <th>Role</th>
-                  <th>Assigned Shops</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody id="users-mgmt-tbody">
-                <tr>
-                  <td colspan="6" class="empty-cell">Loading users...</td>
-                </tr>
-              </tbody>
-            </table>
+          <div id="role-unsaved" class="access-unsaved hidden" role="status">
+            <b aria-hidden="true">!</b><span id="role-unsaved-text"></span><button type="button" id="btn-undo-roles">Undo</button>
+          </div>
+          <button type="button" id="btn-save-roles" class="access-save hidden">Save</button>
+          <button type="button" id="btn-add-user" class="shops-tool is-main hidden" aria-haspopup="dialog"><span class="shops-tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>Add user</button>
+        </div>
+        <div id="access-users" class="access-box" role="tabpanel" aria-label="Manage users">
+          <div class="access-user is-head" aria-hidden="true"><span>Name</span><span>Role</span><span>Can sign in</span><span></span></div>
+          <ul id="access-user-list"></ul>
+        </div>
+        <div id="access-roles" class="hidden" role="tabpanel" aria-label="Manage roles">
+          <div id="access-role-tabs" class="access-role-tabs" role="tablist" aria-label="Role"></div>
+          <div class="access-box">
+            <div class="access-role-head"><h2 id="access-role-title"></h2><p id="access-role-note"></p></div>
+            <div id="access-role-rows"></div>
           </div>
         </div>
-
-        <div id="eb-meter-editor-card" class="card">
-          <div class="card-header">
-            <div>
-              <h2>Role Permissions Matrix</h2>
-              <p id="rbac-matrix-subtitle" class="muted">Configure module access levels (None, View, Write) per role.
-                MD permissions remain locked; Manager permissions can only be modified by the MD.</p>
-            </div>
-            <button type="button" id="btn-save-rbac-matrix" class="btn btn-primary">Save Permissions</button>
-          </div>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Module</th>
-                  <th>MD</th>
-                  <th>Manager</th>
-                  <th>Finance Team</th>
-                  <th>Store Manager</th>
-                  <th>Store Incharge</th>
-                </tr>
-              </thead>
-              <tbody id="rbac-matrix-tbody">
-                <tr>
-                  <td colspan="6" class="empty-cell">Loading permissions...</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
       </section>
     </main>
     </div><!-- /.exec-main -->
   </div><!-- /#app-main-shell -->
 
   <!-- MODAL: VIEW / EDIT / ADD SHOP -->
+  <!-- Notifications: slides in from the right -->
+  <div id="vacate-notice-drawer" class="notice-drawer" role="dialog" aria-modal="true" aria-labelledby="vacate-notice-title" inert>
+    <div id="vacate-notice-backdrop" class="notice-drawer-backdrop"></div>
+    <aside class="notice-drawer-panel">
+      <div class="notice-drawer-head">
+        <h2 id="vacate-notice-title">Shops</h2>
+        <button type="button" id="btn-vacate-notice-close" class="notice-drawer-close" aria-label="Close notifications">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <p id="vacate-notice-text" class="notice-drawer-sub"></p>
+      <div id="vacate-notice-list"></div>
+    </aside>
+  </div>
+
   <div id="shop-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="shop-modal-title">
     <div class="modal-backdrop" data-close-modal="shop-modal"></div>
     <div class="sdb-modal-shell shop-modal-shell">
-      <div class="modal-card shop-details-modal-card">
-        <div class="modal-header">
-          <h3 id="shop-modal-title">Shop Details</h3>
-        </div>
-
-        <!-- Read-Only View Mode -->
-        <div id="shop-view-container" class="modal-body">
-          <div id="shop-view-grid" class="shop-detail-grid"></div>
-        </div>
-
-        <!-- Editable / Create Form Mode -->
-        <form id="shop-form" class="modal-body form-grid hidden">
-        <input type="hidden" id="shop-form-id" />
-        <label class="field">
-          <span class="field-label-with-lock">SNo <span class="field-lock-icon" title="Primary identifier — cannot be edited after creation (delete shop to free this number)." aria-label="Locked">&#128274;</span></span>
-          <input type="number" id="shop-sno" min="1" readonly tabindex="-1" class="input-readonly-locked" title="Primary identifier — cannot be edited after creation (delete shop to free this number)." />
-        </label>
-        <label class="field">
-          <span>Shop Name *</span>
-          <input type="text" id="shop-name" required />
-        </label>
-        <label class="field">
-          <span class="field-label-with-lock">Shop Numbers * (e.g. Shop 1 or shop2'3) <span id="shop-num-lock-icon" class="field-lock-icon hidden" title="Primary identifier — cannot be edited after creation (delete shop to free this number)." aria-label="Locked">&#128274;</span></span>
-          <input type="text" id="shop-numbers-raw" required />
-          <select id="shop-numbers-select" class="hidden" aria-label="Select Shop Number"></select>
-        </label>
-        <label class="field">
-          <span>Agreement Date</span>
-          <input type="date" id="shop-agreement-date" />
-        </label>
-        <label class="field">
-          <span>Owner Name</span>
-          <input type="text" id="shop-owner-name" />
-        </label>
-        <label class="field">
-          <span>Owner ID Proof</span>
-          <input type="text" id="shop-owner-id-proof" />
-        </label>
-        <label class="field span-2">
-          <span>Address</span>
-          <input type="text" id="shop-address" />
-        </label>
-        <label class="field">
-          <span>Contact Number</span>
-          <input type="text" id="shop-contact" />
-        </label>
-        <label class="field">
-          <span>Email ID</span>
-          <input type="email" id="shop-email" />
-        </label>
-        <label class="field">
-          <span>GST Number</span>
-          <input type="text" id="shop-gst-number" />
-        </label>
-        <label class="field">
-          <span>Shop Size</span>
-          <input type="text" id="shop-size" />
-        </label>
-        <label class="field span-2">
-          <span>Menu Highlights</span>
-          <input type="text" id="shop-menu-highlights" />
-        </label>
-        <label class="field">
-          <span>Advance Amount (₹)</span>
-          <input type="number" id="shop-advance" step="0.01" min="0" value="0" />
-        </label>
-        <label class="field">
-          <span>Fixed RS / Licensing Fee (₹)</span>
-          <input type="number" id="shop-fixed-rs" step="0.01" min="0" value="0" />
-        </label>
-        <label class="field">
-          <span>Revenue Share (%)</span>
-          <input type="number" id="shop-rev-share" step="0.01" min="0" value="0" />
-        </label>
-        <label class="field">
-          <span>Default GST Licensing Fee (₹)</span>
-          <input type="number" id="shop-default-gst" step="0.01" min="0" value="0" />
-        </label>
-        <label class="field">
-          <span>Default Maintenance (₹)</span>
-          <input type="number" id="shop-default-maint" step="0.01" min="0" />
-        </label>
-      </form>
+      <div class="modal-card shop-win" id="shop-win" data-mode="view">
+        <aside class="shop-win-side">
+          <h3 id="shop-modal-title">Shop details</h3>
+          <div class="shop-win-card">
+            <h4 id="shop-preview-name"></h4>
+            <p id="shop-preview-number"></p>
+            <div id="shop-preview-foods" class="shop-win-foods"></div>
+            <dl>
+              <div><dt>Aadhaar</dt><dd id="shop-preview-proof"></dd></div>
+              <div><dt>Owner</dt><dd id="shop-preview-owner"></dd></div>
+            </dl>
+          </div>
+          <div id="shop-preview-term" class="shop-win-term">
+            <div><span id="shop-preview-join"></span><span id="shop-preview-vacate"></span></div>
+            <i></i>
+            <div><span>Joins</span><span id="shop-preview-left"></span><span>Vacates</span></div>
+          </div>
+        </aside>
+        <form id="shop-form" class="shop-win-form" novalidate>
+          <button type="button" class="eb-win-close" data-close-modal="shop-modal" aria-label="Close">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+          <input type="hidden" id="shop-form-id" />
+          <input type="hidden" id="shop-sno" />
+          <section>
+            <h4>Shop</h4>
+              <label class="shop-win-field" data-shop-field="shop_numbers">Shop number <em>*</em>
+                <input type="text" id="shop-numbers-raw" />
+                <select id="shop-numbers-select" class="hidden" aria-label="Shop number"></select>
+              </label>
+              <label class="shop-win-field" data-shop-field="shop_name">Shop name <em>*</em>
+                <input type="text" id="shop-name" data-type="text" aria-describedby="shop-name-warning" />
+                <span id="shop-name-warning" class="shop-name-warning hidden" role="status"></span>
+              </label>
+              <label class="shop-win-field" data-shop-field="shop_size">Shop size
+                <input type="text" id="shop-size" data-type="text" />
+              </label>
+              <label class="shop-win-field" data-shop-field="agreement_date">Joining date <em>*</em>
+                <input type="date" id="shop-agreement-date" data-type="date" />
+              </label>
+              <label class="shop-win-field" data-shop-field="agreement_expiry_date">Vacates on
+                <input type="text" id="shop-vacate-date" readonly tabindex="-1" />
+              </label>
+              <label class="shop-win-field" data-shop-field="agreement_status">Status
+                <input type="text" id="shop-status-text" readonly tabindex="-1" />
+              </label>
+              <div id="shop-menu-field" class="shop-win-field is-wide" data-shop-field="menu_highlights">
+                <label for="shop-menu-input">Menu <em>*</em></label>
+                <input type="hidden" id="shop-menu-highlights" />
+                <div id="shop-menu-chips" class="shop-win-chips"></div>
+              </div>
+          </section>
+          <section>
+            <h4>Owner</h4>
+              <label class="shop-win-field" data-shop-field="owner_name">Owner name
+                <input type="text" id="shop-owner-name" data-type="text" />
+              </label>
+              <label class="shop-win-field" data-shop-field="owner_id_proof">Aadhaar number <em>*</em>
+                <input type="text" id="shop-owner-id-proof" data-type="text" inputmode="numeric" maxlength="14" aria-describedby="shop-owner-id-proof-warning" />
+                <span id="shop-owner-id-proof-warning" class="shop-name-warning hidden" role="status"></span>
+              </label>
+              <label class="shop-win-field" data-shop-field="contact_number">Phone
+                <input type="text" id="shop-contact" data-type="text" />
+              </label>
+              <label class="shop-win-field" data-shop-field="email_id">Email
+                <input type="email" id="shop-email" data-type="email" />
+              </label>
+              <label class="shop-win-field" data-shop-field="address">Address <em>*</em>
+                <input type="text" id="shop-address" data-type="text" />
+              </label>
+              <label class="shop-win-field" data-shop-field="gst_number">GST number
+                <input type="text" id="shop-gst-number" data-type="text" />
+              </label>
+          </section>
+          <section class="shop-win-money">
+            <h4>Money</h4>
+              <label class="shop-win-field" data-shop-field="advance_amount">Advance (₹)
+                <input type="number" id="shop-advance" data-type="number" step="0.01" min="0" />
+              </label>
+              <label class="shop-win-field" data-shop-field="fixed_rs_licensing_fee">Monthly rent (₹)
+                <input type="number" id="shop-fixed-rs" data-type="number" step="0.01" min="0" />
+              </label>
+              <label class="shop-win-field" data-shop-field="revenue_share_percent">Revenue share (%)
+                <input type="number" id="shop-rev-share" data-type="number" step="0.01" min="0" />
+              </label>
+              <label class="shop-win-field" data-shop-field="default_gst_licensing_fee">GST licensing fee (₹)
+                <input type="number" id="shop-default-gst" data-type="number" step="0.01" min="0" />
+              </label>
+              <label class="shop-win-field" data-shop-field="default_maintenance">Maintenance (₹)
+                <input type="number" id="shop-default-maint" data-type="number" step="0.01" min="0" />
+              </label>
+          </section>
+          <section id="shop-other-details" class="hidden"></section>
+          <div class="shop-win-actions">
+            <p id="shop-form-message" role="alert"></p>
+            <button type="button" id="btn-cancel-shop-edit">Cancel</button>
+            <button type="submit" id="btn-save-shop">Save shop</button>
+          </div>
+        </form>
       </div>
 
       <aside class="sdb-floating-dock" role="toolbar" aria-label="Shop Actions">
@@ -1147,19 +1159,25 @@
     <div class="sdb-modal-shell eb-modal-shell">
       <div class="modal-card modal-lg eb-editor-modal-card" id="eb-meter-editor-card">
         <div class="eb-editor-clean-header">
-          <div class="eb-editor-eyebrow-row">
-            <div class="eb-editor-eyebrow">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-              <span>METER EDITOR &middot; MONTH: <strong id="eb-modal-month-eyebrow" data-month-badge>-</strong></span>
+          <div class="eb-win-head">
+            <h3 id="eb-meter-editor-title">-</h3>
+            <select id="eb-shop-select" hidden></select>
+            <div id="eb-shop-pick" class="eb-shop-pick">
+              <button type="button" id="eb-shop-pick-toggle" class="eb-shop-pick-toggle" aria-haspopup="true" aria-expanded="false" aria-controls="eb-shop-pick-menu">
+                <strong></strong><span></span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div id="eb-shop-pick-menu" class="eb-shop-pick-menu" popover="manual">
+                <label class="eb-shop-pick-search">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                  <input type="text" id="eb-shop-pick-search" placeholder="Search shop" aria-label="Search shop" autocomplete="off" />
+                </label>
+                <div id="eb-shop-pick-list" class="eb-shop-pick-list"></div>
+              </div>
             </div>
-            <button type="button" class="eb-editor-top-close" data-close-modal="eb-meter-editor-modal" aria-label="Close">&times;</button>
-          </div>
-
-          <div class="eb-editor-action-row" id="eb-meter-editor-title">
-            <div class="eb-editor-title-left">
-              <select id="eb-shop-select" class="eb-shop-switcher-select" aria-label="Select shop for EB readings"></select>
-              <span class="eb-editor-subtitle">Electricity Billing &amp; Meter Deductions</span>
-            </div>
+            <button type="button" class="eb-win-close" data-close-modal="eb-meter-editor-modal" aria-label="Close">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
           </div>
         </div>
 
@@ -1191,7 +1209,6 @@
               <thead>
                 <tr>
                   <th>METER NAME</th>
-                  <th>TYPE</th>
                   <th class="num">PREVIOUS READING</th>
                   <th class="num">CURRENT READING</th>
                   <th class="num">CONSUMED UNITS</th>
@@ -1202,7 +1219,7 @@
               </thead>
               <tbody id="eb-tbody">
                 <tr>
-                  <td colspan="8" class="empty-cell">Select a shop to view EB readings.</td>
+                  <td colspan="7" class="empty-cell">Select a shop to view EB readings.</td>
                 </tr>
               </tbody>
             </table>
@@ -1403,152 +1420,59 @@
     </div>
   </div>
 
-  <!-- MODAL: CONFIRM SEND MAIL (APPLE-STYLE) -->
-  <div id="send-mail-confirm-modal" class="modal modal--send-statements hidden" role="dialog" aria-modal="true"
-    aria-labelledby="send-mail-confirm-title">
-    <div class="modal-backdrop" data-close-modal="send-mail-confirm-modal"></div>
-    <div class="modal-card apple-send-statements-card">
-      <div class="apple-mail-icon" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-      </div>
-      <h3 id="send-mail-confirm-title" class="apple-unsaved-title">Send Monthly Statements</h3>
-      <div id="send-mail-confirm-message" class="apple-statements-sub">-</div>
-      <ul id="send-mail-recipient-list" class="apple-recipient-box"></ul>
-      <div id="send-mail-missing-warning" class="warning-banner hidden" style="margin-bottom: 14px; font-size: 12px; text-align: left;"></div>
-      <div class="apple-confirm-actions">
-        <button type="button" class="apple-confirm-btn apple-confirm-btn--cancel" data-close-modal="send-mail-confirm-modal">Cancel</button>
-        <button type="button" id="btn-confirm-send-mail-action" class="apple-confirm-btn apple-confirm-btn--ok">Confirm &amp; Send</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL: CONFIRM WARNING MAIL (APPLE-STYLE) -->
-  <div id="warning-mail-confirm-modal" class="modal modal--warning-mail hidden" role="dialog" aria-modal="true"
-    aria-labelledby="warning-mail-title">
-    <div class="modal-backdrop" id="warning-mail-backdrop"></div>
-    <div class="modal-card apple-warning-mail-card">
-      <div class="apple-warning-mail-icon" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 13V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v12c0 1.1.9 2 2 2h9"/><polyline points="22,6 12,13 2,6"/><path d="M19 16v3"/><path d="M19 22h.01"/></svg>
-      </div>
-      <h3 id="warning-mail-title" class="apple-unsaved-title">Send Warning Mail</h3>
-      <p id="warning-mail-sub" class="apple-warning-mail-sub">-</p>
-      <div id="warning-mail-details" class="apple-warning-mail-box">-</div>
-      <div class="apple-confirm-actions">
-        <button type="button" id="btn-warning-mail-cancel" class="apple-confirm-btn apple-confirm-btn--cancel">Cancel</button>
-        <button type="button" id="btn-warning-mail-confirm" class="apple-confirm-btn apple-confirm-btn--ok">Send Warning</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL: EDIT STAFF ACCOUNT -->
-  <div id="edit-user-modal" class="modal hidden" role="dialog" aria-modal="true"
-    aria-labelledby="edit-user-modal-title">
-    <div class="modal-backdrop" data-close-modal="edit-user-modal"></div>
-    <div class="modal-card modal-sm">
-      <div class="modal-header">
-        <h3 id="edit-user-modal-title">Edit Staff Account</h3>
-        <button type="button" class="modal-close" data-close-modal="edit-user-modal">&times;</button>
-      </div>
-      <form id="edit-user-form" class="modal-body form-stack" autocomplete="off">
-        <input type="hidden" id="edit-user-id" />
-        <label class="field">
-          <span>Full Name *</span>
-          <input type="text" id="edit-user-name" required autocomplete="off" />
-        </label>
-        <label class="field">
-          <span>Email Address *</span>
-          <input type="email" id="edit-user-email" required autocomplete="off" />
-        </label>
-        <label class="field">
-          <span>New Password (optional)</span>
-          <div class="pw-input-wrap">
-            <input type="password" id="edit-user-password" placeholder="Leave blank to keep current password"
-              minlength="4" autocomplete="new-password" />
-            <button type="button" id="btn-toggle-edit-user-pw" class="pw-toggle-btn" title="Show/Hide Password"
-              aria-label="Show password">&#x1F441;</button>
+  <!-- MODAL: ADD OR EDIT A USER -->
+  <div id="user-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="user-window-title">
+    <div class="modal-backdrop" data-close-modal="user-modal"></div>
+    <div class="modal-card shop-win user-win">
+      <aside class="shop-win-side">
+        <h3 id="user-window-title">Add user</h3>
+        <div class="shop-win-card user-win-card">
+          <b id="user-preview-initial" aria-hidden="true"></b>
+          <h4 id="user-preview-name"></h4>
+          <p id="user-preview-email"></p>
+          <span id="user-preview-role"></span>
+        </div>
+      </aside>
+      <form id="user-form" class="shop-win-form" autocomplete="off" novalidate>
+        <button type="button" class="eb-win-close" data-close-modal="user-modal" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+        <section>
+          <label class="shop-win-field" data-user-field="name"><span>Name <em>*</em></span><input type="text" name="name" maxlength="120" required autocomplete="off" /></label>
+          <label class="shop-win-field" data-user-field="email"><span>Email <em>*</em></span><input type="email" name="email" maxlength="180" required autocomplete="off" /></label>
+          <div class="shop-win-field is-wide user-win-password" data-user-field="password">
+            <label for="user-password">Password <em id="user-password-star">*</em></label>
+            <input type="password" id="user-password" name="password" maxlength="128" autocomplete="new-password" />
+            <button type="button" id="btn-show-user-password">Show</button>
           </div>
-        </label>
-        <label class="field">
-          <span>Role *</span>
-          <select id="edit-user-role" required>
-            <option value="Manager">Manager</option>
-            <option value="Finance Team">Finance Team</option>
-            <option value="Store Manager">Store Manager</option>
-            <option value="Store Incharge">Store Incharge</option>
-            <option value="Owner">MD</option>
-          </select>
-        </label>
-        <label class="field">
-          <span>Assigned Shops (comma-separated, blank for All Shops)</span>
-          <input type="text" id="edit-user-shops" placeholder="e.g. Shop 1, Shop 2" />
-        </label>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-close-modal="edit-user-modal">Cancel</button>
-          <button type="submit" id="btn-save-edit-user" class="btn btn-primary">Save Changes</button>
+          <fieldset id="user-role-field" class="shop-win-field is-wide user-win-roles" data-user-field="role">
+            <legend>Role <em>*</em></legend>
+            <label><input type="radio" name="role" value="Manager" /><span>Manager</span></label>
+            <label><input type="radio" name="role" value="Finance Team" /><span>Finance Team</span></label>
+            <label><input type="radio" name="role" value="Store Manager" /><span>Store Manager</span></label>
+            <label><input type="radio" name="role" value="Store Incharge" /><span>Store Incharge</span></label>
+          </fieldset>
+          <fieldset id="user-branch-field" class="shop-win-field is-wide user-win-roles user-win-branches hidden" data-user-field="branch">
+            <legend>Branch <em>*</em></legend>
+            <div id="user-branch-options"></div>
+          </fieldset>
+          <label class="shop-win-field is-wide">Shops<input type="text" name="shops" placeholder="All shops, or for example Shop 1, Shop 2" autocomplete="off" /></label>
+        </section>
+        <div class="shop-win-actions">
+          <p id="user-message" role="alert"></p>
+          <button type="button" data-close-modal="user-modal">Cancel</button>
+          <button type="submit" id="btn-save-user">Add user</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- MODAL: CONFIRM ROLE CHANGE -->
-  <div id="role-change-confirm-modal" class="modal modal--confirm hidden" role="dialog" aria-modal="true"
-    aria-labelledby="role-change-confirm-title">
-    <div class="modal-backdrop" data-close-role-modal="true"></div>
-    <div class="modal-card modal-sm">
-      <div class="modal-header">
-        <h3 id="role-change-confirm-title">Confirm Role Change</h3>
-        <button type="button" class="modal-close" data-close-role-modal="true">&times;</button>
-      </div>
-      <div class="modal-body">
-        <p id="role-change-confirm-message" style="margin: 0;"></p>
-      </div>
-      <div class="modal-footer">
-        <button type="button" id="btn-cancel-role-change" class="btn btn-secondary"
-          data-close-role-modal="true">Cancel</button>
-        <button type="button" id="btn-confirm-role-change" class="btn btn-primary">OK</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL: CONFIRM USER ENABLE / DISABLE -->
-  <div id="user-status-confirm-modal" class="modal modal--confirm hidden" role="dialog" aria-modal="true"
-    aria-labelledby="user-status-confirm-title">
-    <div class="modal-backdrop" data-close-modal="user-status-confirm-modal"></div>
-    <div class="modal-card modal-sm">
-      <div class="modal-header">
-        <h3 id="user-status-confirm-title">Confirm User Status Change</h3>
-        <button type="button" class="modal-close" data-close-modal="user-status-confirm-modal">&times;</button>
-      </div>
-      <div class="modal-body">
-        <p id="user-status-confirm-message" style="margin: 0;"></p>
-      </div>
-      <div class="modal-footer">
-        <button type="button" id="btn-cancel-user-status" class="btn btn-secondary"
-          data-close-modal="user-status-confirm-modal">Cancel</button>
-        <button type="button" id="btn-confirm-user-status" class="btn btn-primary">OK</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL: CONFIRM ROLE PERMISSION CHANGE -->
-  <div id="rbac-perm-confirm-modal" class="modal modal--confirm hidden" role="dialog" aria-modal="true"
-    aria-labelledby="rbac-perm-confirm-title">
-    <div class="modal-backdrop" data-close-rbac-perm-modal="true"></div>
-    <div class="modal-card modal-sm">
-      <div class="modal-header">
-        <h3 id="rbac-perm-confirm-title">Confirm Permission Change</h3>
-        <button type="button" class="modal-close" data-close-rbac-perm-modal="true">&times;</button>
-      </div>
-      <div class="modal-body">
-        <p id="rbac-perm-confirm-message" style="margin: 0;"></p>
-      </div>
-      <div class="modal-footer">
-        <button type="button" id="btn-cancel-rbac-perm" class="btn btn-secondary"
-          data-close-rbac-perm-modal="true">Cancel</button>
-        <button type="button" id="btn-confirm-rbac-perm" class="btn btn-primary">Confirm</button>
-      </div>
-    </div>
-  </div>
+  <!-- The water of the "role has been saved" message (showSavedNote in app.js) -->
+  <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+    <linearGradient id="water-fill" x1="0" y1="0" x2="0" y2="52" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c3dcff"/></linearGradient>
+    <filter id="water-drops" x="-10%" y="-60%" width="120%" height="260%"><feGaussianBlur stdDeviation="3.5"/><feColorMatrix values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 20 -8"/></filter>
+    <filter id="water-ripple" x="-10%" y="-40%" width="120%" height="180%"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.05" seed="4" result="noise"/><feDisplacementMap in="SourceGraphic" in2="noise" scale="7" xChannelSelector="R" yChannelSelector="G"/></filter>
+  </svg>
 
   <!-- MODAL: GLOBAL CONFIRM ACTION (APPLE-STYLE DIALOG) -->
   <div id="global-confirm-modal" class="modal modal--confirm hidden" role="dialog" aria-modal="true"
@@ -1695,17 +1619,69 @@
   <div id="shop-financial-modal" class="modal hidden" role="dialog" aria-modal="true"
     aria-labelledby="shop-financial-modal-title">
     <div class="modal-backdrop" data-close-modal="shop-financial-modal"></div>
-    <div class="modal-card wallet-modal-card">
-      <div class="wallet-modal-header">
-        <div class="wallet-modal-title-wrap">
-          <h3 id="shop-financial-modal-title">Shop Financial Summary</h3>
-          <div id="shop-financial-modal-sub" class="wallet-modal-meta"></div>
+    <div class="modal-card shop-pop">
+      <div class="shop-pop-head">
+        <div>
+          <h3 id="shop-financial-modal-title">Shop</h3>
+          <p id="shop-financial-modal-sub"></p>
         </div>
-        <button type="button" class="wallet-modal-close" data-close-modal="shop-financial-modal" aria-label="Close">&times;</button>
+        <span id="shop-financial-modal-status"></span>
+        <button type="button" class="shop-pop-close" data-close-modal="shop-financial-modal" aria-label="Close">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>
+        </button>
       </div>
-      <div class="wallet-modal-body" id="shop-financial-modal-body"></div>
+      <div class="shop-pop-body" id="shop-financial-modal-body"></div>
+      <div class="shop-pop-foot" id="shop-financial-modal-foot"></div>
     </div>
   </div>
+
+  <!-- MODAL: LAST DAY TO COUNT IN SHOP COLLECTIONS -->
+  <div id="graph-day-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="graph-day-title">
+    <div class="modal-backdrop" data-close-modal="graph-day-modal"></div>
+    <div class="modal-card shop-pop graph-day">
+      <div class="graph-day-head">
+        <h3 id="graph-day-title">Show up to which day?</h3>
+        <button type="button" class="shop-pop-close" data-close-modal="graph-day-modal" aria-label="Close">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>
+        </button>
+      </div>
+      <div class="graph-day-month">
+        <button type="button" id="btn-graph-day-prev" aria-label="Previous month">&lsaquo;</button>
+        <strong id="graph-day-month" aria-live="polite"></strong>
+        <button type="button" id="btn-graph-day-next" aria-label="Next month">&rsaquo;</button>
+      </div>
+      <div id="graph-day-list" class="graph-day-list"></div>
+      <div class="graph-day-foot">
+        <p>Report for <b id="graph-day-period"></b></p>
+        <button type="button" id="btn-graph-day-show">Show</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ONE BILL AND HOW IT WAS PAID, on top of the shop pop-up -->
+  <div id="bill-view-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="bill-view-title">
+    <div class="modal-backdrop" data-bill-view="close"></div>
+    <div class="modal-card shop-pop bill-view">
+      <div class="shop-pop-head">
+        <div>
+          <h3 id="bill-view-title">Shop</h3>
+          <p id="bill-view-sub"></p>
+        </div>
+        <span id="bill-view-status"></span>
+        <button type="button" class="shop-pop-close" data-bill-view="close" aria-label="Close">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>
+        </button>
+      </div>
+      <div class="shop-pop-body" id="bill-view-body"></div>
+      <div class="shop-pop-foot">
+        <button type="button" data-bill-view="back">Back</button>
+        <button type="button" id="bill-view-edit" data-bill-view="edit">Edit bill</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- The exact data beside the mouse, for the Dashboard and the shop pop-up -->
+  <div id="dash-tip" class="dash-tip" role="status"></div>
 
   <!-- MODAL: ACTIVE MONTH DETAILED LEDGER & INLINE EDITOR -->
   <div id="shop-billing-modal" class="modal hidden" role="dialog" aria-modal="true"
@@ -1713,36 +1689,31 @@
     <div class="modal-backdrop" data-close-modal="shop-billing-modal"></div>
     <div class="sdb-modal-shell">
       <div class="modal-card sdb-editor-modal-card">
-        <div class="sdb-modal-header">
-          <div class="sdb-modal-title-group">
-            <div id="sdb-modal-monogram" class="shop-monogram-tile sdb-modal-monogram shop-monogram--rose" aria-hidden="true">SH</div>
-            <div class="sdb-modal-title-text">
+        <div class="bw-hero">
+          <header class="bw-head">
+            <span id="sdb-modal-monogram" class="bw-mono" aria-hidden="true">SH</span>
+            <div class="bw-name">
               <h3 id="sdb-modal-title">Shop Name</h3>
-              <div class="sdb-modal-meta-row">
-                <span id="sdb-modal-meta" class="sdb-modal-meta">-</span>
-                <span id="sdb-rs-basis-badge" class="sdb-meta-pill">Fixed RS</span>
-              </div>
+              <div id="sdb-modal-meta" class="bw-where"></div>
             </div>
+            <div id="sdb-daywise-strip" class="bw-dates hidden">
+              <input type="date" id="sdb-from-date" aria-label="From date" />
+              <span>to</span>
+              <input type="date" id="sdb-to-date" aria-label="To date" />
+            </div>
+            <div class="bw-seg" role="tablist" aria-label="How the rent is calculated">
+              <button type="button" id="btn-sdb-mode-full" class="sdb-mode-seg-btn active" role="tab" aria-selected="true" data-billing-mode="full">Full month</button>
+              <button type="button" id="btn-sdb-mode-daywise" class="sdb-mode-seg-btn" role="tab" aria-selected="false" data-billing-mode="daywise">Day-wise</button>
+            </div>
+          </header>
+          <div id="sdb-calc" class="bw-calc">
+            <div class="bw-balance"><span id="sdb-balance-label">Balance to pay</span><b id="sdb-f-balance">₹0.00</b></div>
+            <div>Bill total<b id="sdb-calc-bill">₹0.00</b></div>
+            <i aria-hidden="true">+</i>
+            <div>Previous balance<b id="sdb-calc-previous">₹0.00</b></div>
+            <i aria-hidden="true">−</i>
+            <div>Total paid<b id="sdb-calc-paid">₹0.00</b></div>
           </div>
-          <div class="sdb-billing-mode-toggle" role="tablist" aria-label="Billing Period Mode">
-            <button type="button" id="btn-sdb-mode-full" class="sdb-mode-seg-btn active" role="tab" aria-selected="true" data-billing-mode="full">Full Month</button>
-            <button type="button" id="btn-sdb-mode-daywise" class="sdb-mode-seg-btn" role="tab" aria-selected="false" data-billing-mode="daywise">Day-wise</button>
-          </div>
-        </div>
-
-        <div id="sdb-daywise-strip" class="sdb-daywise-strip hidden">
-          <div class="sdb-daywise-dates">
-            <label class="sdb-daywise-field">
-              <span>From Date</span>
-              <input type="date" id="sdb-from-date" />
-            </label>
-            <span class="sdb-daywise-arrow" aria-hidden="true">&rarr;</span>
-            <label class="sdb-daywise-field">
-              <span>To Date</span>
-              <input type="date" id="sdb-to-date" />
-            </label>
-          </div>
-          <span id="sdb-daywise-summary-pill" class="sdb-daywise-summary-pill">31 / 31 days &middot; Fixed RS: ₹0.00</span>
         </div>
 
         <div id="billing-validation-banner" class="alert-banner hidden" role="alert">
@@ -1754,181 +1725,79 @@
           <p class="muted">Click "Generate Bill for This Month" above to initialize this month's ledger.</p>
         </div>
 
-        <div id="sdb-editor-grid" class="sdb-editor-grid">
-          <div class="sdb-section-box sdb-section-box--soft">
-            <div class="sdb-panel-head">
-              <span class="sdb-panel-icon sdb-panel-icon--indigo">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-              </span>
-              <h4>Charges &amp; RS / Revenue-Share</h4>
+        <div id="sdb-editor-grid" class="bw-cols">
+          <section class="bw-side bw-side--bill">
+            <div class="bw-title"><h4>This month's bill</h4><span>What the shop has to pay</span></div>
+            <div class="bw-base">
+              <label>Shop sales<span class="bw-input">₹<input type="number" step="0.01" min="0" id="sdb-f-sales" /></span><b class="bw-amt" data-amount-of="sdb-f-sales">₹0.00</b></label>
+              <div><span><span id="sdb-rev-pct-label">0%</span> of sales</span><b class="bw-amt" id="sdb-f-rev-amt">₹0.00</b></div>
+              <label>GST licensing fee<span class="bw-input">₹<input type="number" step="0.01" min="0" id="sdb-f-gst" /></span><b class="bw-amt" data-amount-of="sdb-f-gst">₹0.00</b></label>
             </div>
-            <div class="sdb-form-grid">
-              <label class="field sdb-mini-card">
-                <div class="sdb-field-main">
-                  <span>Monthly Sales (₹)</span>
-                  <input type="number" step="0.01" min="0" id="sdb-f-sales" />
-                </div>
-                <span class="sdb-field-badge sdb-badge--blue" aria-hidden="true">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
-                </span>
-              </label>
-
-              <div class="sdb-readonly-field sdb-mini-card">
-                <div class="sdb-field-main">
-                  <span>Rev Share (<strong id="sdb-rev-pct-label">0%</strong>)</span>
-                  <strong id="sdb-f-rev-amt" class="num sdb-mini-val">₹0.00</strong>
-                </div>
-                <span class="sdb-field-badge sdb-badge--violet" aria-hidden="true">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
-                </span>
-              </div>
-
-              <label class="field sdb-mini-card">
-                <div class="sdb-field-main">
-                  <span>RS / Licensing Fee (₹)</span>
-                  <input type="number" step="0.01" min="0" id="sdb-f-rs" />
-                </div>
-                <span class="sdb-field-badge sdb-badge--green" aria-hidden="true">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                </span>
-              </label>
-
-              <label class="field sdb-mini-card">
-                <div class="sdb-field-main">
-                  <span>GST Licensing Fee (₹)</span>
-                  <input type="number" step="0.01" min="0" id="sdb-f-gst" />
-                </div>
-                <span class="sdb-field-badge sdb-badge--amber" aria-hidden="true">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-                </span>
-              </label>
-
-              <div class="sdb-readonly-field sdb-mini-card">
-                <div class="sdb-field-main">
-                  <span>GST (18%)</span>
-                  <strong id="sdb-f-gst18" class="num sdb-mini-val">₹0.00</strong>
-                </div>
-                <span class="sdb-field-badge sdb-badge--violet" aria-hidden="true">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
-                </span>
-              </div>
-
-              <div class="sdb-readonly-field sdb-mini-card">
-                <div class="sdb-field-main">
-                  <span>Cash Split (RS - GST)</span>
-                  <strong id="sdb-f-cash" class="num sdb-mini-val">₹0.00</strong>
-                </div>
-                <span class="sdb-field-badge sdb-badge--teal" aria-hidden="true">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
-                </span>
-              </div>
-
-              <label class="field sdb-mini-card">
-                <div class="sdb-field-main">
-                  <span>Maintenance (₹)</span>
-                  <input type="number" step="0.01" min="0" id="sdb-f-maint" placeholder="0" />
-                </div>
-                <span class="sdb-field-badge sdb-badge--slate" aria-hidden="true">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-                </span>
-              </label>
-
-              <label class="field sdb-mini-card">
-                <div class="sdb-field-main">
-                  <span>EB Charges (₹)</span>
-                  <input type="number" step="0.01" min="0" id="sdb-f-eb" />
-                </div>
-                <span class="sdb-field-badge sdb-badge--yellow" aria-hidden="true">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                </span>
-              </label>
-
-              <div class="sdb-readonly-field sdb-mini-card sdb-highlight-total span-2">
-                <div class="sdb-field-main">
-                  <span>Monthly Total (₹)</span>
-                  <strong id="sdb-f-monthly-total" class="num sdb-mini-val">₹0.00</strong>
-                </div>
-                <span class="sdb-field-badge sdb-badge--amber" aria-hidden="true">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                </span>
-              </div>
+            <label class="bw-row">
+              <span class="bw-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7"/><path d="M5.5 9.5V20h13V9.5"/></svg></span>
+              <span class="bw-text"><span id="sdb-rent-title">Rent for the full month</span></span>
+              <span class="bw-input">₹<input type="number" step="0.01" min="0" id="sdb-f-rs" /></span><b class="bw-amt" data-amount-of="sdb-f-rs">₹0.00</b>
+            </label>
+            <div class="bw-row">
+              <span class="bw-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/></svg></span>
+              <span class="bw-text">18% GST</span>
+              <b class="bw-amt" id="sdb-f-gst18">₹0.00</b>
             </div>
-          </div>
-
-          <div class="sdb-section-box sdb-section-box--soft">
-            <div class="sdb-panel-head">
-              <span class="sdb-panel-icon sdb-panel-icon--blue">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>
-              </span>
-              <h4>Payments &amp; Ledger Balance</h4>
+            <div class="bw-row">
+              <span class="bw-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.5"/></svg></span>
+              <span class="bw-text">Cash part of rent</span>
+              <b class="bw-amt" id="sdb-f-cash">₹0.00</b>
             </div>
-            <div class="sdb-form-grid">
-              <label class="field sdb-mini-card sdb-highlight-prev span-2">
-                <div class="sdb-field-main">
-                  <span>Previous Outstandings (₹)</span>
-                  <input type="number" step="0.01" min="0" id="sdb-f-prev-out" />
-                </div>
-                <span class="sdb-field-badge sdb-badge--rose" aria-hidden="true">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/></svg>
-                </span>
+            <label class="bw-row">
+              <span class="bw-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span>
+              <span class="bw-text">Maintenance</span>
+              <span class="bw-input">₹<input type="number" step="0.01" min="0" id="sdb-f-maint" /></span><b class="bw-amt" data-amount-of="sdb-f-maint">₹0.00</b>
+            </label>
+            <label class="bw-row">
+              <span class="bw-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span>
+              <span class="bw-text">EB charges</span>
+              <span class="bw-input">₹<input type="number" step="0.01" min="0" id="sdb-f-eb" /></span><b class="bw-amt" data-amount-of="sdb-f-eb">₹0.00</b>
+            </label>
+            <div class="bw-sum"><span>Bill total</span><b id="sdb-f-monthly-total">₹0.00</b></div>
+          </section>
+
+          <div class="bw-right">
+            <section class="bw-side bw-side--paid">
+              <div class="bw-title"><h4>Paid so far</h4><span>What the shop has paid</span></div>
+              <label class="bw-row" id="sdb-card-acc-paid">
+                <span class="bw-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.5"/></svg></span>
+                <span class="bw-text">Rent, cash and maintenance</span>
+                <span class="bw-input">₹<input type="number" step="0.01" min="0" id="sdb-f-acc-paid" /></span><b class="bw-amt" data-amount-of="sdb-f-acc-paid">₹0.00</b>
               </label>
-
-              <div class="sdb-field-stack">
-                <label class="field sdb-mini-card" id="sdb-card-eb-paid">
-                  <div class="sdb-field-main">
-                    <span>EB Paid Online (₹)</span>
-                    <input type="number" step="0.01" min="0" id="sdb-f-eb-paid" />
-                  </div>
-                  <span class="sdb-field-badge sdb-badge--green" aria-hidden="true">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-                  </span>
-                </label>
-                <div class="sdb-field-error hidden" id="sdb-err-eb-paid" role="alert"></div>
-              </div>
-
-              <div class="sdb-field-stack">
-                <label class="field sdb-mini-card" id="sdb-card-acc-paid">
-                  <div class="sdb-field-main">
-                    <span>Paid Acc &amp; Cash (₹)</span>
-                    <input type="number" step="0.01" min="0" id="sdb-f-acc-paid" />
-                  </div>
-                  <span class="sdb-field-badge sdb-badge--indigo" aria-hidden="true">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/></svg>
-                  </span>
-                </label>
-                <div class="sdb-field-error hidden" id="sdb-err-acc-paid" role="alert"></div>
-              </div>
-
-              <div class="sdb-field-stack span-2">
-                <label class="field sdb-mini-card" id="sdb-card-gst-paid">
-                  <div class="sdb-field-main">
-                    <span>Paid GST (₹)</span>
-                    <input type="number" step="0.01" min="0" id="sdb-f-gst-paid" />
-                  </div>
-                  <span class="sdb-field-badge sdb-badge--rose" aria-hidden="true">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
-                  </span>
-                </label>
-                <div class="sdb-field-error hidden" id="sdb-err-gst-paid" role="alert"></div>
-              </div>
-
-              <div class="sdb-readonly-field sdb-mini-card sdb-highlight-balance span-2">
-                <div class="sdb-field-main">
-                  <span>Total Balance Due (₹)</span>
-                  <strong id="sdb-f-balance" class="num sdb-mini-val">₹0.00</strong>
-                </div>
-                <span class="sdb-field-badge sdb-badge--green" aria-hidden="true">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M3 7h18"/><path d="M6 7l-3 7a3 3 0 0 0 6 0l-3-7z"/><path d="M18 7l-3 7a3 3 0 0 0 6 0l-3-7z"/></svg>
-                </span>
-              </div>
-            </div>
+              <div class="sdb-field-error hidden" id="sdb-err-acc-paid" role="alert"></div>
+              <label class="bw-row" id="sdb-card-eb-paid">
+                <span class="bw-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span>
+                <span class="bw-text">EB bill</span>
+                <span class="bw-input">₹<input type="number" step="0.01" min="0" id="sdb-f-eb-paid" /></span><b class="bw-amt" data-amount-of="sdb-f-eb-paid">₹0.00</b>
+              </label>
+              <div class="sdb-field-error hidden" id="sdb-err-eb-paid" role="alert"></div>
+              <label class="bw-row" id="sdb-card-gst-paid">
+                <span class="bw-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/></svg></span>
+                <span class="bw-text">GST</span>
+                <span class="bw-input">₹<input type="number" step="0.01" min="0" id="sdb-f-gst-paid" /></span><b class="bw-amt" data-amount-of="sdb-f-gst-paid">₹0.00</b>
+              </label>
+              <div class="sdb-field-error hidden" id="sdb-err-gst-paid" role="alert"></div>
+              <div class="bw-sum"><span>Total paid</span><b id="sdb-total-paid">₹0.00</b></div>
+            </section>
+            <section class="bw-side bw-side--previous">
+              <label class="bw-row">
+                <span class="bw-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></span>
+                <span class="bw-text">Previous balance</span>
+                <span class="bw-input">₹<input type="number" step="0.01" min="0" id="sdb-f-prev-out" /></span><b class="bw-amt" data-amount-of="sdb-f-prev-out">₹0.00</b>
+              </label>
+            </section>
           </div>
         </div>
       </div>
 
       <aside class="sdb-floating-dock" aria-label="Ledger Editor Actions">
         <button type="button" id="btn-sdb-send-mail" class="sdb-dock-btn sdb-dock-btn--mail" data-tooltip="Send Mail" aria-label="Send Mail">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+          <span class="mail-btn-icon" aria-hidden="true"><svg class="mail-btn-letter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7.5 8 6 8-6"/></svg></span>
         </button>
         <button type="button" id="btn-sdb-save-bill" class="sdb-dock-btn" data-tooltip="Edit" aria-label="Edit">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
@@ -1943,6 +1812,360 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </aside>
+    </div>
+  </div>
+
+  <!-- MODAL: SAVE A BILL (data-step: ask, saving, saved) -->
+  <div id="bill-save-modal" class="modal bill-save-modal hidden" role="dialog" aria-modal="true" aria-labelledby="bill-save-title" data-step="ask">
+    <div class="modal-backdrop" id="bill-save-backdrop"></div>
+    <div class="modal-card bill-save-card">
+      <span class="bill-save-mark" aria-hidden="true">
+        <svg class="bill-save-ring" viewBox="0 0 74 74" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"><path d="M37 3a34 34 0 0 1 34 34"/></svg>
+        <svg class="bill-save-doc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9.5 8h5M9.5 12h5"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.8"><path class="bill-save-tick" pathLength="1" d="m5 13 4.5 4.5L19 7"/></svg>
+      </span>
+      <h3 id="bill-save-title" aria-live="polite">Save this bill?</h3>
+      <p id="bill-save-shop"></p>
+      <div class="bill-save-balance"><span id="bill-save-balance-label">Balance to pay</span><b id="bill-save-balance">₹0.00</b></div>
+      <div class="bill-save-actions">
+        <button type="button" id="btn-bill-save-cancel" class="bill-save-cancel">Keep editing</button>
+        <button type="button" id="btn-bill-save-ok" class="bill-save-ok">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ENQUIRY -->
+  <div id="enquiry-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="enquiry-modal-title">
+    <div class="modal-backdrop" data-close-modal="enquiry-modal"></div>
+    <div class="modal-card booking-win">
+      <aside class="booking-side">
+        <h3 id="enquiry-modal-title">New enquiry</h3>
+        <ol id="booking-steps">
+          <li><i>1</i><div>Menu</div></li>
+          <li><i>2</i><div>Shop and details</div></li>
+        </ol>
+      </aside>
+      <form id="enquiry-form" class="booking-main" novalidate>
+        <button type="button" class="eb-win-close" data-close-modal="enquiry-modal" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+        <section data-booking-step="0">
+          <h4><label for="enquiry-menu-input">What do they want to sell?</label></h4>
+          <input type="file" id="menu-photo-file" accept="image/*" hidden />
+          <div class="menu-photo">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/></svg>
+            <div role="status"><strong id="menu-photo-title">Upload the menu photo</strong><small id="menu-photo-text">Up to 60 foods are read from the photo</small></div>
+            <button type="button" id="btn-menu-photo">Choose photo</button>
+          </div>
+          <div class="menu-photo-list">
+            <figure>
+              <img id="menu-photo-image" class="hidden" alt="Photo of the menu" />
+              <p id="menu-photo-reading" class="hidden" role="status"><span class="drop-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Reading the menu</span></p>
+              <button type="button" id="btn-menu-photo-change">Change photo</button>
+            </figure>
+            <div>
+              <p id="menu-photo-more" class="hidden" role="status"></p>
+              <ul id="menu-photo-foods"></ul>
+              <button type="button" id="btn-photo-food"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a food</button>
+            </div>
+          </div>
+          <div id="enquiry-menu-field" class="shop-win-field">
+            <input type="hidden" id="enquiry-menu-highlights" />
+            <div id="enquiry-menu-chips" class="shop-win-chips"></div>
+            <div id="booking-type-row" class="booking-type-row">
+              <button type="button" data-type-step="-1" aria-label="Previous types"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+              <div id="booking-types" class="booking-types" role="group" aria-label="Type of menu"></div>
+              <button type="button" id="btn-add-type" aria-label="Add a type of menu" title="Add a type of menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+              <button type="button" data-type-step="1" aria-label="More types"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+            </div>
+            <div id="booking-type-new" class="booking-type-new hidden" role="group" aria-label="New type of menu">
+              <input type="text" id="booking-type-name" maxlength="30" autocomplete="off" placeholder="New type of menu" aria-label="New type of menu" />
+              <button type="button" id="btn-type-cancel">Cancel</button>
+              <button type="button" id="btn-type-save" disabled>Save type</button>
+            </div>
+          </div>
+          <div id="booking-check" role="status"></div>
+        </section>
+        <section data-booking-step="1" class="hidden">
+          <h4 id="booking-shops-title">Shop<small>The MD or Manager can still change it at the approval</small></h4>
+          <div id="booking-shops" class="booking-shops" role="radiogroup" aria-labelledby="booking-shops-title"></div>
+          <nav id="booking-shops-nav" class="line-nav" aria-label="More shops"></nav>
+          <h4>Details<small>Only the name and the phone number are needed</small></h4>
+          <div class="booking-fields">
+            <label class="shop-win-field">Customer name<input type="text" id="enquiry-name" maxlength="80" autocomplete="off" /></label>
+            <label class="shop-win-field">Phone number<input type="tel" id="enquiry-phone" maxlength="20" autocomplete="off" /></label>
+            <label class="shop-win-field">Mail ID<input type="email" id="enquiry-email" maxlength="120" autocomplete="off" /></label>
+            <label class="shop-win-field">Shop name<input type="text" id="enquiry-shop-name" maxlength="80" autocomplete="off" /></label>
+            <div class="shop-win-field">
+              <span id="joining-date-label">Joining date</span>
+              <input type="hidden" id="enquiry-joining-date" />
+              <button type="button" id="btn-joining-date" class="booking-date" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="joining-date-label btn-joining-date"><span>Not chosen</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></button>
+            </div>
+          </div>
+          <div id="joining-calendar" class="booking-calendar hidden" role="dialog" aria-label="Joining date"></div>
+        </section>
+        <div class="shop-win-actions">
+          <p id="enquiry-message" role="alert"></p>
+          <button type="button" id="btn-booking-back">Back</button>
+          <button type="button" id="btn-booking-next" class="is-main">Next</button>
+          <button type="button" id="btn-booking-send" class="is-main">Save enquiry</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: SEND THE ENQUIRY FORM TO A CUSTOMER -->
+  <div id="link-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="link-title">
+    <div class="modal-backdrop" data-close-modal="link-modal"></div>
+    <div id="link-win" class="modal-card link-win">
+      <button type="button" class="eb-win-close" data-close-modal="link-modal" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <h3 id="link-title">Generate enquiry link</h3>
+      <p>The link works for 3 days and for one enquiry.</p>
+      <p id="link-test-note" class="link-test-note hidden">This is the test website. The link opens only on this computer.</p>
+      <form id="link-form" novalidate>
+        <label>Customer name<input type="text" id="link-name" maxlength="80" autocomplete="off" /></label>
+        <div class="link-pair">
+          <label>Mobile number<input type="tel" id="link-phone" maxlength="20" autocomplete="off" /></label>
+          <label>Mail ID<input type="email" id="link-email" maxlength="120" autocomplete="off" /></label>
+        </div>
+        <fieldset>
+          <legend>Send the link by</legend>
+          <div class="link-pair">
+            <label class="link-way"><input type="radio" name="send_by" value="whatsapp" checked /><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1.3-4A8.3 8.3 0 1 1 8.3 19z"/><path d="M9.3 8.6c-.3 3 2.9 6.3 6 6.1l.6-1.7-2-1-.9.9c-1-.4-1.8-1.2-2.2-2.2l.9-.9-.9-2z" fill="currentColor" stroke="none"/></svg></i><span>Send by mobile number<small>On WhatsApp</small></span></label>
+            <label class="link-way"><input type="radio" name="send_by" value="mail" /><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7.5 8 6 8-6"/></svg></i><span>Send by mail ID<small>To the customer's mail</small></span></label>
+          </div>
+        </fieldset>
+        <p id="link-message" role="alert"></p>
+        <div class="link-actions">
+          <button type="submit" id="btn-link-send" class="mail-btn mail-btn--main">Generate and send</button>
+        </div>
+      </form>
+      <section id="sent-links" class="hidden">
+        <header><h4>Sent links</h4><div id="sent-links-nav"></div></header>
+        <ul id="sent-links-list"></ul>
+      </section>
+    </div>
+  </div>
+
+  <!-- MODAL: AGREEMENT DETAILS AND RENT, THE LAST STEP OF AN APPROVAL -->
+  <div id="terms-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="terms-title">
+    <div class="modal-backdrop" data-close-modal="terms-modal"></div>
+    <div class="modal-card shop-win terms-win">
+      <form id="terms-form" class="shop-win-form" novalidate>
+        <button type="button" class="eb-win-close" data-close-modal="terms-modal" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+        <h3 id="terms-title"></h3>
+        <p id="terms-menu"></p>
+        <p id="terms-sold" class="hidden"></p>
+        <h4>For the agreement</h4>
+        <section>
+          <label class="shop-win-field">Joining date<input name="joining_date" autocomplete="off" type="date" /></label>
+          <label class="shop-win-field">Shop name<input name="shop_name" autocomplete="off" type="text" maxlength="80" /></label>
+          <label class="shop-win-field">Mail ID, if they have one<input name="email" autocomplete="off" type="email" maxlength="120" /></label>
+          <label class="shop-win-field">Title<select name="title"><option value="">Choose</option><option>Mr.</option><option>Mrs.</option><option>Ms.</option></select></label>
+          <div class="shop-win-field booking-pair">
+            <label for="terms-guardian">Father’s or husband’s name</label>
+            <div>
+              <select name="relation" aria-label="Son, daughter or wife of"><option value="">Select</option><option value="S/o.">S/o.</option><option value="D/o.">D/o.</option><option value="W/o.">W/o.</option></select>
+              <input type="text" id="terms-guardian" name="guardian_name" maxlength="80" autocomplete="off" />
+            </div>
+          </div>
+          <label class="shop-win-field">Aadhaar number<input type="text" id="terms-id-proof" name="owner_id_proof" inputmode="numeric" maxlength="80" placeholder="12 digits" autocomplete="off" aria-describedby="terms-id-proof-warning" /><span id="terms-id-proof-warning" class="shop-name-warning hidden" role="status"></span></label>
+          <label class="shop-win-field">PAN number<input name="pan_number" autocomplete="off" type="text" maxlength="20" placeholder="ABCDE1234F" autocapitalize="characters" /></label>
+          <label class="shop-win-field is-wide">Address<input name="address" autocomplete="off" type="text" maxlength="300" /></label>
+        </section>
+        <h4>Rent and other amounts</h4>
+        <section class="terms-money">
+          <label class="shop-win-field">Advance (₹)<input name="advance" autocomplete="off" type="number" min="0" step="0.01" inputmode="decimal" /></label>
+          <label class="shop-win-field">Monthly rent (₹)<input name="rent" autocomplete="off" type="number" min="0" step="0.01" inputmode="decimal" /></label>
+          <label class="shop-win-field">Revenue share (%)<input name="revenue_share" autocomplete="off" type="number" min="0" max="100" step="0.01" inputmode="decimal" /></label>
+          <label class="shop-win-field">GST fee (₹)<input name="gst_fee" autocomplete="off" type="number" min="0" step="0.01" inputmode="decimal" /></label>
+          <label class="shop-win-field">Maintenance (₹)<input name="maintenance" autocomplete="off" type="number" min="0" step="0.01" inputmode="decimal" /></label>
+        </section>
+        <p id="terms-mail"></p>
+        <div class="shop-win-actions">
+          <p id="terms-message" role="alert"></p>
+          <button type="button" data-close-modal="terms-modal">Back</button>
+          <button type="button" id="btn-terms-agreement">View agreement</button>
+          <button type="submit">Approve</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- POP-UP: THE FULL SETTLEMENT OF ONE SHOP -->
+  <div id="settlement-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settlement-shop">
+    <div class="modal-backdrop" data-close-modal="settlement-modal"></div>
+    <div class="modal-card settle-win">
+      <button type="button" class="eb-win-close" data-close-modal="settlement-modal" aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+      <h3 id="settlement-shop"></h3>
+      <p id="settlement-number"></p>
+      <div class="settle-tiles">
+        <div><span>Advance they gave</span><b id="settlement-advance"></b></div>
+        <i aria-label="minus">&minus;</i>
+        <div><span>Total they need to pay</span><b id="settlement-total"></b></div>
+        <i aria-label="plus">+</i>
+        <div><span>They paid</span><b id="settlement-already-paid"></b></div>
+      </div>
+      <div class="settle-result">
+        <svg class="settle-arcs" viewBox="0 0 400 400" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M40 150A170 170 0 0 1 180 32M245 36A170 170 0 0 1 356 132M368 210A170 170 0 0 1 300 338M150 363A170 170 0 0 1 34 240"/><path d="M92 160A116 116 0 0 1 200 84M308 240A116 116 0 0 1 210 316"/></svg>
+        <div aria-live="polite">
+          <span id="settlement-amount-label"></span>
+          <b id="settlement-amount" class="dash-money"></b>
+        </div>
+        <div class="settle-pay">
+          <button type="button" id="btn-settlement-paid"></button>
+          <p id="settlement-note"></p>
+        </div>
+      </div>
+      <section class="settle-calc" aria-labelledby="settlement-total-title">
+        <h4 id="settlement-total-title">What is in the total</h4>
+        <small id="settlement-stay"></small>
+        <dl id="settlement-lines"></dl>
+        <div id="settlement-repair" class="settle-repair"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- POP-UP: THE SHOPS THAT JOIN IN THE NEXT MONTHS -->
+  <div id="coming-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="coming-title">
+    <div class="modal-backdrop" data-close-modal="coming-modal"></div>
+    <div id="coming-win" class="modal-card">
+      <button type="button" class="eb-win-close" data-close-modal="coming-modal" aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+      <h3 id="coming-title">Coming shops</h3>
+      <p>Pick a month to see who joins then</p>
+      <div id="coming-months" role="group" aria-label="Month"></div>
+      <ul id="coming-list" aria-live="polite"></ul>
+      <div id="coming-nav"></div>
+    </div>
+  </div>
+
+  <!-- POP-UP: ONE ENQUIRY OR LINK WITH ALL ITS DETAILS -->
+  <div id="person-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="person-name">
+    <div class="modal-backdrop" data-close-modal="person-modal"></div>
+    <div class="modal-card shop-win person-win">
+      <button type="button" class="eb-win-close" data-close-modal="person-modal" aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+      <h3 id="person-name"></h3>
+      <p id="person-date"></p>
+      <div class="person-details">
+        <ol id="person-timeline"></ol>
+        <div>
+          <dl id="person-details"></dl>
+          <h4 id="person-foods-title">Foods</h4>
+          <ul id="person-foods" class="desk-foods"></ul>
+        </div>
+      </div>
+      <div id="person-actions" class="line-buttons"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: THE MENU PHOTO OF A PERSON -->
+  <div id="photo-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="photo-title">
+    <div class="modal-backdrop" data-close-modal="photo-modal"></div>
+    <div class="modal-card photo-win">
+      <button type="button" class="eb-win-close" data-close-modal="photo-modal" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <h3 id="photo-title"></h3>
+      <img id="photo-large" alt="Photo of the menu" />
+    </div>
+  </div>
+
+  <!-- MODAL: WHY AN ENQUIRY IS REJECTED -->
+  <div id="reject-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="reject-title">
+    <div class="modal-backdrop" data-close-modal="reject-modal"></div>
+    <div class="modal-card shop-win terms-win">
+      <form id="reject-form" class="shop-win-form" novalidate>
+        <button type="button" class="eb-win-close" data-close-modal="reject-modal" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+        <h3 id="reject-title">Reject enquiry</h3>
+        <div class="terms-person">
+          <b id="reject-number"></b>
+          <span><strong id="reject-name"></strong><small id="reject-shop"></small><small id="reject-menu"></small></span>
+        </div>
+        <fieldset class="reject-reasons">
+          <legend>Why do you reject it? You can tick more than one.</legend>
+          <label><input type="checkbox" name="reason" value="date" /><span><strong>The joining date is not available</strong><small>They can change the date and enquire again</small></span></label>
+          <label><input type="checkbox" name="reason" value="menu" /><span><strong>The menu is already taken</strong><small>They can change the menu and enquire again</small></span></label>
+          <label><input type="checkbox" name="reason" value="other" /><span><strong>Other reason</strong><small>Type it, the person reads it in the mail</small></span></label>
+          <textarea id="reject-note" name="note" rows="2" maxlength="300" class="hidden" aria-label="The reason"></textarea>
+        </fieldset>
+        <div class="shop-win-actions">
+          <p id="reject-message" role="alert"></p>
+          <button type="button" data-close-modal="reject-modal">Back</button>
+          <button type="submit">Reject and send mail</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- POP-UP: THE LEGAL AGREEMENT OF A SHOP, ALL PAGES -->
+  <div id="agreement-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="agreement-title">
+    <div class="modal-backdrop" data-close-modal="agreement-modal"></div>
+    <div class="modal-card agreement-win">
+      <button type="button" class="eb-win-close" data-close-modal="agreement-modal" aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+      <h3 id="agreement-title"></h3>
+      <p id="agreement-note"></p>
+      <div id="agreement-pages"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: OLDER OWNER OF A SHOP -->
+  <div id="past-owner-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="past-owner-title">
+    <div class="modal-backdrop" data-close-modal="past-owner-modal"></div>
+    <div class="modal-card shop-win past-owner-win">
+      <form id="past-owner-form" class="shop-win-form" novalidate>
+        <button type="button" class="eb-win-close" data-close-modal="past-owner-modal" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+        <h3 id="past-owner-title">Add older owner</h3>
+        <section>
+          <h4>Shop</h4>
+          <label class="shop-win-field">Shop number <em>*</em><input type="text" id="past-owner-number" name="shop_number" maxlength="40" required autocomplete="off" /></label>
+          <label class="shop-win-field">Shop name <em>*</em><input type="text" id="past-owner-shop-name" name="shop_name" maxlength="120" required autocomplete="off" /></label>
+          <label class="shop-win-field">Menu<input type="text" name="menu" maxlength="500" placeholder="Idli, dosa" autocomplete="off" /></label>
+          <label class="shop-win-field">Owner name<input type="text" name="owner_name" maxlength="120" autocomplete="off" /></label>
+          <label class="shop-win-field">Phone<input type="tel" name="phone" maxlength="40" autocomplete="off" /></label>
+        </section>
+        <section class="past-owner-dates">
+          <h4>Time with us</h4>
+          <label class="shop-win-field">Joined on <em>*</em><input type="date" name="joined" required /></label>
+          <label class="shop-win-field">Left on <em>*</em><input type="date" name="left" required /></label>
+        </section>
+        <section class="past-owner-money">
+          <h4>Money</h4>
+          <label class="shop-win-field">Rent a month<input type="number" name="rent" min="0" step="0.01" /></label>
+          <label class="shop-win-field">Advance<input type="number" name="advance" min="0" step="0.01" /></label>
+          <label class="shop-win-field">Total paid<input type="number" name="total_paid" min="0" step="0.01" /></label>
+          <label class="shop-win-field">Pending<input type="number" name="pending" min="0" step="0.01" /></label>
+        </section>
+        <div class="shop-win-actions">
+          <p id="past-owner-message" role="alert"></p>
+          <button type="submit">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="shop-saved-modal" class="modal bill-save-modal shop-saved-modal hidden" role="status" data-step="saving">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card bill-save-card">
+      <span class="bill-save-mark" aria-hidden="true">
+        <svg class="bill-save-ring" viewBox="0 0 74 74" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"><path d="M37 3a34 34 0 0 1 34 34"/></svg>
+        <svg class="bill-save-doc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M4 10v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9M3 9l2-5h14l2 5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM10 20v-5h4v5"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.8"><path class="bill-save-tick" pathLength="1" d="m5 13 4.5 4.5L19 7"/></svg>
+        <svg class="shop-saved-dots" viewBox="-78 -78 156 156"><circle r="72" pathLength="12" stroke-width="7" stroke-dasharray="0 3"/><circle r="72" pathLength="12" stroke-width="5" stroke-dasharray="0 3" stroke-dashoffset="-1"/><circle r="72" pathLength="12" stroke-width="6" stroke-dasharray="0 3" stroke-dashoffset="-2"/><circle r="57" pathLength="12" stroke-width="4" stroke-dasharray="0 1" stroke-dashoffset="-0.5" opacity="0.75"/></svg>
+      </span>
+      <h3 id="shop-saved-title"></h3>
+      <p id="shop-saved-name"></p>
     </div>
   </div>
 
@@ -2115,6 +2338,7 @@
           <div id="col-method-toggle" class="col-method-toggle" role="radiogroup" aria-label="Payment Method">
             <button type="button" class="col-method-seg active" data-col-pay-method="Cash">Cash</button>
             <button type="button" class="col-method-seg" data-col-pay-method="UPI / GPay">UPI / GPay</button>
+            <button type="button" class="col-method-seg" data-col-pay-method="Card">Card</button>
             <button type="button" class="col-method-seg" data-col-pay-method="Bank">Bank</button>
           </div>
         </div>
@@ -2212,9 +2436,7 @@
     aria-labelledby="single-send-mail-title">
     <div class="modal-backdrop" id="single-send-mail-backdrop"></div>
     <div class="modal-card apple-send-mail-card">
-      <div class="apple-mail-icon" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-      </div>
+      <span class="mail-btn-icon" aria-hidden="true"><svg class="mail-btn-letter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7.5 8 6 8-6"/></svg></span>
       <h3 id="single-send-mail-title" class="apple-unsaved-title">Send Mail</h3>
       <p id="single-send-mail-sub" class="apple-mail-sub">-</p>
       <div class="apple-mail-options" role="radiogroup" aria-label="Document type">
@@ -2229,7 +2451,7 @@
       </div>
       <div class="apple-confirm-actions">
         <button type="button" id="btn-single-mail-cancel" class="apple-confirm-btn apple-confirm-btn--cancel">Cancel</button>
-        <button type="button" id="btn-single-mail-send" class="apple-confirm-btn apple-confirm-btn--ok">Send</button>
+        <button type="button" id="btn-single-mail-send" class="mail-btn mail-btn--main"><span class="mail-btn-icon" aria-hidden="true"><svg class="mail-btn-letter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7.5 8 6 8-6"/></svg><svg class="mail-btn-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4.5 4.5L19 7" pathLength="100"/></svg></span><span class="mail-btn-label" aria-live="polite">Send</span></button>
       </div>
     </div>
   </div>
@@ -2286,7 +2508,10 @@
         ? "http://127.0.0.1:8000"
         : "https://chennai-food-town-backend.vercel.app";
   </script>
-  <script src="./app.js?v=20261223b"></script>
+  <script src="./socket.io.min.js?v=20261229r"></script>
+  <script src="./food-search.js?v=20261229r"></script>
+  <script src="./menu-photo.js?v=20261229r"></script>
+  <script src="./app.js?v=20261229r"></script>
 </body>
 
 </html>

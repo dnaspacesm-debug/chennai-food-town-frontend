@@ -1,0 +1,288 @@
+/* Animations for the whole website. The code is in motion.js. */
+
+/* Button press */
+.press-ink {
+  position: fixed;
+  z-index: 9000;
+  overflow: hidden;
+  pointer-events: none;
+}
+.press-ink i {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  margin: -10px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* Tab indicator */
+.tab-group {
+  position: relative;
+  isolation: isolate;
+}
+.tab-group > .tab-pill {
+  position: absolute;
+  z-index: -1;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+}
+.tab-group.has-tab-pill .is-on-pill.is-on-pill {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Counting numbers keep their width */
+.is-counting {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Spotlight on cards */
+.has-spot {
+  position: relative;
+}
+.spot,
+.spot-edge {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+.is-lit > .spot,
+.is-lit > .spot-edge {
+  opacity: 1;
+}
+.spot {
+  background: radial-gradient(240px circle at var(--spot-x) var(--spot-y), var(--spot-light, rgba(116, 84, 255, 0.2)), transparent 70%);
+}
+.spot-edge {
+  padding: 1.5px;
+  background: radial-gradient(200px circle at var(--spot-x) var(--spot-y), var(--spot-line, rgba(92, 68, 226, 0.95)), transparent 72%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+#app-main-shell.is-dashboard {
+  --spot-light: rgba(13, 142, 248, 0.13);
+  --spot-line: rgba(13, 142, 248, 0.9);
+}
+#app-main-shell.is-settlement {
+  --spot-light: rgba(226, 84, 128, 0.14);
+  --spot-line: rgba(206, 62, 110, 0.8);
+}
+
+/* A card growing into its window */
+.grow-sheet {
+  position: fixed;
+  overflow: hidden;
+  background: #ffffff;
+  box-shadow: 0 24px 60px rgba(30, 24, 70, 0.22);
+  pointer-events: none;
+}
+.grow-sheet > * {
+  position: absolute !important;
+  top: 0;
+  left: 0;
+  margin: 0 !important;
+}
+
+/* The plus button. It opens into the one thing that can be added on the page. */
+.plus-menu {
+  position: fixed;
+  right: 24px;
+  bottom: 22px;
+  z-index: 25;
+  display: grid;
+  justify-items: end;
+  gap: 12px;
+  font-family: var(--dash-font, Inter, sans-serif);
+  pointer-events: none;
+}
+.plus-menu.hidden,
+#app-main-shell:has(#shop-selection-controls:not(.hidden)) .plus-menu {
+  display: none;
+}
+.plus-menu .plus-main {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #6f5ee0, #4a3ab0);
+  box-shadow: 0 14px 26px -8px rgba(74, 58, 176, 0.8);
+  color: #ffffff;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.plus-main svg {
+  width: 25px;
+  height: 25px;
+  transition: transform 0.38s cubic-bezier(0.3, 1.5, 0.45, 1) !important;
+}
+/* Under the mouse it stays a plus, because a click adds and does not close. */
+.plus-menu.is-open:not(.by-mouse) .plus-main svg {
+  transform: rotate(135deg);
+}
+.plus-menu .plus-action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 48px;
+  margin: 0;
+  padding: 0 6px 0 18px;
+  border: 0;
+  border-radius: 24px;
+  background: #ffffff;
+  box-shadow: 0 8px 24px rgba(30, 24, 70, 0.16), 0 0 0 1px rgba(30, 24, 70, 0.05);
+  color: #1d1d1f;
+  font: 600 14px var(--dash-font, Inter, sans-serif);
+  cursor: pointer;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(26px) scale(0.6);
+  transform-origin: 100% 50%;
+  transition: transform 0.18s ease-in, opacity 0.16s, visibility 0s 0.18s !important;
+}
+.plus-menu .plus-action.hidden {
+  display: none;
+}
+.plus-menu.is-open .plus-action {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  transition: transform 0.42s cubic-bezier(0.3, 1.5, 0.45, 1), opacity 0.18s, visibility 0s !important;
+}
+.plus-action i {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #efecff;
+  color: #4a3ab0;
+}
+.plus-action svg {
+  width: 18px;
+  height: 18px;
+}
+.plus-menu button:focus-visible {
+  outline: 3px solid rgba(74, 58, 176, 0.35);
+  outline-offset: 3px;
+}
+/* Room below the last row, so the plus button never hides a number for good. */
+#app-main-shell:has(.plus-menu:not(.hidden)) .exec-main {
+  padding-bottom: 92px;
+}
+/* Messages stand above the plus button. */
+body:has(#app-main-shell:not(.hidden) .plus-menu:not(.hidden)) .toast-container {
+  bottom: 92px;
+}
+
+/* Undo after every delete */
+.undo-bar {
+  position: fixed;
+  bottom: 26px;
+  left: 50%;
+  z-index: 7000;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+  max-width: calc(100vw - 24px);
+  height: 60px;
+  padding: 0 10px 0 12px;
+  overflow: hidden;
+  border-radius: 30px;
+  background: #1f1d2b;
+  box-shadow: 0 16px 40px rgba(20, 16, 50, 0.34);
+  color: #ffffff;
+  font: 500 15px var(--dash-font, Inter, sans-serif);
+  white-space: nowrap;
+}
+.undo-bar.is-undone {
+  padding-right: 24px;
+}
+.undo-ring {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+}
+.undo-ring > svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+.undo-ring circle {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.18);
+  stroke-width: 3;
+}
+.undo-ring .undo-left {
+  stroke: #ff7a6b;
+  stroke-dasharray: 100;
+  stroke-linecap: round;
+}
+.is-undone .undo-left {
+  stroke: #4fd18b;
+}
+.undo-ring b {
+  display: grid;
+  font-size: 14px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.undo-ring b svg {
+  width: 21px;
+  height: 21px;
+  color: #4fd18b;
+  stroke-width: 3;
+}
+.undo-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.undo-bar .undo-button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 18px 0 14px;
+  border: 0;
+  border-radius: 21px;
+  background: #ffffff;
+  color: #1f1d2b;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.undo-button svg {
+  width: 19px;
+  height: 19px;
+}
+.undo-button:focus-visible {
+  outline: 3px solid #9b8bf5;
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .plus-menu {
+    right: 16px;
+    bottom: 16px;
+  }
+  /* Above the plus button, so both can be pressed. */
+  .undo-bar {
+    bottom: 86px;
+  }
+}

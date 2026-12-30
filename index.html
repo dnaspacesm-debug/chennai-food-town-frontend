@@ -10,185 +10,49 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261229r" />
-  <link rel="stylesheet" href="./dashboard-clean.css?v=20261229r" />
+  <link rel="stylesheet" href="./styles.css?v=20261230u" />
+  <link rel="stylesheet" href="./dashboard-clean.css?v=20261230u" />
+  <link rel="stylesheet" href="./dashboard-desk.css?v=20261230u" />
+  <link rel="stylesheet" href="./motion.css?v=20261230u" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
 </head>
 
 <body>
-  <!-- CLASSIC ENTERPRISE LOGIN VIEW -->
+  <!-- LOGIN: the same look as the enquiry form of the customers (enquiry.html) -->
   <div id="login-view" class="login-view hidden">
-    <div class="login-card">
-      <div id="login-mascot" class="login-mascot is-idle" aria-hidden="true">
-        <div class="login-mascot-stage">
-          <svg class="login-mascot-svg" viewBox="0 0 180 155" width="136" height="118" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <!-- Soft ground shadow -->
-            <ellipse cx="90" cy="144" rx="46" ry="7" fill="rgba(15, 23, 42, 0.08)" />
+    <header class="login-plate">
+      <svg class="login-arcs-phone" viewBox="0 0 390 232" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M80 150a118 118 0 0 1 24-104M307 98a118 118 0 0 1-14 84M53 116a142 142 0 0 0 10 60M335 150a142 142 0 0 0-14-96"/></svg>
+      <svg class="login-arcs-computer" viewBox="0 0 500 768" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" aria-hidden="true"><path d="M48 260a218 218 0 0 1 170-94M444 356a218 218 0 0 1-76 194M10 480a242 242 0 0 0 150 140M300 152a242 242 0 0 1 126 86"/></svg>
+      <img src="./enquiry-logo.png" width="440" height="440" alt="Chennai Food Town" />
+    </header>
 
-            <!-- Torso: yellow shirt + cream bib + red neckerchief -->
-            <g id="baby-body">
-              <path d="M52 138C52 112 66 101 90 101C114 101 128 112 128 138" fill="#FEF08A" stroke="#3F2E26" stroke-width="2.6" stroke-linecap="round" />
-              <!-- Cream bib -->
-              <path d="M68 106C68 122 76 135 90 135C104 135 112 122 112 106Z" fill="#FFFDF5" stroke="#3F2E26" stroke-width="2.2" stroke-linejoin="round" />
-              <!-- Red neckerchief / bandana + knot -->
-              <path d="M66 104C76 113 104 113 114 104L104 97C95 103 85 103 76 97Z" fill="#E11D48" stroke="#3F2E26" stroke-width="2.2" stroke-linejoin="round" />
-              <path d="M84 107L78 121L87 118L90 110Z" fill="#E11D48" stroke="#3F2E26" stroke-width="2" stroke-linejoin="round" />
-              <path d="M96 107L102 121L93 118L90 110Z" fill="#BE123C" stroke="#3F2E26" stroke-width="2" stroke-linejoin="round" />
-              <circle cx="90" cy="107" r="4.8" fill="#F43F5E" stroke="#3F2E26" stroke-width="2.1" />
-            </g>
-
-            <!-- Left Hand: Waving -->
-            <g id="baby-hand-wave">
-              <path d="M124 115C136 108 144 97 148 86" stroke="#FDE2C8" stroke-width="11" stroke-linecap="round" />
-              <path d="M124 115C136 108 144 97 148 86" stroke="#3F2E26" stroke-width="2.4" stroke-linecap="round" />
-              <circle cx="150" cy="83" r="8.5" fill="#FDE2C8" stroke="#3F2E26" stroke-width="2.3" />
-              <path d="M144 77L143 71M149 75L150 69M154 77L157 72" stroke="#3F2E26" stroke-width="2.1" stroke-linecap="round" />
-            </g>
-
-            <!-- Head Group (tilts & shakes) -->
-            <g id="baby-head">
-              <!-- Ears -->
-              <circle cx="52" cy="67" r="8" fill="#FCD5B5" stroke="#3F2E26" stroke-width="2.4" />
-              <circle cx="128" cy="67" r="8" fill="#FCD5B5" stroke="#3F2E26" stroke-width="2.4" />
-
-              <!-- Back curly hair -->
-              <path d="M51 58C45 45 53 31 64 28C69 17 86 15 95 21C106 16 122 23 123 35C133 38 136 52 128 60" fill="#3F2E26" stroke="#291D18" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
-
-              <!-- Face -->
-              <ellipse cx="90" cy="66" rx="36" ry="33" fill="#FDE2C8" stroke="#3F2E26" stroke-width="2.6" />
-
-              <!-- Front curly bangs -->
-              <path d="M56 54C59 38 72 30 85 33C89 26 101 27 104 34C115 32 123 41 124 53C117 45 107 43 99 47C94 40 84 40 78 46C70 42 61 46 56 54Z" fill="#3F2E26" stroke="#291D18" stroke-width="2.2" stroke-linejoin="round" />
-
-              <!-- Rosy cheeks -->
-              <g id="baby-cheeks">
-                <ellipse cx="66" cy="75" rx="7.5" ry="4.4" fill="#FDA4AF" opacity="0.72" />
-                <ellipse cx="114" cy="75" rx="7.5" ry="4.4" fill="#FDA4AF" opacity="0.72" />
-              </g>
-
-              <!-- Eyebrows -->
-              <g id="baby-eyebrows">
-                <path class="brow-normal brow-left" d="M67 54C71 50 78 50 81 53" stroke="#3F2E26" stroke-width="2.5" stroke-linecap="round" />
-                <path class="brow-normal brow-right" d="M99 53C102 50 109 50 113 54" stroke="#3F2E26" stroke-width="2.5" stroke-linecap="round" />
-                <path class="brow-angry" d="M67 52L82 58" stroke="#3F2E26" stroke-width="2.8" stroke-linecap="round" />
-                <path class="brow-angry" d="M113 52L98 58" stroke="#3F2E26" stroke-width="2.8" stroke-linecap="round" />
-              </g>
-
-              <!-- Eyes + Tracking Pupils -->
-              <g id="baby-eyes">
-                <g class="eyes-open">
-                  <ellipse cx="74" cy="64" rx="6.5" ry="7" fill="#FFFFFF" stroke="#3F2E26" stroke-width="2.1" />
-                  <ellipse cx="106" cy="64" rx="6.5" ry="7" fill="#FFFFFF" stroke="#3F2E26" stroke-width="2.1" />
-                  <g id="baby-pupils">
-                    <circle cx="74" cy="64" r="3.6" fill="#1E1B18" />
-                    <circle cx="75.4" cy="62.5" r="1.2" fill="#FFFFFF" />
-                    <circle cx="106" cy="64" r="3.6" fill="#1E1B18" />
-                    <circle cx="107.4" cy="62.5" r="1.2" fill="#FFFFFF" />
-                  </g>
-                </g>
-                <!-- Happy laughing crescent eyes (^ ^) -->
-                <g class="eyes-happy">
-                  <path d="M67 65C70 59 78 59 81 65" stroke="#3F2E26" stroke-width="2.9" stroke-linecap="round" />
-                  <path d="M99 65C102 59 110 59 113 65" stroke="#3F2E26" stroke-width="2.9" stroke-linecap="round" />
-                </g>
-                <!-- Angry squinted eyes -->
-                <g class="eyes-angry">
-                  <circle cx="74" cy="65" r="3.5" fill="#1E1B18" />
-                  <circle cx="106" cy="65" r="3.5" fill="#1E1B18" />
-                </g>
-              </g>
-
-              <!-- Mouth & Tongue -->
-              <g id="baby-mouth">
-                <path class="mouth-idle" d="M81 79C85 84 95 84 99 79" stroke="#3F2E26" stroke-width="2.5" stroke-linecap="round" />
-                <g class="mouth-eat">
-                  <ellipse cx="90" cy="81" rx="7.5" ry="5.5" fill="#E11D48" stroke="#3F2E26" stroke-width="2.2" />
-                  <path id="baby-tongue" d="M86 82C88 86 93 86 95 82" fill="#FB7185" stroke="#3F2E26" stroke-width="1.6" stroke-linecap="round" />
-                </g>
-                <g class="mouth-happy">
-                  <path d="M77 77C81 89 99 89 103 77Z" fill="#E11D48" stroke="#3F2E26" stroke-width="2.3" stroke-linejoin="round" />
-                  <path d="M84 83C87 86 93 86 96 83" fill="#FB7185" />
-                </g>
-                <path class="mouth-angry" d="M80 85C85 79 95 79 100 85" stroke="#3F2E26" stroke-width="2.7" stroke-linecap="round" />
-              </g>
-            </g>
-
-            <!-- Right Hand holding Golden Crispy Dosa / Roll -->
-            <g id="baby-hand-food">
-              <path d="M56 116C45 109 39 99 42 89" stroke="#FDE2C8" stroke-width="10" stroke-linecap="round" />
-              <path d="M56 116C45 109 39 99 42 89" stroke="#3F2E26" stroke-width="2.4" stroke-linecap="round" />
-              <!-- Golden Crispy Dosa / Roll -->
-              <g transform="translate(22 68) rotate(-22)">
-                <rect x="0" y="6" width="32" height="15" rx="7.5" fill="#F59E0B" stroke="#3F2E26" stroke-width="2.2" />
-                <ellipse cx="29" cy="13.5" rx="4.5" ry="7.2" fill="#FDE68A" stroke="#3F2E26" stroke-width="2" />
-                <circle cx="29" cy="13.5" r="2.2" fill="#DC2626" opacity="0.8" />
-                <path d="M7 11H21M9 15H19" stroke="#B45309" stroke-width="1.5" stroke-linecap="round" opacity="0.6" />
-              </g>
-              <!-- Fingers holding roll -->
-              <circle cx="43" cy="89" r="7" fill="#FDE2C8" stroke="#3F2E26" stroke-width="2.2" />
-            </g>
-
-            <!-- Tiny yummy crumb sparkles (shown while eating) -->
-            <g class="baby-crumbs">
-              <circle cx="67" cy="84" r="1.8" fill="#F59E0B" />
-              <circle cx="113" cy="83" r="1.6" fill="#F59E0B" />
-            </g>
-          </svg>
-        </div>
-        <div id="login-doodle-caption" class="login-doodle-caption">
-          <span class="doodle-caption-text">Ready to serve!</span>
-          <span class="login-dots-loader doodle-caption-dots hidden" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
-        </div>
-      </div>
-
-      <div class="login-brand">
-        <img src="./logo.jpg" alt="Chennai Food Town" class="brand-logo" />
-        <div>
-          <h1 class="brand-title">Chennai Food Town</h1>
-          <p class="brand-subtitle">Billing &amp; Property Ledger</p>
-        </div>
-      </div>
-
-      <div id="login-error" class="login-error hidden" role="alert"></div>
-
-      <form id="login-form" class="login-form" autocomplete="off">
-        <label class="field">
-          <span>Email Address</span>
+    <main class="login-main">
+      <h1>Sign in to Food Town</h1>
+      <p class="login-sub">Billing and property ledger</p>
+      <form id="login-form" autocomplete="off">
+        <label for="login-email">Email address</label>
+        <div class="login-box">
           <input type="email" id="login-email" placeholder="owner@chennaifoodtown.com" required autocomplete="off"
             readonly />
-        </label>
-        <label class="field">
-          <span>Password</span>
-          <div class="pw-input-wrap">
-            <input type="password" id="login-password" placeholder="Enter your password" required
-              autocomplete="new-password" readonly />
-            <button type="button" id="btn-toggle-pw" class="pw-toggle-btn" title="Show/Hide Password"
-              aria-label="Show password">&#x1F441;</button>
-          </div>
-        </label>
-        <button type="submit" id="btn-login-submit" class="btn btn-primary"
-          style="width:100%; height:40px; font-size:14px;">
-          Sign In
-        </button>
-      </form>
-
-      <div class="login-demo-footer">
-        <span class="demo-label">Quick Demo Sign-In:</span>
-        <div class="demo-pills">
-          <button type="button" class="demo-pill" data-demo-email="owner@chennaifoodtown.com"
-            data-demo-pw="Owner@123">MD</button>
-          <button type="button" class="demo-pill" data-demo-email="manager@chennaifoodtown.com"
-            data-demo-pw="Manager@123">Manager</button>
-          <button type="button" class="demo-pill" data-demo-email="finance@chennaifoodtown.com"
-            data-demo-pw="Finance@123">Finance</button>
-          <button type="button" class="demo-pill" data-demo-email="storemanager@chennaifoodtown.com"
-            data-demo-pw="StoreMgr@123">Store Mgr</button>
-          <button type="button" class="demo-pill" data-demo-email="incharge@chennaifoodtown.com"
-            data-demo-pw="Incharge@123">Incharge</button>
+          <svg class="login-tick" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
         </div>
-      </div>
-    </div>
+        <label for="login-password">Password</label>
+        <div class="login-box is-password">
+          <input type="password" id="login-password" placeholder="Enter your password" required
+            autocomplete="new-password" readonly />
+          <button type="button" id="btn-toggle-pw" aria-label="Show password" title="Show password">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><path class="login-eye-line" d="m4 4 16 16"/></svg>
+          </button>
+          <svg class="login-tick" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+        </div>
+        <p class="login-message">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.4v.1"/></svg>
+          <span id="login-message" role="alert"></span>
+        </p>
+        <button type="submit" id="btn-login-submit">Sign in</button>
+      </form>
+    </main>
   </div>
 
   <!-- AUTHENTICATED APP SHELL -->
@@ -289,6 +153,7 @@
         </div>
 
         <div class="exec-top-right">
+          <div id="desk-branches" class="desk-seg hidden" role="group" aria-label="Branch"></div>
           <div class="report-month-stepper-wrap">
             <div class="report-month-pill">
               <button type="button" id="btn-report-prev-month" class="report-stepper-btn" title="Previous Month" aria-label="Previous Month">&lsaquo;</button>
@@ -296,6 +161,7 @@
                 <svg class="pill-leading-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
                 <span id="report-month-label-text">-</span>
                 <span id="report-month-label-long" class="report-month-long"></span>
+                <svg class="desk-month-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
               </button>
               <button type="button" id="btn-report-next-month" class="report-stepper-btn" title="Next Month" aria-label="Next Month">&rsaquo;</button>
             </div>
@@ -311,11 +177,8 @@
               </div>
             </div>
           </div>
+          <button type="button" id="btn-desk-refresh" class="desk-refresh" title="Refresh" aria-label="Refresh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></button>
           <input type="month" id="global-billing-month" class="hidden" aria-label="Check EB and Rent for Month" />
-          <label class="bill-search">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-            <input type="search" id="bill-search-input" placeholder="Search shop name or number" aria-label="Search monthly bills" autocomplete="off" />
-          </label>
           <label class="bill-search shops-search">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
             <input type="search" id="shop-search-input" placeholder="Search shop name or number" aria-label="Search shops" autocomplete="off" />
@@ -373,11 +236,14 @@
         <div class="dash-half">
           <div id="dash-half" class="dash-half-in">
             <section class="dash-panel" aria-labelledby="revenue-pie-title">
-              <h2 id="revenue-pie-title">Share of revenue</h2>
+              <h2 id="revenue-pie-title">Share of Revenue</h2>
+              <p id="revenue-pie-text" class="dash-panel-text"></p>
               <div id="revenue-pie" class="revenue-pie"></div>
+              <div id="revenue-legend" class="revenue-legend"></div>
             </section>
             <section class="dash-panel" aria-labelledby="dash-charges-title">
               <h2 id="dash-charges-title">Charges</h2>
+              <p class="dash-panel-text">Total first, then paid and pending</p>
               <div id="dash-charges" class="dash-charges"></div>
             </section>
           </div>
@@ -386,23 +252,13 @@
         <!-- ALL SHOPS -->
         <div id="dashboard-quick-shops-card" class="dash-card dash-list-card">
           <div class="dash-list-head">
-            <h2 id="dash-list-title" class="dash-title" role="status">All shops</h2>
+            <h2 id="dash-list-title" class="dash-title" role="status">All Shops</h2>
             <button type="button" id="btn-dash-show-all" class="dash-show-all hidden">Show all shops</button>
             <label class="dash-search">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
               <input type="search" id="dash-search-input" placeholder="Search shop" aria-label="Search shops" autocomplete="off" />
             </label>
-            <div id="shop-view" class="shop-filter">
-              <button type="button" id="btn-shop-view" class="shop-filter-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="shop-view-menu">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="5.5" height="5.5" rx="1.4"/><rect x="3.5" y="14" width="5.5" height="5.5" rx="1.4"/><path d="M13 7.25h7.5M13 16.75h7.5"/></svg>
-                <span>View</span>
-                <svg class="shop-tool-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-              </button>
-              <div id="shop-view-menu" class="shop-filter-menu shop-view-menu hidden" role="menu" aria-label="View">
-                <button type="button" role="menuitemradio" data-shop-look="list" aria-checked="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>List view</span><svg class="shop-view-tick" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
-                <button type="button" role="menuitemradio" data-shop-look="cards" aria-checked="false"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg><span>Card view</span><svg class="shop-view-tick" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
-              </div>
-            </div>
+            <div id="shop-view" class="shop-filter view-menu" data-view-page="overview"></div>
             <div id="shop-filter" class="shop-filter">
               <button type="button" id="btn-shop-filter" class="shop-filter-toggle" aria-expanded="false" aria-controls="shop-filter-menu">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16l-6.2 7.4v5.4l-3.6 1.7v-7.1z"/></svg>
@@ -426,7 +282,7 @@
           <div id="dashboard-quick-shops-grid" class="dash-list">
             <div class="shop-overview-empty">Loading shops...</div>
           </div>
-          <div id="dashboard-shop-pager" class="dash-pager hidden">
+          <div id="dashboard-shop-pager" class="settle-pager hidden">
             <p id="dashboard-shop-pager-text" role="status"></p>
             <nav id="dashboard-shop-pager-nav" aria-label="Shop pages"></nav>
           </div>
@@ -435,7 +291,7 @@
         <div id="shop-graph-card" class="dash-card shop-graph-card">
           <div class="shop-graph-head">
             <div>
-              <h2 class="dash-title">Shop collections</h2>
+              <h2 class="dash-title">Shop Collections</h2>
               <p id="shop-graph-period" class="shop-graph-period" aria-live="polite"></p>
             </div>
             <div class="shop-graph-controls">
@@ -457,7 +313,7 @@
           </div>
           <div id="shop-graph-plot" class="shop-graph-plot">
             <div id="shop-graph-axis" class="shop-graph-axis" aria-hidden="true"></div>
-            <div id="shop-graph-bars" class="shop-graph-bars" data-tip-group tabindex="0" role="group"></div>
+            <div id="shop-graph-bars" class="shop-graph-bars" data-tip-group data-bars tabindex="0" role="group"></div>
           </div>
           <div id="shop-graph-pager" class="dash-pager hidden">
             <p id="shop-graph-pager-text"></p>
@@ -482,9 +338,10 @@
           <button type="button" id="btn-open-import-modal" class="shops-tool" title="Import data from an Excel file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 9.5 12 14l4.5-4.5"/><path d="M4 15v3a2.5 2.5 0 0 0 2.5 2.5h11A2.5 2.5 0 0 0 20 18v-3"/></svg>Import</button>
           <button type="button" id="btn-coming-shops" class="shops-tool is-first-right" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3.5"/><path d="M3.5 10h17M8.5 3v4M15.5 3v4"/></svg>Coming shops<span id="coming-shops-count" class="shops-tool-count hidden">0</span></button>
           <button type="button" id="btn-toggle-shop-select" class="shops-tool" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="5"/><path d="m8.5 12.2 2.5 2.5 4.7-5.2"/></svg>Select</button>
+          <div class="shop-filter view-menu" data-view-page="shops"></div>
           <div id="shops-status-filter" class="shop-filter">
             <button type="button" class="shop-filter-toggle" aria-expanded="false" aria-controls="shops-status-filter-menu">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16l-6.2 7.4v5.4l-3.6 1.7v-7.1z"/></svg>
               <span class="shop-filter-label">Filter</span>
             </button>
             <div id="shops-status-filter-menu" class="shop-filter-menu hidden" role="group" aria-label="Filter shops">
@@ -508,7 +365,6 @@
           <p id="shops-pager-text" role="status"></p>
           <nav id="shops-pager-nav" aria-label="Shop pages"></nav>
         </div>
-        <button type="button" id="btn-add-shop"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></i>Add shop</button>
         <div id="shop-selection-controls" class="hidden" role="group" aria-label="Selected shops">
           <strong id="selected-shops-count" role="status"></strong>
           <label class="bill-mail-all" for="select-all-shops">
@@ -528,16 +384,18 @@
             <button type="button" role="tab" data-desk-tab="approval" aria-controls="desk-approval" aria-selected="false" tabindex="-1">Approval<small id="approval-count">0</small></button>
           </div>
           <label class="desk-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" id="enquiry-search" placeholder="Search a name or a food" aria-label="Search a name, a food, a phone number or a shop" autocomplete="off" /></label>
+          <div id="enquiry-filter" class="desk-filter">
+            <button type="button" id="btn-enquiry-filter" class="desk-button" aria-expanded="false" aria-controls="enquiry-filter-menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16l-6.2 7.4v5.4l-3.6 1.7v-7.1z"/></svg>Filter<span id="enquiry-filter-count"></span></button>
+            <div id="enquiry-filter-menu" class="desk-menu hidden" role="group" aria-label="Filter the enquiries"></div>
+          </div>
           <button type="button" id="btn-enquiry-link" class="desk-button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13.5a4.5 4.5 0 0 0 6.4.5l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2M14 10.5a4.5 4.5 0 0 0-6.4-.5l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></svg>Generate enquiry link</button>
           <button type="button" id="btn-new-enquiry" class="desk-button is-main" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New enquiry</button>
         </div>
 
         <div id="desk-approval" class="desk-split" role="tabpanel" aria-label="Approval">
           <div class="desk-card desk-people">
-            <div class="desk-filter">
-              <div id="approval-filter" role="group" aria-label="Where the enquiry came from"></div>
-              <button type="button" id="approval-shop" class="hidden" aria-label="Show all shops again"><span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
-            </div>
+            <div id="approval-views" class="desk-views" role="group" aria-label="Which people to show"></div>
+            <div id="approval-chosen"></div>
             <div id="approval-list"></div>
             <div id="approval-list-nav" class="line-nav"></div>
           </div>
@@ -548,19 +406,7 @@
         <div id="desk-enquiry" class="hidden" role="tabpanel" aria-label="Enquiry">
           <div id="enquiry-shops" class="desk-strip"></div>
           <div id="enquiry-table" class="desk-card desk-table">
-            <div class="desk-filter">
-              <div id="enquiry-filter" role="group" aria-label="Where the enquiry came from"></div>
-              <label>Status
-                <select id="enquiry-status">
-                  <option value="all">All</option>
-                  <option value="waiting">Waiting</option>
-                  <option value="approved">Approved</option>
-                  <option value="rejected">Rejected</option>
-                  <option value="not_filled">Link not filled yet</option>
-                  <option value="not_interested">Booking removed</option>
-                </select>
-              </label>
-            </div>
+            <div id="enquiry-chosen"></div>
             <div id="enquiry-heads" class="desk-heads" aria-hidden="true"></div>
             <div id="enquiry-rows"></div>
           </div>
@@ -578,7 +424,7 @@
           <div id="settlement-sum" class="settle-sum"></div>
         </aside>
         <div class="settle-list">
-          <h2 id="settlement-title"></h2>
+          <header><h2 id="settlement-title"></h2><div class="shop-filter view-menu" data-view-page="settlement"></div></header>
           <ul id="settlement-rows"></ul>
           <p id="settlement-empty" class="shop-overview-empty hidden" role="status"></p>
           <div id="settlement-pager" class="settle-pager hidden">
@@ -599,6 +445,7 @@
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
             <input type="search" id="history-search-input" placeholder="Search shop, owner or menu" aria-label="Search the shop history" autocomplete="off" />
           </label>
+          <div class="shop-filter view-menu" data-view-page="shop-history"></div>
           <button type="button" id="btn-add-past-owner" class="shops-tool is-main"><span class="shops-tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>Add older owner</button>
         </div>
         <div id="history-view" class="history-view" data-view="years">
@@ -617,7 +464,8 @@
               <thead><tr><th scope="col">Shop</th><th scope="col">Menu</th><th scope="col">Joined</th><th scope="col">Vacated</th></tr></thead>
               <tbody id="history-rows"></tbody>
             </table>
-            <ol id="history-owners"></ol>
+            <article id="history-owner"></article>
+            <input type="file" id="history-agreement-files" accept="application/pdf,image/jpeg,image/png,image/webp" multiple hidden aria-label="The signed agreement: one PDF, or photos of the pages" />
           </div>
         </div>
       </section>
@@ -636,9 +484,10 @@
               <button type="button" id="btn-eb-next-month" class="eb-month-arrow" aria-label="Next Month">&rsaquo;</button>
             </div>
             <input type="search" id="eb-search-input" class="eb-search-input" placeholder="Search shop name or number..." aria-label="Search EB shops" />
+            <div class="shop-filter view-menu" data-view-page="eb"></div>
             <div class="eb-filter-wrap">
               <button type="button" id="btn-eb-filter-toggle" class="eb-outline-btn" aria-haspopup="true" aria-expanded="false">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16l-6.2 7.4v5.4l-3.6 1.7v-7.1z"/></svg>
                 <span id="eb-filter-btn-label">Filter</span>
               </button>
               <div id="eb-filter-popover" class="eb-filter-popover hidden" role="menu">
@@ -668,7 +517,7 @@
 
       <!-- TAB: COLLECTIONS -->
       <section id="tab-collections" class="tab-panel">
-        <!-- Month totals per person: the server sends them to the MD only -->
+        <!-- Month totals per person: only for roles with the permission to see all collections -->
         <div id="money-top" class="money-top hidden">
           <div class="money-month">
             <span id="money-month" class="money-label"></span>
@@ -678,27 +527,40 @@
           <section class="money-card" aria-labelledby="money-people-title">
             <div class="money-card-head">
               <h2 id="money-people-title">Collected by</h2>
-              <span class="money-only"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Only the MD sees this</span>
             </div>
             <ul id="money-people" class="money-people"></ul>
           </section>
         </div>
 
+        <div class="money-head money-day-head">
+          <h2 id="money-day-title" class="money-title" aria-live="polite"></h2>
+          <div class="money-day">
+            <button type="button" id="btn-money-day-today" class="money-day-today hidden">Today</button>
+            <div class="money-day-pick">
+              <button type="button" class="money-day-arrow" data-day-step="-1" aria-label="Previous day">&lsaquo;</button>
+              <button type="button" id="btn-money-day" class="money-day-date">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>
+                <span id="money-day-label"></span>
+              </button>
+              <input type="date" id="money-day-input" tabindex="-1" aria-label="Collection day" />
+              <button type="button" class="money-day-arrow" data-day-step="1" aria-label="Next day">&rsaquo;</button>
+            </div>
+          </div>
+        </div>
+
         <dl id="money-today" class="money-card money-today"></dl>
 
         <div class="money-head">
-          <div id="money-switch" class="money-switch" role="group" aria-label="What to show">
-            <button type="button" data-money-show="shops" aria-pressed="true">Shops</button>
-            <button type="button" data-money-show="log" aria-pressed="false">Money log</button>
-          </div>
+          <h2 class="money-title">Shops</h2>
           <div id="collect-tools" class="money-tools">
             <label class="money-search">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
               <input type="search" id="collect-search" placeholder="Search shop" aria-label="Search shops to collect from" autocomplete="off" />
             </label>
+            <div class="shop-filter view-menu" data-view-page="collections"></div>
             <div id="collect-filter" class="shop-filter">
               <button type="button" class="shop-filter-toggle" aria-expanded="false" aria-controls="collect-filter-menu">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="17" x2="14" y2="17"/></svg>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16l-6.2 7.4v5.4l-3.6 1.7v-7.1z"/></svg>
                 <span class="shop-filter-label">Filter</span>
               </button>
               <div id="collect-filter-menu" class="shop-filter-menu hidden" role="group" aria-label="Filter shops">
@@ -707,35 +569,6 @@
                 <label><input type="checkbox" value="partial" /><span>Partially paid</span></label>
                 <label><input type="checkbox" value="pending" /><span>Pending</span></label>
                 <button type="button" class="shop-filter-clear">Clear all</button>
-              </div>
-            </div>
-            <button type="button" id="btn-add-collection" class="money-add">
-              <span class="money-add-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11V8a2 2 0 0 0-2-2H5a2 2 0 0 1 0-4h12v4M3 4v14a2 2 0 0 0 2 2h7"/><path d="M18 15v6M15 18h6"/></svg></span>
-              Add collection
-            </button>
-          </div>
-          <div id="money-tools" class="money-tools hidden">
-            <label class="money-search">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-              <input type="search" id="money-search" placeholder="Search shop or person" aria-label="Search the money log" autocomplete="off" />
-            </label>
-            <div id="money-range" class="money-range" role="group" aria-label="Period">
-              <button type="button" data-money-range="today" aria-pressed="false">Today</button>
-              <button type="button" data-money-range="month" aria-pressed="true">This month</button>
-            </div>
-            <div id="money-filter" class="shop-filter">
-              <button type="button" class="shop-filter-toggle" aria-expanded="false" aria-controls="money-filter-menu">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="17" x2="14" y2="17"/></svg>
-                <span class="shop-filter-label">Filter</span>
-              </button>
-              <div id="money-filter-menu" class="shop-filter-menu hidden" role="group" aria-label="Filter the money log">
-                <p class="shop-filter-title">Paid by</p>
-                <label><input type="checkbox" value="Cash" /><span>Cash</span></label>
-                <label><input type="checkbox" value="UPI / GPay" /><span>UPI / GPay</span></label>
-                <label><input type="checkbox" value="Card" /><span>Card</span></label>
-                <label><input type="checkbox" value="Bank" /><span>Bank transfer</span></label>
-                <button type="button" class="shop-filter-clear">Clear all</button>
-                <button type="button" id="btn-money-export" class="shop-filter-clear">Download for Excel</button>
               </div>
             </div>
           </div>
@@ -751,8 +584,43 @@
           </div>
         </section>
 
+        <!-- Only for roles with the permission to see the money log -->
+        <div id="money-log-head" class="money-head money-log-head hidden">
+          <div class="money-log-name">
+            <h2 class="money-title">Money log</h2>
+            <button type="button" id="btn-money-who" class="money-who">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg>
+              Who can see this
+            </button>
+          </div>
+          <div id="money-tools" class="money-tools">
+            <label class="money-search">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+              <input type="search" id="money-search" placeholder="Search shop or person" aria-label="Search the money log" autocomplete="off" />
+            </label>
+            <div id="money-range" class="money-range" role="group" aria-label="Period">
+              <button type="button" data-money-range="day" aria-pressed="false">Today</button>
+              <button type="button" data-money-range="month" aria-pressed="true">This month</button>
+            </div>
+            <div id="money-filter" class="shop-filter">
+              <button type="button" class="shop-filter-toggle" aria-expanded="false" aria-controls="money-filter-menu">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16l-6.2 7.4v5.4l-3.6 1.7v-7.1z"/></svg>
+                <span class="shop-filter-label">Filter</span>
+              </button>
+              <div id="money-filter-menu" class="shop-filter-menu hidden" role="group" aria-label="Filter the money log">
+                <p class="shop-filter-title">Paid by</p>
+                <label><input type="checkbox" value="Cash" /><span>Cash</span></label>
+                <label><input type="checkbox" value="UPI / GPay" /><span>UPI / GPay</span></label>
+                <label><input type="checkbox" value="Card" /><span>Card</span></label>
+                <label><input type="checkbox" value="Bank" /><span>Bank transfer</span></label>
+                <button type="button" class="shop-filter-clear">Clear all</button>
+                <button type="button" id="btn-money-export" class="shop-filter-clear">Download for Excel</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <section id="money-section" class="money-section hidden" aria-label="Money log">
-          <p id="money-own-note" class="money-own-note hidden">Only the money you collected is shown here.</p>
           <div class="money-card money-log">
             <div class="money-row money-row-head" aria-hidden="true">
               <span>Date</span><span>Shop</span><span>Collected by</span><span>Paid by</span><span>Amount</span><span></span>
@@ -775,19 +643,54 @@
               <h2 id="billing-month-title">-</h2>
               <p id="billing-count-badge" class="bill-month-count"></p>
             </div>
-            <dl class="bill-month-figures">
-              <div><dt>Total to collect</dt><dd id="bill-month-total" class="dash-money">-</dd></div>
-              <div><dt>Collected</dt><dd id="bill-month-collected" class="dash-money">-</dd></div>
-              <div><dt>Pending</dt><dd id="bill-month-pending" class="dash-money">-</dd></div>
+            <dl class="bill-boxes">
+              <div class="is-collected"><dt>Total collection</dt><dd id="bill-month-collected" class="dash-money">-</dd><dd id="bill-month-share" class="bill-box-text"></dd></div>
+              <div class="is-pending"><dt>Total pending</dt><dd id="bill-month-pending" class="dash-money">-</dd><dd id="bill-month-left" class="bill-box-text"></dd></div>
             </dl>
-            <div class="bill-month-actions">
-              <button type="button" id="btn-toggle-send-mail" class="mail-btn">
-                <span class="mail-btn-icon" aria-hidden="true">
-                  <svg class="mail-btn-letter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7.5 8 6 8-6"/></svg>
-                </span>
-                <span>Send mail</span>
-              </button>
-              <button type="button" id="btn-generate-bills" class="bill-generate-btn">Generate bills</button>
+          </section>
+
+          <div id="send-mail-result-banner" class="bill-mail-result hidden" role="status"></div>
+
+          <div id="bill-list" class="shop-overview-section">
+            <div class="shop-overview-header">
+              <h2 class="sr-only">All bills</h2>
+              <label class="bill-search">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                <input type="search" id="bill-search-input" placeholder="Search shop name or number" aria-label="Search monthly bills" autocomplete="off" />
+              </label>
+              <span id="bill-list-count" class="bill-list-count" role="status"></span>
+              <div class="shop-filter view-menu" data-view-page="billing"></div>
+              <div id="bill-status-filter" class="shop-filter">
+                <button type="button" class="shop-filter-toggle" aria-expanded="false" aria-controls="bill-status-filter-menu">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16l-6.2 7.4v5.4l-3.6 1.7v-7.1z"/></svg>
+                  <span class="shop-filter-label">Filter</span>
+                  <svg class="shop-tool-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div id="bill-status-filter-menu" class="shop-filter-menu hidden" role="group" aria-label="Filter and sort bills">
+                  <p class="shop-filter-title">Payment status</p>
+                  <label><input type="checkbox" value="paid" /><span>Paid</span></label>
+                  <label><input type="checkbox" value="partial" /><span>Partially paid</span></label>
+                  <label><input type="checkbox" value="pending" /><span>Pending</span></label>
+                  <label class="shop-filter-flagged"><input type="checkbox" value="flagged" /><span>Flagged</span></label>
+                  <p class="shop-filter-title">Sort by</p>
+                  <label><input type="radio" name="bill-sort" value="" checked /><span>Normal order</span></label>
+                  <label><input type="radio" name="bill-sort" value="bill" /><span>Highest monthly bill</span></label>
+                  <label><input type="radio" name="bill-sort" value="rent" /><span>Highest monthly rent</span></label>
+                  <label><input type="radio" name="bill-sort" value="sales" /><span>Highest monthly sales</span><small></small></label>
+                  <label><input type="radio" name="bill-sort" value="desc" /><span>Highest pending</span></label>
+                  <label><input type="radio" name="bill-sort" value="asc" /><span>Lowest pending</span></label>
+                  <button type="button" class="shop-filter-clear">Clear all</button>
+                </div>
+              </div>
+              <div class="bill-actions">
+                <button type="button" id="btn-toggle-send-mail" class="mail-btn">
+                  <span class="mail-btn-icon" aria-hidden="true">
+                    <svg class="mail-btn-letter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7.5 8 6 8-6"/></svg>
+                  </span>
+                  <span>Send mail</span>
+                </button>
+                <button type="button" id="btn-generate-bills" class="bill-generate-btn">Generate bills</button>
+              </div>
             </div>
             <div id="send-mail-toolbar" class="bill-mail-tools hidden">
               <label class="bill-mail-all" for="select-all-mail-shops">
@@ -823,39 +726,10 @@
                 <span class="mail-btn-label" aria-live="polite">Select shops</span>
               </button>
             </div>
-          </section>
-
-          <div id="send-mail-result-banner" class="bill-mail-result hidden" role="status"></div>
-
-          <div id="bill-list" class="shop-overview-section">
-            <div class="shop-overview-header">
-              <div class="title-with-badge">
-                <h2>All bills</h2>
-                <span id="bill-list-count" class="shop-count-pill"></span>
-              </div>
-              <div id="bill-status-filter" class="shop-filter">
-                <button type="button" class="shop-filter-toggle" aria-expanded="false" aria-controls="bill-status-filter-menu">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="17" x2="14" y2="17"/></svg>
-                  <span class="shop-filter-label">Filter</span>
-                </button>
-                <div id="bill-status-filter-menu" class="shop-filter-menu hidden" role="group" aria-label="Filter and sort bills">
-                  <p class="shop-filter-title">Payment status</p>
-                  <label><input type="checkbox" value="paid" /><span>Paid</span></label>
-                  <label><input type="checkbox" value="partial" /><span>Partially paid</span></label>
-                  <label><input type="checkbox" value="pending" /><span>Pending</span></label>
-                  <label class="shop-filter-flagged"><input type="checkbox" value="flagged" /><span>Flagged</span></label>
-                  <p class="shop-filter-title">Sort by pending</p>
-                  <label><input type="radio" name="bill-sort" value="" checked /><span>Normal order</span></label>
-                  <label><input type="radio" name="bill-sort" value="asc" /><span>Low to high</span></label>
-                  <label><input type="radio" name="bill-sort" value="desc" /><span>High to low</span></label>
-                  <button type="button" class="shop-filter-clear">Clear all</button>
-                </div>
-              </div>
-            </div>
             <div id="billing-cards-grid" class="dash-shop-grid">
               <div class="shop-overview-empty">Loading monthly bills...</div>
             </div>
-            <div id="billing-pager" class="dash-pager hidden">
+            <div id="billing-pager" class="settle-pager hidden">
               <p id="billing-pager-text" role="status"></p>
               <nav id="billing-pager-nav" aria-label="Bill pages"></nav>
             </div>
@@ -1013,6 +887,13 @@
       </section>
     </main>
     </div><!-- /.exec-main -->
+    <!-- Plus button on Collections, Shops and Enquiries. Each page shows only its own action. -->
+    <div id="plus-menu" class="plus-menu hidden">
+      <button type="button" id="btn-plus-collection" class="plus-action" data-plus-tab="collections">Add collection<i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M15 15h2"/></svg></i></button>
+      <button type="button" id="btn-add-shop" class="plus-action" data-plus-tab="shops">Add shop<i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9 5 4h14l2 5M4 9v11h16V9M9 20v-6h6v6"/></svg></i></button>
+      <button type="button" id="btn-plus-enquiry" class="plus-action" data-plus-tab="enquiries">New enquiry<i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12 7.6L3 21l1.9-6A8.4 8.4 0 1 1 21 11.5Z"/><path d="M12 8v7M8.5 11.5h7"/></svg></i></button>
+      <button type="button" id="btn-plus" class="plus-main" aria-expanded="false" aria-label="Add something new"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    </div>
   </div><!-- /#app-main-shell -->
 
   <!-- MODAL: VIEW / EDIT / ADD SHOP -->
@@ -1887,7 +1768,7 @@
           <div id="booking-check" role="status"></div>
         </section>
         <section data-booking-step="1" class="hidden">
-          <h4 id="booking-shops-title">Shop<small>The MD or Manager can still change it at the approval</small></h4>
+          <h4 id="booking-shops-title">Shop<small>It can still be changed at the approval</small></h4>
           <div id="booking-shops" class="booking-shops" role="radiogroup" aria-labelledby="booking-shops-title"></div>
           <nav id="booking-shops-nav" class="line-nav" aria-label="More shops"></nav>
           <h4>Details<small>Only the name and the phone number are needed</small></h4>
@@ -2112,8 +1993,11 @@
       <button type="button" class="eb-win-close" data-close-modal="agreement-modal" aria-label="Close">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
       </button>
-      <h3 id="agreement-title"></h3>
-      <p id="agreement-note"></p>
+      <div class="agreement-head">
+        <h3 id="agreement-title"></h3>
+        <a id="agreement-download"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>Download</a>
+        <p id="agreement-note"></p>
+      </div>
       <div id="agreement-pages"></div>
     </div>
   </div>
@@ -2508,10 +2392,11 @@
         ? "http://127.0.0.1:8000"
         : "https://chennai-food-town-backend.vercel.app";
   </script>
-  <script src="./socket.io.min.js?v=20261229r"></script>
-  <script src="./food-search.js?v=20261229r"></script>
-  <script src="./menu-photo.js?v=20261229r"></script>
-  <script src="./app.js?v=20261229r"></script>
+  <script src="./socket.io.min.js?v=20261230u"></script>
+  <script src="./food-search.js?v=20261230u"></script>
+  <script src="./menu-photo.js?v=20261230u"></script>
+  <script src="./motion.js?v=20261230u"></script>
+  <script src="./app.js?v=20261230u"></script>
 </body>
 
 </html>

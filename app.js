@@ -23,8 +23,8 @@
     quickShopFilters: [],
     quickShopSort: "",
     quickShopView: "",
-    quickShopLook: localStorage.getItem("cft_dash_shop_look") === "cards" ? "cards" : "list",
     quickShopSearch: "",
+    // How many shops the list shows, and how many "Load More" adds.
     quickShopPage: 1,
     quickShopPageKey: "",
     isShopSelectionMode: false,
@@ -60,7 +60,8 @@
     moneyLog: null,
     moneyLogError: "",
     moneyRange: "month",
-    moneyShow: "shops",
+    // The day chosen on the Collections page. Empty means today.
+    moneyDay: "",
     moneyModes: [],
     moneySearch: "",
     moneyPage: 1,
@@ -147,6 +148,12 @@
     if (!canChangeBranch()) closeDropMenu(btn);
     document.getElementById("branch-switch").innerHTML = options
       .map(({ id, name }) => dropOption(`data-branch="${escapeHtml(id)}"`, id === branchView(), escapeHtml(name), branchNews(id)))
+      .join("");
+    // On the Dashboard the branches stand beside each other in the top bar.
+    const seg = document.getElementById("desk-branches");
+    seg.classList.toggle("hidden", !isDashboard || !canChangeBranch());
+    seg.innerHTML = [...branches, { id: ALL_BRANCHES, name: "Both" }]
+      .map(({ id, name }) => `<button type="button" data-branch="${escapeHtml(id)}" aria-pressed="${id === branchView()}">${escapeHtml(name)}${branchNews(id)}</button>`)
       .join("");
     const taglineEl = document.querySelector(".exec-sidebar-tagline");
     const ownBranch = canChangeBranch() ? null : branches.find(({ id }) => id === state.branch);
@@ -506,13 +513,19 @@
   let writeCount = 0;
 
   // showLoader: false is for actions that show their own progress, such as the mail buttons.
-  async function apiRequest(url, { showLoader = quietTaskCount === 0, branch, ...options } = {}) {
+  async function apiRequest(
+    url,
+    { showLoader = quietTaskCount === 0, branch, isPendingDelete = false, ...options } = {}
+  ) {
     const view = branchView();
     const branchId = branch || state.branch;
     const method = (options.method || "GET").toUpperCase();
     const isGet = method === "GET";
     const roleKey = state.currentUser?.role || "";
     const cacheKey = `${state.currentUser?.id || ""}:${roleKey}:${branchId}:${url}`;
+
+    // A delete that still waits for Undo goes to the server first, so that saves and deletes keep their order.
+    if (!isGet && !isPendingDelete) await finishPendingDelete();
 
     const markWrite = () => {
       writeCount += 1;
@@ -599,6 +612,7 @@
     if (!el) return;
     const wasHidden = el.classList.contains("hidden");
     el.classList.remove("hidden");
+    if (wasHidden) window.cftMotion.windowOpened(el);
     document.body.classList.add("modal-open");
     if (wasHidden && id !== "exit-website-modal") {
       if (!window.history.state || window.history.state.modalId !== id) {
@@ -609,7 +623,10 @@
 
   function closeModal(id, fromPopstate = false) {
     const el = document.getElementById(id);
-    if (el) el.classList.add("hidden");
+    if (el && !el.classList.contains("hidden")) {
+      el.classList.add("hidden");
+      window.cftMotion.windowClosed(el);
+    }
     if (!document.querySelector(".modal:not(.hidden)")) {
       document.body.classList.remove("modal-open");
     }
@@ -628,8 +645,7 @@
   let _pendingGlobalConfirmResolve = null;
 
   // --- Dustbin animation, shared by every delete button ---
-  // The bin opens while the server deletes. Only when that worked do the cards or rows drop in and the
-  // lid closes; if it failed, the bin leaves and everything stays where it was.
+  // The bin opens, the cards or rows drop in and the lid closes. After that, Undo is offered.
   function openDustbin(sources) {
     const stage = document.createElement("div");
     stage.className = "bin-stage";
@@ -740,24 +756,92 @@
         // The page goes on with the new list while the bin closes and leaves.
         close().then(leave);
       },
-      cancel: async () => {
-        await close();
-        await leave();
-      },
     };
   }
 
-  async function deleteWithDustbin(sources, request) {
+  // --- Undo after every delete ---
+  // The item leaves the page at once, but the server deletes it only when the Undo time is over. So Undo
+  // has nothing to repair, and a page that is closed too early deletes nothing.
+  const UNDO_SECONDS = 6;
+  const UNDO_HINT = `You can undo it for ${UNDO_SECONDS} seconds.`;
+  let pendingDelete = null;
+
+  // Data that is loaded while a delete waits still has the item in it.
+  function withoutDeleted(key, value) {
+    const hide = pendingDelete?.hide[key];
+    return hide && value ? hide(value) : value;
+  }
+
+  // sources: the elements that drop into the bin.
+  // hide: for each part of the state, how to take the item out of it.
+  // render: draws the page again. reload: loads the data again, if it changed while the delete was waiting.
+  // findBack: the element that is there again after Undo.
+  async function deleteWithUndo({ label, sources, hide, render, reload, request, onDeleted, findBack }) {
+    await finishPendingDelete();
     const bin = openDustbin(sources);
+    await bin.ready;
+    await bin.drop();
+    const keys = Object.keys(hide);
+    const entry = { hide, render, reload, request, onDeleted, before: {}, after: {} };
+    pendingDelete = entry;
+    keys.forEach((key) => {
+      entry.before[key] = state[key];
+      state[key] = withoutDeleted(key, state[key]);
+      entry.after[key] = state[key];
+    });
+    render();
+    sources.forEach((el) => el && (el.style.visibility = ""));
+    entry.bar = window.cftMotion.showUndoBar({
+      label,
+      seconds: UNDO_SECONDS,
+      onUndo: async () => {
+        pendingDelete = null;
+        await bringBack(entry);
+        return findBack?.();
+      },
+      onEnd: finishPendingDelete,
+    });
+  }
+
+  async function bringBack({ before, after, render, reload }) {
+    if (!state.currentUser) return;
+    const keys = Object.keys(before);
+    if (keys.every((key) => state[key] === after[key])) {
+      keys.forEach((key) => (state[key] = before[key]));
+      render();
+      return;
+    }
+    // Another month, branch or a newer answer is on the page now.
     try {
-      const [result] = await Promise.all([request(), bin.ready]);
-      await bin.drop();
-      return result;
+      await reload();
     } catch (err) {
-      await bin.cancel();
-      throw err;
+      showToast(err.message, "error");
     }
   }
+
+  function finishPendingDelete() {
+    const entry = pendingDelete;
+    if (!entry) return Promise.resolve();
+    entry.sending ??= (async () => {
+      entry.bar.close();
+      let result;
+      try {
+        result = await entry.request();
+      } catch (err) {
+        if (pendingDelete === entry) pendingDelete = null;
+        showToast(err.message || "Nothing was deleted. Please try again.", "error");
+        await bringBack(entry);
+        return;
+      }
+      if (pendingDelete === entry) pendingDelete = null;
+      Promise.resolve(entry.onDeleted(result)).catch((err) => showToast(err.message, "error"));
+    })();
+    return entry.sending;
+  }
+
+  window.addEventListener("beforeunload", (e) => {
+    if (pendingDelete) e.preventDefault();
+  });
 
   function confirmAction(message, title = "Confirm Action", confirmText = "Confirm") {
     if (_pendingGlobalConfirmResolve) {
@@ -934,6 +1018,7 @@
     tabs.forEach((tab) => {
       tab.addEventListener("click", () => {
         const target = tab.dataset.tab;
+        const wasOpen = tab.classList.contains("active");
         const lastView = branchView();
         tabs.forEach((t) => t.classList.toggle("active", t === tab));
         renderBranch();
@@ -955,12 +1040,14 @@
         if (backdrop) backdrop.classList.add("hidden");
         if (mainShell) {
           mainShell.classList.remove("sidebar-mobile-open");
-          mainShell.classList.toggle("is-dashboard", target === "overview");
+          // Monthly Bills has the look of the Dashboard.
+          mainShell.classList.toggle("is-dashboard", ["overview", "billing"].includes(target));
           mainShell.classList.toggle("is-billing", target === "billing");
           mainShell.classList.toggle("is-shops", target === "shops");
           mainShell.classList.toggle("is-enquiries", ["enquiries", "shop-history"].includes(target));
           mainShell.classList.toggle("is-access", target === "access");
           mainShell.classList.toggle("is-settlement", target === "settlement");
+          renderBranch();
           renderVacateNotices();
         }
 
@@ -971,9 +1058,38 @@
         }
         if (lastView !== branchView()) reloadBranch();
         else loadTabData(target);
+        syncPlusMenu();
+        if (!wasOpen) {
+          document.querySelectorAll(`#tab-${target} [data-shop-view]`).forEach((box) => window.cftMotion.playCards(box, { isFresh: true }));
+        }
+        if (target === "overview" && !wasOpen) {
+          ["dash-boxes", "dash-charges"].forEach((id) =>
+            window.cftMotion.countUp(document.getElementById(id), { fromZero: true })
+          );
+          growDashShares({ fromZero: true });
+          window.cftMotion.growBars(document.getElementById("shop-graph-bars"), undefined, { fromZero: true });
+        }
       });
     });
     initDropMenu("btn-branch-switch", ({ branch }) => openBranch(branch));
+    initDeskBar();
+  }
+
+  // --- Dashboard: the branches and the refresh button in the top bar ---
+  function initDeskBar() {
+    document.getElementById("desk-branches").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-branch]");
+      if (btn) openBranch(btn.dataset.branch);
+    });
+    const refreshBtn = document.getElementById("btn-desk-refresh");
+    refreshBtn.addEventListener("click", async () => {
+      if (refreshBtn.disabled) return;
+      refreshBtn.disabled = true;
+      // Ask the server again, not the answers that are kept for a moment.
+      apiCache.clear();
+      await reloadBranch();
+      refreshBtn.disabled = false;
+    });
   }
 
   function loadTabData(target) {
@@ -1043,7 +1159,7 @@
       state.permissions = boot.permissions || state.permissions;
       state.allRolesPermissions = boot.all_roles_permissions || state.allRolesPermissions;
       if (Array.isArray(boot.shops)) {
-        state.shops = boot.shops;
+        state.shops = withoutDeleted("shops", boot.shops);
         renderShopsCards();
         populateShopDropdowns();
       }
@@ -1081,11 +1197,11 @@
             return;
           }
         }
-        state.bills = boot.bills;
+        state.bills = withoutDeleted("bills", boot.bills);
         renderBillingCardsGrid();
       }
       if (Array.isArray(boot.eb)) {
-        state.allEbRecords = boot.eb;
+        state.allEbRecords = withoutDeleted("allEbRecords", boot.eb);
         renderAllEbSummaryTable();
       }
       if (boot.upload_history) {
@@ -1192,24 +1308,22 @@
 
   async function loadShops() {
     const query = state.billingMonth ? `?billing_month=${encodeURIComponent(state.billingMonth)}` : "";
-    state.shops = await requestBranchList(`${API_BASE}/shops${query}`);
+    state.shops = withoutDeleted("shops", await requestBranchList(`${API_BASE}/shops${query}`));
     renderShopsCards();
     populateShopDropdowns();
   }
 
   function canViewAdvanceAlerts() {
-    const effectiveRole = state.currentUser?.role || "";
-    return effectiveRole === "Owner" || effectiveRole === "Manager";
+    return getEffectivePermissions().alerts === "write";
   }
 
-  // --- Vacate notices (30-day notice period, MD and Manager only) ---
+  // --- Vacate notices (30-day notice period, for the roles with alerts) ---
   const VACATE_NOTICE_DAYS = 30;
 
   // The bell: shops that vacate and who enquired. The Settlement page has its own.
   function canViewVacateNotices() {
-    const effectiveRole = state.currentUser?.role || "";
     return (
-      (effectiveRole === "Owner" || effectiveRole === "Manager") &&
+      canViewAdvanceAlerts() &&
       getEffectivePermissions().shops !== "none" &&
       // The bell also shows who enquired.
       getEffectivePermissions().enquiries !== "none"
@@ -1260,17 +1374,18 @@
   async function loadBills({ showLoader = true } = {}) {
     const params = new URLSearchParams();
     if (state.billingMonth) params.set("billing_month", state.billingMonth);
-    state.bills = await requestBranchList(`${API_BASE}/bills?${params.toString()}`, {
+    const bills = await requestBranchList(`${API_BASE}/bills?${params.toString()}`, {
       cache: "no-store",
       showLoader,
     });
+    state.bills = withoutDeleted("bills", bills);
     renderBillingCardsGrid();
   }
 
   async function loadAllEbSummary() {
     const params = new URLSearchParams();
     if (state.billingMonth) params.set("billing_month", state.billingMonth);
-    state.allEbRecords = await requestBranchList(`${API_BASE}/eb?${params.toString()}`);
+    state.allEbRecords = withoutDeleted("allEbRecords", await requestBranchList(`${API_BASE}/eb?${params.toString()}`));
     renderAllEbSummaryTable();
   }
 
@@ -1299,7 +1414,7 @@
       // With "Both", the shop can be in the other branch.
       { branch: state.shops.find((s) => s.id === shopId)?.branch?.id }
     );
-    state.ebRecord = records.length > 0 ? records[0] : null;
+    state.ebRecord = withoutDeleted("ebRecord", records.length > 0 ? records[0] : null);
     renderEbTable();
   }
 
@@ -1313,9 +1428,7 @@
   }
 
   // --- Dashboard: this month compared with last month ---
-  // All shops on the Dashboard: "list" or "cards". The choice is kept in this browser.
-  const SHOP_LOOK_KEY = "cft_dash_shop_look";
-  const DASH_SHOPS_PER_PAGE = { list: 8, cards: 9 };
+  const DASH_SHOPS_PER_PAGE = 9;
   // rows: the bills of the months before the open one, by month. payments: collections for the open month and the one before.
   const dashPast = { key: "", loadId: 0, isLoaded: false, error: "", rows: new Map(), payments: null };
   // The comparison on the page now, and the shop in the pop-up.
@@ -1521,9 +1634,9 @@
 
   // --- Dashboard: the boxes, the month graph and the charges ---
   const DASH_VIEWS = {
-    collected: { title: "Shops that paid, highest amount first", has: (b) => getBillPaidAmount(b) > 0.01, value: getBillPaidAmount },
-    pending: { title: "Shops with pending amount, highest first", has: (b) => getBillPendingBalance(b) > 0.01, value: getBillPendingBalance },
-    flagged: { title: "Flagged shops, highest pending first", has: (b) => isFlaggedBill(b), value: getBillPendingBalance },
+    collected: { title: "Shops That Paid, Highest Amount First", has: (b) => getBillPaidAmount(b) > 0.01, value: getBillPaidAmount },
+    pending: { title: "Shops With Pending Amount, Highest First", has: (b) => getBillPendingBalance(b) > 0.01, value: getBillPendingBalance },
+    flagged: { title: "Flagged Shops, Highest Pending First", has: (b) => isFlaggedBill(b), value: getBillPendingBalance },
   };
 
   const CHARGE_ICONS = {
@@ -1546,7 +1659,7 @@
     return round2(Number(bill.monthly_total || 0) - fromPaise(sumOf(Object.values(paid), (paise) => paise)));
   }
 
-  // One piece of the ring, with a small gap to its neighbours and round corners (from the line around it).
+  // One piece of the ring, with a small gap to its neighbours.
   // Without the gap it is the area that the mouse can touch.
   function ringPiece(from, to, hasGap = true) {
     const [inner, outer] = hasGap ? [86.5, 129.5] : [78, 140];
@@ -1554,24 +1667,28 @@
       const angle = turn * 2 * Math.PI;
       return `${(180 + radius * Math.sin(angle)).toFixed(2)} ${(180 - radius * Math.cos(angle)).toFixed(2)}`;
     };
-    const pad = (radius) => (hasGap ? Math.min(4.7 / (2 * Math.PI * radius), (to - from) * 0.45) : 0);
+    const pad = (radius) => (hasGap ? Math.min(1.8 / (2 * Math.PI * radius), (to - from) * 0.45) : 0);
     const [a, b, c, d] = [from + pad(outer), to - pad(outer), to - pad(inner), from + pad(inner)];
     return `M${point(a, outer)}A${outer} ${outer} 0 ${b - a > 0.5 ? 1 : 0} 1 ${point(b, outer)}L${point(c, inner)}A${inner} ${inner} 0 ${c - d > 0.5 ? 1 : 0} 0 ${point(d, inner)}Z`;
   }
 
-  // The ring with the share of each charge, and beside it one box per charge: paid, pending and total.
+  // The ring with the share of each charge, and beside it one row per charge: total, paid and pending.
   function renderDashCharges() {
     const bills = state.bills;
     const billed = sumOf(bills, (b) => b.monthly_total);
     const pie = document.getElementById("revenue-pie");
     const list = document.getElementById("dash-charges");
     document.getElementById("dash-charges-title").textContent = `Charges in ${longMonth(state.billingMonth)}`;
+    document.getElementById("revenue-pie-text").textContent = `${formatMonthFull(state.billingMonth)}, by charge`;
+    const legend = document.getElementById("revenue-legend");
     const parts = getRevenueParts(bills, billed);
     const slices = parts.filter((p) => p.value > 0);
     const whole = sumOf(slices, (p) => p.value);
     if (whole <= 0) {
       pie.innerHTML = list.innerHTML = `<p class="dash-box-note">No bills for this month.</p>`;
-      markDashCharge = () => {};
+      legend.innerHTML = "";
+      markDashCharge = growDashShares = () => {};
+      shownShares = { shares: {}, total: 0 };
       return;
     }
 
@@ -1586,14 +1703,8 @@
       const shape = isAll
         ? `<circle class="is-shape" cx="180" cy="180" r="108" fill="none" stroke="${p.color}" stroke-width="48"/>`
         : `<path class="is-shape" d="${ringPiece(from, at)}" fill="${p.color}" stroke="${p.color}"/>`;
-      // No room for the name of a very thin piece. Its box beside the ring shows it.
-      const side = x > 0.3 ? "start" : x < -0.3 ? "end" : "middle";
-      const name =
-        at - from >= 0.03
-          ? `<text x="${(180 + x * 145).toFixed(1)}" y="${(185 + y * 147).toFixed(1)}" text-anchor="${side}"><tspan>${p.label}</tspan> ${Math.round((p.value / billed) * 100)}%</text>`
-          : "";
       return {
-        shown: `<g data-charge="${p.key}" ${isAll ? "" : move}>${shape}${name}</g>`,
+        shown: `<g data-charge="${p.key}" ${isAll ? "" : move}>${shape}</g>`,
         touch: isAll
           ? `<circle class="is-touch" data-charge="${p.key}" cx="180" cy="180" r="108" stroke-width="60"/>`
           : `<path class="is-touch" data-charge="${p.key}" d="${ringPiece(from, at, false)}"/>`,
@@ -1601,46 +1712,99 @@
     });
     const share = (p) => `${((p.value / billed) * 100).toFixed(1)}%`;
     pie.innerHTML = `
-      <svg viewBox="0 0 360 360" role="img" aria-label="${parts.map((p) => `${p.label} ${share(p)}`).join(", ")}">
+      <svg viewBox="40 40 280 280" role="img" aria-label="${parts.map((p) => `${p.label} ${share(p)}`).join(", ")}">
         ${pieces.map((piece) => piece.shown).join("")}${pieces.map((piece) => piece.touch).join("")}
       </svg>
       <p></p>`;
+
+    const sharePercent = (value) => `${Math.round((value / billed) * 100)}%`;
+    legend.innerHTML = slices
+      .map((p) => `<span data-charge="${p.key}"><i style="background:${p.color}"></i>${p.label} <b data-share="${p.key}">${sharePercent(p.value)}</b></span>`)
+      .join("");
 
     const paid = getPaidByCharge(bills);
     const signed = (value) => `${value < -0.004 ? "\u2212" : ""}${plainMoney(Math.abs(value))}`;
     const order = ["rent", "maint", "eb", "gst", "cash", "other"];
     list.innerHTML = `
-      <div class="dash-charge-head" aria-hidden="true"><span>Paid</span><span>Pending</span><span>Total amount</span></div>
+      <div class="dash-charge-head" aria-hidden="true"><span class="is-name">Charge</span><span>Total</span><span>Paid</span><span>Pending</span></div>
       ${parts
         .sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key))
         .map((p) => {
           const part = fromPaise(paid[p.key] || 0);
           const left = Math.max(0, round2(p.value - part));
-          const width = p.value > 0 ? Math.max(0, Math.min(100, (part / p.value) * 100)) : 0;
           return `
-      <div class="dash-charge" data-charge="${p.key}" tabindex="0" role="group" aria-label="${p.label}: paid ${formatCurrency(part)}, pending ${formatCurrency(left)}, total amount ${formatCurrency(p.value)}">
+      <div class="dash-charge" data-charge="${p.key}" tabindex="0" role="group" aria-label="${p.label}: total ${formatCurrency(p.value)}, paid ${formatCurrency(part)}, pending ${formatCurrency(left)}">
         ${chargeIcon(p.key)}
         <b>${p.label}</b>
-        <span class="is-paid">${signed(part)}</span>
-        <span class="is-left">${signed(left)}</span>
-        <strong>${signed(p.value)}</strong>
-        <span class="dash-charge-bar"><i style="width:${width.toFixed(1)}%;background:${p.color}"></i></span>
+        <strong data-count="${p.key}-total">${signed(p.value)}</strong>
+        <span class="is-paid" data-count="${p.key}-paid">${signed(part)}</span>
+        <span class="is-left" data-count="${p.key}-left">${signed(left)}</span>
       </div>`;
         })
         .join("")}`;
 
     const half = document.getElementById("dash-half");
     const middle = pie.querySelector("p");
+    let pickedKey = "";
+    let shownTotal = billed;
+    const totalText = () => `\u20b9${Math.trunc(shownTotal).toLocaleString("en-IN")}`;
     markDashCharge = (key) => {
+      pickedKey = key;
       const p = parts.find((one) => one.key === key);
       half.classList.toggle("has-picked", Boolean(p));
       half.querySelectorAll("[data-charge]").forEach((el) => el.classList.toggle("is-picked", el.dataset.charge === key));
       middle.innerHTML = p
         ? `<strong>${share(p)}</strong><span>${p.label}</span>`
-        : `<strong>\u20b9${Math.trunc(billed).toLocaleString("en-IN")}</strong><span>Total in month</span>`;
+        : `<strong>${totalText()}</strong><span>Total in month</span>`;
     };
     markDashCharge("");
+
+    const drawShares = ({ shares, total }) => {
+      let turn = 0;
+      slices.forEach((p) => {
+        const to = turn + shares[p.key];
+        pie.querySelector(`g[data-charge="${p.key}"] path`)?.setAttribute("d", ringPiece(turn, to));
+        legend.querySelector(`[data-share="${p.key}"]`).textContent = sharePercent(shares[p.key] * whole);
+        turn = to;
+      });
+      shownTotal = total;
+      if (!pickedKey) middle.querySelector("strong").textContent = totalText();
+    };
+    growDashShares = ({ fromZero = false } = {}) => {
+      const start = fromZero ? { shares: {}, total: 0 } : shownShares;
+      const end = { shares: Object.fromEntries(slices.map((p) => [p.key, p.value / whole])), total: billed };
+      const run = ++shareRun;
+      if (start.total === end.total && slices.every((p) => start.shares[p.key] === end.shares[p.key])) return;
+      // The percentages keep their final width, so that the names beside them stand still.
+      const percents = [...legend.querySelectorAll("[data-share]")];
+      drawShares(end);
+      percents.forEach((el) => (el.style.cssText = "display: inline-block"));
+      const widths = percents.map((el) => el.getBoundingClientRect().width);
+      percents.forEach((el, i) => (el.style.width = `${widths[i]}px`));
+      const startedAt = performance.now();
+      const draw = (now) => {
+        if (run !== shareRun || !pie.contains(middle)) return;
+        const time = Math.min(1, Math.max(0, now - startedAt) / window.cftMotion.COUNT_MS);
+        const mix = (from = 0, to) => (time === 1 ? to : from + (to - from) * window.cftMotion.countPace(time));
+        shownShares = {
+          shares: Object.fromEntries(slices.map((p) => [p.key, mix(start.shares[p.key], end.shares[p.key])])),
+          total: mix(start.total, end.total),
+        };
+        drawShares(shownShares);
+        if (time < 1) requestAnimationFrame(draw);
+        else percents.forEach((el) => (el.style.cssText = ""));
+      };
+      draw(startedAt);
+    };
+    growDashShares();
+    window.cftMotion.countUp(list);
   }
+
+  // The ring grows clockwise while its total and percentages count, in step with the numbers of the page.
+  // It starts from what it showed before.
+  let growDashShares = () => {};
+  let shownShares = { shares: {}, total: 0 };
+  let shareRun = 0;
 
   // Highlights one charge in the ring and in its box. "" shows all of them again.
   let markDashCharge = () => {};
@@ -1716,22 +1880,29 @@
         value: String(flagged.length),
         isAlert: flagged.length > 0,
         change: "",
-        text: flagged.length ? escapeHtml(flagged.map((b) => b.shop_name).join(", ")) : "",
+        text: escapeHtml(
+          flagged.length > 3
+            ? `${flagged.slice(0, 2).map((b) => b.shop_name).join(", ")} and ${flagged.length - 2} more`
+            : flagged.map((b) => b.shop_name).join(", ")
+        ),
       },
     ].filter(Boolean);
+    // The change stands below the amount. Without one, the line shows what else the amount holds.
+    const boxText = (box) => (box.change ? `${box.change}<span>since last month</span>` : `<span>${box.text}</span>`);
     const grid = document.getElementById("dash-boxes");
     grid.classList.toggle("has-four", boxes.length === 4);
     grid.innerHTML = boxes
       .map(
         (box) => `
-      <button type="button" class="dash-box${box.isAlert ? " is-alert" : ""}" data-dash-view="${box.id}" aria-pressed="false">
-        <span class="dash-box-name">${box.name}${box.change}</span>
+      <button type="button" class="dash-box${box.isAlert ? " is-alert" : ""}" data-dash-view="${box.id}" aria-pressed="false"${box.change && box.text ? ` title="${box.text.replace(/<[^>]*>/g, "")}"` : ""}>
+        <span class="dash-box-name">${box.name}</span>
         <strong class="dash-money">${box.value}</strong>
-        <span class="dash-box-text">${box.text}</span>
+        <span class="dash-box-text">${boxText(box)}</span>
       </button>`
       )
       .join("");
     markDashView();
+    window.cftMotion.countUp(grid);
   }
 
   function markDashView() {
@@ -1810,11 +1981,11 @@
   }
 
   const REVENUE_CHARGES = [
-    { key: "rent", label: "Rent", color: "#d9504a", pick: (b) => b.rs_licensing_fee || b.rs_fee },
-    { key: "maint", label: "Maintenance", color: "#ecd2ae", pick: (b) => b.maintenance || b.maintenance_amount },
-    { key: "eb", label: "EB", color: "#d6a870", pick: (b) => b.eb_charges || b.eb_total },
-    { key: "gst", label: "GST", color: "#d8d3cc", pick: (b) => b.gst_18_percent || b.gst_amount },
-    { key: "cash", label: "Cash amount", color: "#978e85", pick: (b) => b.cash_amount },
+    { key: "rent", label: "Rent", color: "#0d8ef8", pick: (b) => b.rs_licensing_fee || b.rs_fee },
+    { key: "maint", label: "Maintenance", color: "#df9311", pick: (b) => b.maintenance || b.maintenance_amount },
+    { key: "eb", label: "EB", color: "#268c5c", pick: (b) => b.eb_charges || b.eb_total },
+    { key: "gst", label: "GST", color: "#9c45e3", pick: (b) => b.gst_18_percent || b.gst_amount },
+    { key: "cash", label: "Cash amount", color: "#e34aa6", pick: (b) => b.cash_amount },
   ];
 
   // Paid paise of each charge over all bills.
@@ -1837,7 +2008,7 @@
     }));
     // Imported bills can carry a total that differs from their parts; show the gap instead of hiding it.
     const other = totalBilled - parts.reduce((acc, p) => acc + p.value, 0);
-    if (Math.abs(other) >= 1) parts.push({ key: "other", label: "Other", color: "#bdb8b2", value: other });
+    if (Math.abs(other) >= 1) parts.push({ key: "other", label: "Other", color: "#999999", value: other });
     return parts;
   }
 
@@ -2009,7 +2180,7 @@
     try {
       await sendBillMails(bill.billing_month || state.billingMonth, [shopId], "warning");
       setWarningMailStatus(shopId, "sent");
-      setTimeout(() => setWarningMailStatus(shopId, ""), 4000);
+      setTimeout(() => setWarningMailStatus(shopId, ""), MAIL_SENT_MS);
       setTimeout(() => loadAuditLogs("billing", 1), 1500);
     } catch (err) {
       setWarningMailStatus(shopId, "");
@@ -2017,24 +2188,38 @@
     }
   }
 
-  // Mail buttons: the mail icon waits at the left end. When the mail is sent it moves to the right end and becomes a tick.
+  // Mail buttons: while the mail is on its way the button is a circle, then a tick, then the button again (motion.js, playMail).
   const MAIL_TICK_PATH = "m5 13 4.5 4.5L19 7";
   const getSendIcon = (shape) => `<span class="mail-btn-icon" aria-hidden="true"><svg class="mail-btn-letter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${shape}</svg><svg class="mail-btn-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="${MAIL_TICK_PATH}" pathLength="100"/></svg></span>`;
   const MAIL_BTN_ICON = getSendIcon('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7.5 8 6 8-6"/>');
   // A paper plane, for what goes by mail and on WhatsApp.
   const SEND_BTN_ICON = getSendIcon('<path d="M20.5 3.5 10.5 13.5M20.5 3.5l-6.3 17-3.7-7-7-3.7z"/>');
-  const MAIL_WAIT_MS = 500;
-  // The movement, and a moment to read "Mail sent".
-  const MAIL_SENT_MS = 1600;
+  const MAIL_WAIT_MS = 900;
+  // The button opens again, before its window or its row goes away.
+  const MAIL_OPEN_MS = 800;
+  // The tick, and a moment to see it.
+  const MAIL_SENT_MS = 1900;
 
   // `status` is "sending", "sent" or "" for the normal button.
   function setMailButton(btn, status, label) {
     if (!btn) return;
-    // The button keeps its size while its text changes.
+    // The button keeps its place while it is a circle.
     btn.style.width = status ? `${btn.offsetWidth}px` : "";
+    window.cftMotion.playMail(btn, status);
     if (status) btn.dataset.mailStatus = status;
     else delete btn.dataset.mailStatus;
-    btn.querySelector(".mail-btn-label").textContent = label;
+    // The old word fades out first.
+    clearTimeout(btn.mailLabelTimer);
+    const write = () => (btn.querySelector(".mail-btn-label").textContent = label);
+    if (status === "sending") btn.mailLabelTimer = setTimeout(write, 180);
+    else write();
+  }
+
+  // A list that is drawn again shows the mail buttons at work as circles.
+  function resumeMailButtons(box) {
+    box.querySelectorAll(".mail-btn[data-mail-status]").forEach((btn) => {
+      if (!btn.mailOrb) window.cftMotion.playMail(btn, btn.dataset.mailStatus);
+    });
   }
 
   // The server signs in to the mail server while somebody is about to send a mail, so the mail leaves at once.
@@ -2093,7 +2278,7 @@
   }
 
   function getWarningMailLabel(status) {
-    return status === "sending" ? "Sending" : status === "sent" ? "Mail sent" : "Send warning mail";
+    return status === "sending" ? "Sending" : status === "sent" ? "Sent" : "Mail";
   }
 
   // Kept in state as well, so the button shows the right step after a page or filter change.
@@ -2150,6 +2335,21 @@
       button(page + 1, "Next page", "&rsaquo;", page === pageCount ? " disabled" : "");
   }
 
+  // Round arrow buttons with the page number between them, used on Settlement and on the Dashboard.
+  function renderRoundPager(prefix, page, perPage, total) {
+    const pageCount = Math.ceil(total / perPage);
+    document.getElementById(prefix).classList.toggle("hidden", pageCount <= 1);
+    const first = (page - 1) * perPage + 1;
+    const last = Math.min(total, page * perPage);
+    document.getElementById(`${prefix}-text`).textContent = `${first === last ? last : `${first} to ${last}`} of ${total} shops`;
+    const button = (target, label, path) =>
+      `<button type="button" data-shop-page="${target}" aria-label="${label}"${target < 1 || target > pageCount ? " disabled" : ""}>${enquiryIcon(`<path d="${path}"/>`)}</button>`;
+    document.getElementById(`${prefix}-nav`).innerHTML =
+      button(page - 1, "Previous page", "m14.5 6-6 6 6 6") +
+      `<b tabindex="-1" aria-current="page" aria-label="Page ${page} of ${pageCount}">${page}</b>` +
+      button(page + 1, "Next page", "m9.5 6 6 6-6 6");
+  }
+
   function initShopPager(prefix, listId, goToPage) {
     const nav = document.getElementById(`${prefix}-nav`);
     if (!nav) return;
@@ -2174,7 +2374,8 @@
   }
 
   // The parts that shop cards on the Dashboard and on Monthly Bills have in common.
-  function getShopCardParts(bill) {
+  function getShopCardParts(bill, topLineHtml = "") {
+    const count = (what) => `data-count="bill-${escapeHtml(bill.shop_id)}-${what}"`;
     const balance = getBillPendingBalance(bill);
     const paidAmt = getBillPaidAmount(bill);
     const thisMonth = Number(bill.monthly_total || 0);
@@ -2190,23 +2391,28 @@
         : "No dues";
     return {
       balance,
+      thisMonth,
+      fromEarlier,
+      paidAmt,
+      count,
       shopNums: (bill.shop_numbers || []).join(", ") || "-",
       statusText,
       pendingHtml: `
             <div>
               <span class="dash-label">${balance < -0.01 ? "Credit" : "Pending"}</span>
-              <strong class="dash-money dash-shop-pending">${dashMoney(Math.abs(balance))}</strong>
+              <strong class="dash-money dash-shop-pending" ${count("pending")}>${dashMoney(Math.abs(balance))}</strong>
             </div>`,
       linesHtml: `
           <dl class="dash-shop-lines">
-            <div><dt>This month</dt><dd class="dash-money">${dashMoney(thisMonth)}</dd></div>
-            <div><dt>From earlier months</dt><dd class="dash-money">${dashMoney(fromEarlier, fromEarlier < 0 ? "" : "+")}</dd></div>
-            <div><dt>Collected</dt><dd class="dash-money is-collected">${dashMoney(paidAmt, "\u2212")}</dd></div>
+            ${topLineHtml}
+            <div><dt>This month</dt><dd class="dash-money" ${count("month")}>${dashMoney(thisMonth)}</dd></div>
+            <div><dt>From earlier months</dt><dd class="dash-money" ${count("earlier")}>${dashMoney(fromEarlier, fromEarlier < 0 ? "" : "+")}</dd></div>
+            <div><dt>Collected</dt><dd class="dash-money is-collected" ${count("paid")}>${dashMoney(paidAmt, "\u2212")}</dd></div>
           </dl>`,
     };
   }
 
-  // Flagged: the pending amount is more than half of the advance. Only the MD and the manager see it.
+  // Flagged: the pending amount is more than half of the advance. Only roles with alerts see it.
   const isFlaggedBill = (bill) => canViewAdvanceAlerts() && Boolean(bill.exceeds_50_percent_advance);
 
   function flagHtml() {
@@ -2214,9 +2420,9 @@
   }
 
   // The name of a flagged shop is red. The hidden word says the same to a screen reader.
-  function shopNameButton(bill) {
+  function shopNameButton(bill, hasFlag = false) {
     const isFlagged = isFlaggedBill(bill);
-    return `<button type="button" class="dash-row-open${isFlagged ? " is-flagged-name" : ""}">${escapeHtml(bill.shop_name)}${isFlagged ? `<span class="dash-hide">, flagged</span>` : ""}</button>`;
+    return `<button type="button" class="dash-row-open${isFlagged ? " is-flagged-name" : ""}">${escapeHtml(bill.shop_name)}${isFlagged ? `<span class="dash-hide">, flagged</span>` : ""}</button>${isFlagged && hasFlag ? `<span class="dash-flag-spot" title="${escapeHtml(flagReason(bill))}">${flagHtml()}</span>` : ""}`;
   }
 
   function flagReason(bill) {
@@ -2226,10 +2432,18 @@
       : "Pending is more than half of the advance";
   }
 
+  // The signs differ in shape, not in colour: a full circle with a tick, a half circle, an empty circle.
+  const statusSign = (inside) => `<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/>${inside}</svg>`;
+  const STATUS_SIGNS = {
+    paid: statusSign('<circle cx="8" cy="8" r="6.25" fill="currentColor"/><path d="m5.3 8.2 1.9 1.9 3.6-3.9" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'),
+    partial: statusSign('<path d="M8 1.75a6.25 6.25 0 0 1 0 12.5z" fill="currentColor"/>'),
+    pending: statusSign(""),
+  };
+
   function shopStatusHtml(bill) {
     const text = getShopCardParts(bill).statusText;
     const look = { Paid: "paid", "Partially paid": "partial", Pending: "pending" }[text] || "none";
-    return `<span class="dash-status dash-status--${look}">${text}</span>`;
+    return `<span class="dash-status">${STATUS_SIGNS[look] || ""}${text}</span>`;
   }
 
   function getLastPayment(shopId) {
@@ -2276,11 +2490,11 @@
     // 100% only when nothing is left to pay.
     const percent = pending > 0.01 ? Math.min(99, Math.round(share)) : 100;
     return `
-        <div class="shop-card-plain" data-quick-shop-id="${escapeHtml(bill.shop_id)}" ${tipAttr(`shop-${i}`, shopRowTip(bill))}>
+        <div class="shop-card-plain" data-card="${escapeHtml(bill.shop_id)}" data-quick-shop-id="${escapeHtml(bill.shop_id)}" ${tipAttr(`shop-${i}`, shopRowTip(bill))}>
           <svg class="shop-card-ring" viewBox="0 0 96 96" aria-hidden="true">
             <circle cx="48" cy="48" r="40"/>
-            ${percent > 0 ? `<circle class="is-paid" cx="48" cy="48" r="40" pathLength="100" stroke-dasharray="${percent} 100" transform="rotate(-90 48 48)"/>` : ""}
-            <text x="48" y="50">${percent}%</text>
+            ${percent > 0 ? `<circle class="is-paid" data-part="ring" data-value="${percent}" cx="48" cy="48" r="40" pathLength="100" stroke-dasharray="${percent} 100" transform="rotate(-90 48 48)"/>` : ""}
+            <text x="48" y="50" data-count="ring-${escapeHtml(bill.shop_id)}">${percent}%</text>
             <text class="is-small" x="48" y="65">paid</text>
           </svg>
           <div class="shop-card-text">
@@ -2292,7 +2506,7 @@
               <div class="shop-card-status">${shopStatusHtml(bill)}</div>
             </div>
             <div class="shop-card-money">
-              <div><small>${pending < -0.01 ? "Credit" : "Pending"}</small><strong class="dash-money">${plainMoney(Math.abs(pending))}</strong></div>
+              <div><small>${pending < -0.01 ? "Credit" : "Pending"}</small><strong class="dash-money" data-count="card-${escapeHtml(bill.shop_id)}">${plainMoney(Math.abs(pending))}</strong></div>
             </div>
           </div>
         </div>`;
@@ -2300,11 +2514,11 @@
 
   function renderDashboardQuickShopsList() {
     const grid = document.getElementById("dashboard-quick-shops-grid");
-    renderShopPager("dashboard-shop-pager", 1, 0);
+    document.getElementById("dashboard-shop-pager").classList.add("hidden");
     const listCard = document.getElementById("dashboard-quick-shops-card");
     listCard.classList.remove("is-cards");
     const view = DASH_VIEWS[state.quickShopView];
-    document.getElementById("dash-list-title").textContent = view ? view.title : "All shops";
+    document.getElementById("dash-list-title").textContent = view ? view.title : "All Shops";
     document.getElementById("btn-dash-show-all").classList.toggle("hidden", !view);
     const showEmpty = (text) => {
       grid.innerHTML = `<div class="shop-overview-empty">${escapeHtml(text)}</div>`;
@@ -2336,21 +2550,19 @@
       return;
     }
 
-    // The filter covers every shop first; only its result is split into pages.
-    const pageKey = [state.billingMonth, state.quickShopView, state.quickShopLook, state.quickShopSort, query, ...filters].join("|");
-    if (state.quickShopPageKey !== pageKey) {
-      state.quickShopPageKey = pageKey;
-      state.quickShopPage = 1;
-    }
-    const perPage = DASH_SHOPS_PER_PAGE[state.quickShopLook];
-    state.quickShopPage = Math.min(state.quickShopPage, Math.ceil(bills.length / perPage));
-    const start = (state.quickShopPage - 1) * perPage;
-    renderShopPager("dashboard-shop-pager", state.quickShopPage, bills.length, filters, { perPage });
-    if (state.quickShopLook === "cards") {
+    // The filter covers every shop first; only its result is cut into pages.
+    const pageKey = [state.billingMonth, state.quickShopView, state.quickShopSort, query, ...filters].join("|");
+    if (state.quickShopPageKey !== pageKey) Object.assign(state, { quickShopPageKey: pageKey, quickShopPage: 1 });
+    state.quickShopPage = Math.min(state.quickShopPage, Math.ceil(bills.length / DASH_SHOPS_PER_PAGE));
+    const from = (state.quickShopPage - 1) * DASH_SHOPS_PER_PAGE;
+    const shown = bills.slice(from, from + DASH_SHOPS_PER_PAGE);
+    renderRoundPager("dashboard-shop-pager", state.quickShopPage, DASH_SHOPS_PER_PAGE, bills.length);
+    if (getShopView("overview") === "cards") {
       listCard.classList.add("is-cards");
-      grid.innerHTML = `<div class="shop-cards-plain">${bills.slice(start, start + perPage).map(shopCardHtml).join("")}</div>`;
+      showShops(grid, "overview", `<div class="shop-cards-plain">${shown.map(shopCardHtml).join("")}</div>`);
       return;
     }
+    grid.dataset.shopView = "list";
 
     const c = dashCompare;
     const isPendingView = state.quickShopView === "pending";
@@ -2388,18 +2600,17 @@
 
     grid.innerHTML = `
       <table class="dash-table">
-        <thead><tr><th scope="col">Shop</th>${heads.map((head, i) => (isShown(looks[i]) ? `<th scope="col" class="is-${looks[i]}">${head}</th>` : "")).join("")}<th scope="col" class="is-status">Status</th><th class="is-go"><span class="dash-hide">Open</span></th></tr></thead>
+        <thead><tr><th scope="col">Shop</th><th scope="col" class="is-status">Status</th>${heads.map((head, i) => (isShown(looks[i]) ? `<th scope="col" class="is-${looks[i]}">${head}</th>` : "")).join("")}<th scope="col" class="is-number"><span class="dash-hide">Shop number</span></th></tr></thead>
         <tbody>
-          ${bills
-            .slice(start, start + perPage)
+          ${shown
             .map((bill) => {
-              const isFlagged = isFlaggedBill(bill);
+              const numbers = escapeHtml(withBranch((bill.shop_numbers || []).join(", ") || "-", bill));
               return `
           <tr class="dash-row" data-quick-shop-id="${escapeHtml(bill.shop_id)}">
-            <td><div class="dash-shop-cell">${shopNameButton(bill)}<small>${escapeHtml(withBranch((bill.shop_numbers || []).join(", ") || "-", bill))}${isFlagged ? `<b>${flagReason(bill).replace(/^Pending is /, "<span>$&</span>")}</b>` : ""}</small></div></td>
-            ${cells(bill).filter(([look]) => isShown(look)).map(([look, html]) => `<td class="is-${look}">${html}</td>`).join("")}
+            <td><div class="dash-shop-cell">${shopNameButton(bill, true)}<small>${numbers}</small></div></td>
             <td class="is-status">${shopStatusHtml(bill)}</td>
-            <td class="is-go"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></td>
+            ${cells(bill).filter(([look]) => isShown(look)).map(([look, html]) => `<td class="is-${look}">${html}</td>`).join("")}
+            <td class="is-number">${numbers}</td>
           </tr>`;
             })
             .join("")}
@@ -2412,6 +2623,18 @@
     if (!order) return bills;
     const direction = order === "asc" ? 1 : -1;
     return [...bills].sort((a, b) => direction * (getBillPendingBalance(a) - getBillPendingBalance(b)));
+  }
+
+  // "Highest first" orders of the Monthly Bills filter. The amount is the one charged on that month's bill.
+  const BILL_TOP_SORTS = {
+    bill: { value: (bill) => Number(bill.monthly_total || 0) },
+    rent: { line: "Rent", value: (bill) => Number(bill.rs_licensing_fee || bill.rs_fee || 0) },
+    sales: { line: "Sales", value: (bill) => Number(bill.monthly_sales || 0) },
+  };
+
+  function sortBills(bills, order) {
+    const top = BILL_TOP_SORTS[order];
+    return top ? [...bills].sort((a, b) => top.value(b) - top.value(a)) : sortBillsByPending(bills, order);
   }
 
   // One Filter button with tick boxes and a sort order. Returns a function that ticks the given statuses from outside.
@@ -2469,29 +2692,83 @@
     return setPicked;
   }
 
-  // "View" beside "Filter": all shops as a list or as cards.
-  function initShopViewMenu() {
-    const wrap = document.getElementById("shop-view");
-    const btn = document.getElementById("btn-shop-view");
-    const menu = document.getElementById("shop-view-menu");
-    const looks = [...menu.querySelectorAll("[data-shop-look]")];
+  // --- Card view and List view, on every page with shops ---
+  // The page opens in the view that is written here. The last choice for each page is kept in this browser.
+  const SHOP_VIEWS = {
+    overview: { start: "list", key: "cft_dash_shop_look", render: () => renderDashboardQuickShopsList() },
+    billing: { start: "cards", render: () => renderBillingCardsGrid() },
+    eb: { start: "cards", render: () => renderAllEbSummaryTable() },
+    collections: { start: "cards", render: () => renderCollectShops() },
+    shops: { start: "cards", render: () => renderShopsCards() },
+    settlement: { start: "list", render: () => renderSettlements() },
+    "shop-history": { start: "list", render: () => renderShopHistory() },
+  };
+  const getViewKey = (page) => SHOP_VIEWS[page].key || `cft_view_${page}`;
+
+  function getShopView(page) {
+    const saved = localStorage.getItem(getViewKey(page));
+    return ["cards", "list"].includes(saved) ? saved : SHOP_VIEWS[page].start;
+  }
+
+  // Puts the shops of a page in their box, in the chosen view, and lets their numbers count.
+  function showShops(box, page, html, hasShops = true) {
+    const view = getShopView(page);
+    const isFresh = box.dataset.shopView !== view;
+    box.dataset.shopView = view;
+    box.classList.toggle("is-list", hasShops && view === "list");
+    box.innerHTML = html;
+    window.cftMotion.playCards(box, { isFresh });
+  }
+
+  // The heading of a list. Each column is [heading, look]; the looks are in the "List view" part of dashboard-clean.css.
+  function listHeadHtml(line, columns) {
+    return `<div class="shop-line-head ${line}" aria-hidden="true">${columns.map(([text, look = ""]) => `<span class="${look}">${text}</span>`).join("")}</div>`;
+  }
+
+  function lineNameHtml(name, number, extra = "") {
+    return `<span class="is-name"><strong title="${escapeHtml(name)}">${escapeHtml(name)}</strong><small>${escapeHtml(number)}</small>${extra}</span>`;
+  }
+
+  const VIEW_ICON = (path) =>
+    `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+  const VIEW_OPTIONS = [
+    ["list", "List view", '<path d="M4 6h16M4 12h16M4 18h16"/>'],
+    ["cards", "Card view", '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'],
+  ];
+
+  // The "View" button beside "Filter".
+  function initViewMenu(wrap) {
+    const page = wrap.dataset.viewPage;
+    wrap.innerHTML = `
+      <button type="button" id="btn-view-${page}" class="shop-filter-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="view-menu-${page}">
+        ${VIEW_ICON('<rect x="3.5" y="4.5" width="5.5" height="5.5" rx="1.4"/><rect x="3.5" y="14" width="5.5" height="5.5" rx="1.4"/><path d="M13 7.25h7.5M13 16.75h7.5"/>')}
+        <span>View</span>
+        <svg class="shop-tool-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div id="view-menu-${page}" class="shop-filter-menu shop-view-menu hidden" role="menu" aria-label="View">
+        ${VIEW_OPTIONS.map(
+          ([view, name, path]) =>
+            `<button type="button" role="menuitemradio" data-shop-look="${view}">${VIEW_ICON(path)}<span>${name}</span><svg class="shop-view-tick" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>`
+        ).join("")}
+      </div>`;
+    const [btn, menu] = wrap.children;
+    const looks = [...menu.children];
 
     const setOpen = (open) => {
       menu.classList.toggle("hidden", !open);
       btn.setAttribute("aria-expanded", String(open));
     };
-    const markLook = () => looks.forEach((look) => look.setAttribute("aria-checked", String(look.dataset.shopLook === state.quickShopLook)));
+    const markLook = () => looks.forEach((look) => look.setAttribute("aria-checked", String(look.dataset.shopLook === getShopView(page))));
 
     btn.addEventListener("click", () => setOpen(menu.classList.contains("hidden")));
     looks.forEach((look) =>
       look.addEventListener("click", () => {
-        state.quickShopLook = look.dataset.shopLook;
-        localStorage.setItem(SHOP_LOOK_KEY, state.quickShopLook);
+        localStorage.setItem(getViewKey(page), look.dataset.shopLook);
         markLook();
         setOpen(false);
         btn.focus();
         hideDashTip();
-        renderDashboardQuickShopsList();
+        SHOP_VIEWS[page].render();
       })
     );
     document.addEventListener("click", (e) => {
@@ -2500,6 +2777,8 @@
     wrap.addEventListener("keydown", (e) => {
       if (menu.classList.contains("hidden")) return;
       if (e.key === "Escape") {
+        // Only the menu closes, not the choosing of shops behind it.
+        e.stopPropagation();
         setOpen(false);
         btn.focus();
       } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -2529,7 +2808,7 @@
       if (statuses.length === 0 && !sort) state.quickShopView = "";
       renderList();
     });
-    initShopViewMenu();
+    document.querySelectorAll("[data-view-page]").forEach(initViewMenu);
     // A click on Collected, Pending or Flagged shows its shops in the list below. A second click shows all shops again.
     document.getElementById("dash-boxes").addEventListener("click", (e) => {
       const box = e.target.closest("[data-dash-view]");
@@ -2657,7 +2936,7 @@
   };
   const billView = { shopId: "", month: "", paid: 0, payments: null, error: "", loadId: 0 };
 
-  // Only the MD sees how a bill was paid, until the MD gives a role more on the Access page.
+  // The MD chooses on the Access page who sees how a bill was paid.
   // Money is never collected here, only on the Collections page.
   function canSeeBillPayments() {
     const { billing, payment_details: level = "none" } = getEffectivePermissions();
@@ -3442,6 +3721,7 @@
 
     const grid = document.getElementById("shops-card-grid");
     if (matching.length === 0) {
+      grid.classList.remove("is-list");
       grid.innerHTML = `<div class="shop-overview-empty">${
         state.shops.length === 0
           ? "No shops yet. Add a shop or import an Excel file."
@@ -3452,7 +3732,9 @@
 
     const selecting = state.isShopSelectionMode;
     let minRemainingMs = Infinity;
-    grid.innerHTML = matching
+    const isList = getShopView("shops") === "list";
+    const head = listHeadHtml("is-shops", [["Shop"], ["Owner"], ["Mobile number"], ["Rent", "is-money"], ["Status"], [""]]);
+    const tiles = matching
       .slice(pageStart, pageStart + SHOPS_PER_PAGE)
       .map((shop) => {
         const name = escapeHtml(shop.shop_name);
@@ -3464,18 +3746,36 @@
           if (remaining > 0) minRemainingMs = Math.min(minRemainingMs, remaining);
         }
         const shopNums = (shop.shop_numbers || []).join(", ") || shop.shop_numbers_raw || "-";
+        const marks = `${isVacated ? " is-vacated" : ""}${isSelected ? " is-selected" : ""}`;
+        const attrs = `data-shop-id="${escapeHtml(shop.id)}" data-card="${escapeHtml(shop.id)}" tabindex="0" role="button" aria-label="${selecting ? `Select ${name}` : name}, ${isVacated ? "vacated" : "active"}"${selecting ? ` aria-pressed="${isSelected}"` : ""}`;
+        const picture = `<span class="shop-tile-picture" aria-hidden="true"><svg><use href="#shop-picture-${isVacated ? "closed" : "open"}"/></svg></span>`;
+        const status = `<span class="shop-tile-status"><i></i>${isVacated ? "Vacated" : "Active"}</span>${isNew ? '<span class="shop-tile-new">New</span>' : ""}`;
+        const check = selecting ? `<span class="shop-tile-check" aria-hidden="true">${ICON_CHECK_SVG}</span>` : "";
+        if (isList) {
+          const rent = Number(shop.fixed_rs_licensing_fee || 0);
+          return `
+        <article class="shop-line is-shops${marks}" ${attrs}>
+          <span class="is-name">${picture}<span><strong title="${name}">${name}</strong><small>${escapeHtml(shopNums)}</small></span></span>
+          <span class="is-side is-text">${escapeHtml(shop.owner_name || "Not given")}</span>
+          <span class="is-side is-text">${escapeHtml(shop.contact_number || "Not given")}</span>
+          <span class="is-side is-money dash-money"${rent ? ` data-count="shop-${escapeHtml(shop.id)}-rent"` : ""}>${rent ? plainMoney(rent) : "-"}</span>
+          <span class="is-main">${status}</span>
+          <span class="is-act">${check}</span>
+        </article>`;
+        }
         return `
-        <article class="shop-tile${isVacated ? " is-vacated" : ""}${isSelected ? " is-selected" : ""}" data-shop-id="${escapeHtml(shop.id)}" tabindex="0" role="button" aria-label="${selecting ? `Select ${name}` : name}, ${isVacated ? "vacated" : "active"}"${selecting ? ` aria-pressed="${isSelected}"` : ""}>
-          <span class="shop-tile-picture" aria-hidden="true"><svg><use href="#shop-picture-${isVacated ? "closed" : "open"}"/></svg></span>
+        <article class="shop-tile${marks}" ${attrs}>
+          ${picture}
           <div class="shop-tile-text">
             <h3 title="${name}">${name}</h3>
             <p>${escapeHtml(shopNums)}</p>
-            <span class="shop-tile-status"><i></i>${isVacated ? "Vacated" : "Active"}</span>${isNew ? '<span class="shop-tile-new">New</span>' : ""}
+            ${status}
           </div>
-          ${selecting ? `<span class="shop-tile-check" aria-hidden="true">${ICON_CHECK_SVG}</span>` : ""}
+          ${check}
         </article>`;
       })
       .join("");
+    showShops(grid, "shops", isList ? head + tiles : tiles);
 
     if (minRemainingMs < Infinity) {
       newDataExpiryTimer = setTimeout(renderShopsCards, minRemainingMs + 250);
@@ -3499,11 +3799,11 @@
       syncShopSelectionUI();
     };
     grid.addEventListener("click", (e) => {
-      const tile = e.target.closest(".shop-tile");
+      const tile = e.target.closest("[data-card]");
       if (tile) openOrSelect(tile);
     });
     grid.addEventListener("keydown", (e) => {
-      const tile = e.target.closest(".shop-tile");
+      const tile = e.target.closest("[data-card]");
       if (!tile || (e.key !== "Enter" && e.key !== " ")) return;
       e.preventDefault();
       openOrSelect(tile);
@@ -4415,12 +4715,33 @@
     populateShopDropdowns();
   }
 
-  function applyDeletedShops(ids) {
-    state.shops = state.shops.filter((shop) => !ids.includes(shop.id));
-    state.bills = state.bills.filter((bill) => !ids.includes(bill.shop_id));
-    state.allEbRecords = state.allEbRecords.filter((record) => !ids.includes(record.shop_id));
-    renderShopsCards();
-    populateShopDropdowns();
+  function deleteShops({ ids, label, sources, onDropped, request, message }) {
+    const isKept = (shopId) => !ids.includes(shopId);
+    return deleteWithUndo({
+      label,
+      sources,
+      hide: {
+        shops: (shops) => shops.filter((shop) => isKept(shop.id)),
+        bills: (bills) => bills.filter((bill) => isKept(bill.shop_id)),
+        allEbRecords: (records) => records.filter((record) => isKept(record.shop_id)),
+      },
+      render: () => {
+        onDropped();
+        window.cftMotion.moveCards("#shops-card-grid [data-card]", renderShopsCards);
+        populateShopDropdowns();
+        renderBillingCardsGrid();
+        renderAllEbSummaryTable();
+        renderOverview();
+      },
+      reload: () => loadAllData(false),
+      findBack: () => document.querySelector(`#shops-card-grid [data-card][data-shop-id="${CSS.escape(ids[0])}"]`),
+      request,
+      onDeleted: async (result) => {
+        showToast(message(result));
+        loadAuditLogs("shops", 1);
+        await refreshInBackground();
+      },
+    });
   }
 
   async function saveShopForm(closeAfterSave = false) {
@@ -4779,6 +5100,16 @@
     ["link", "From the link"],
     ["staff", "By staff"],
   ];
+  const ENQUIRY_STATUSES = [
+    ["all", "All"],
+    ["waiting", "Waiting"],
+    ["approved", "Approved"],
+    ["rejected", "Rejected"],
+    ["not_filled", "Link not filled yet"],
+    ["not_interested", "Booking removed"],
+  ];
+  // The lists of the Approval tab.
+  const APPROVAL_VIEWS = ["waiting", "approved", "rejected"];
   const desk = {};
   // The shop that the approver chose for a person: enquiry id -> shop number.
   const chosenShops = new Map();
@@ -4794,6 +5125,7 @@
       search: "",
       from: "all",
       status: "all",
+      view: "waiting",
       // From the bell: only the people who asked for this shop.
       shop: "",
       peoplePage: 0,
@@ -4847,15 +5179,47 @@
 
   const isFromChosenSource = (entry) => desk.from === "all" || isFromLink(entry) === (desk.from === "link");
 
-  function renderSourceFilter(id, entries) {
-    const count = (source) => entries.filter((e) => source === "all" || isFromLink(e) === (source === "link")).length;
+  const hasStatus = (entry, status) => ENQUIRY_STATUS_FILTERS[status](entry);
+
+  // The Filter button. `entries` are the ones that match the search. The lists of the Approval tab are the status there.
+  function renderDeskFilter(entries, hasStatuses) {
+    const isActive = [desk.from !== "all", hasStatuses && desk.status !== "all"].filter(Boolean).length;
+    document.getElementById("enquiry-filter-count").textContent = isActive || "";
+    document.getElementById("btn-enquiry-filter").classList.toggle("is-active", isActive > 0);
+    const group = (title, name, options, matches) =>
+      `<fieldset><legend>${title}</legend>${options
+        .map(
+          ([value, label]) =>
+            `<label><input type="radio" name="${name}" value="${value}" data-${name}="${value}"${desk[name.slice(5)] === value ? " checked" : ""} /><span>${label}</span><small>${entries.filter((entry) => matches(entry, value)).length}</small></label>`
+        )
+        .join("")}</fieldset>`;
+    const ofStatus = (entry, status) => !hasStatuses || hasStatus(entry, status);
+    const isFrom = (entry, source) => source === "all" || isFromLink(entry) === (source === "link");
+    draw(
+      "enquiry-filter-menu",
+      group("Came from", "desk-from", ENQUIRY_SOURCES, (entry, source) => isFrom(entry, source) && ofStatus(entry, desk.status)) +
+        (hasStatuses
+          ? group("Status", "desk-status", ENQUIRY_STATUSES, (entry, status) => isFromChosenSource(entry) && hasStatus(entry, status))
+          : "")
+    );
+  }
+
+  // What is chosen in the filter, and the way back.
+  function renderChosen(id, texts, count, noun, nouns) {
+    const chosen = texts.filter(Boolean).join(", ");
     draw(
       id,
-      ENQUIRY_SOURCES.map(
-        ([source, label]) =>
-          `<button type="button" data-desk-from="${source}" aria-pressed="${source === desk.from}">${label} ${count(source)}</button>`
-      ).join("")
+      chosen
+        ? `<p class="desk-chosen"><strong>${escapeHtml(chosen)}</strong><span>${count} ${count === 1 ? noun : nouns}</span><button type="button" data-desk-show-all="1">Show all</button></p>`
+        : ""
     );
+  }
+
+  const getChosenLabel = (options, value) => (value === "all" ? "" : options.find(([key]) => key === value)[1]);
+
+  function setDeskFilterOpen(isOpen) {
+    document.getElementById("enquiry-filter-menu").classList.toggle("hidden", !isOpen);
+    document.getElementById("btn-enquiry-filter").setAttribute("aria-expanded", String(isOpen));
   }
 
   async function loadEnquiryLog() {
@@ -4891,16 +5255,44 @@
   }
 
   // --- The Approval tab ---
-  function renderApprovalTab(waiting) {
-    const people = waiting
-      .filter((e) => matchesDesk(e) && (!desk.shop || isSameShopNumber(e.shop_number, desk.shop)))
-      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
-    renderSourceFilter("approval-filter", people);
-    const shop = document.getElementById("approval-shop");
-    shop.classList.toggle("hidden", !desk.shop);
-    shop.querySelector("span").textContent = `Asked for ${desk.shop}`;
+  // The people who wait, grouped by the shop they asked for. Who asked first stands first.
+  function getShopGroups(waiting) {
+    const groups = [];
+    const since = (enquiry) => String(enquiry.line_since || enquiry.created_at);
+    for (const enquiry of [...waiting].sort((a, b) => since(a).localeCompare(since(b)))) {
+      const shop = enquiry.shop_number || "";
+      const group = groups.find((one) => (shop ? isSameShopNumber(one.shop, shop) : !one.shop));
+      if (group) group.people.push(enquiry);
+      else groups.push({ shop, people: [enquiry] });
+    }
+    return groups.sort((a, b) => !a.shop - !b.shop || a.shop.localeCompare(b.shop, undefined, { numeric: true }));
+  }
 
+  const describePlace = (index) => (index ? `${index + 1}${["nd", "rd"][index - 1] || "th"}` : "Asked first");
+  const getDecisionTime = (entry) => String(entry.decided_at || entry.approved_at || entry.created_at);
+
+  function renderApprovalTab(waiting) {
+    const lists = {
+      waiting: getShopGroups(waiting).flatMap(({ people }) => people),
+      ...Object.fromEntries(
+        ["approved", "rejected"].map((view) => [
+          view,
+          (desk.log || []).filter((e) => hasStatus(e, view)).sort((a, b) => getDecisionTime(b).localeCompare(getDecisionTime(a))),
+        ])
+      ),
+    };
+    const isWaitingView = desk.view === "waiting";
+    draw(
+      "approval-views",
+      APPROVAL_VIEWS.map(
+        (view) =>
+          `<button type="button" data-desk-view="${view}" aria-pressed="${view === desk.view}">${getChosenLabel(ENQUIRY_STATUSES, view)}<span>${view === "waiting" || desk.log ? lists[view].length : ""}</span></button>`
+      ).join("")
+    );
+    const people = lists[desk.view].filter((e) => matchesDesk(e) && (!desk.shop || isSameShopNumber(e.shop_number, desk.shop)));
+    renderDeskFilter(people, false);
     const shown = people.filter(isFromChosenSource);
+    renderChosen("approval-chosen", [desk.shop && `Asked for ${desk.shop}`, getChosenLabel(ENQUIRY_SOURCES, desk.from)], shown.length, "person", "people");
     let at = shown.findIndex((e) => e.id === desk.personId);
     if (at < 0) {
       at = 0;
@@ -4908,20 +5300,28 @@
     }
     const page = getPage(shown, desk.peoplePage, APPROVAL_PEOPLE_PER_PAGE);
     desk.peoplePage = page.at;
-    draw("approval-list", page.shown.map(renderApprovalRow).join(""));
+    draw("approval-list", isWaitingView ? renderWaitingRows(page.shown, waiting) : page.shown.map(renderDecidedRow).join(""));
     draw("approval-list-nav", page.pageCount > 1 ? `<span>${page.at + 1} of ${page.pageCount}</span>${lineArrows("people-page", page.at, page.pageCount, "people")}` : "");
     const split = document.getElementById("desk-approval");
     split.classList.toggle("is-person-open", desk.isPersonOpen);
     split.classList.toggle("is-empty", !shown.length);
+    split.classList.toggle("is-decided", !isWaitingView);
     split.inert = Boolean(decisionRun);
-    document.getElementById("approval-empty").textContent = state.isEnquiryLoadFailed
-      ? "The enquiries could not be loaded. They are asked again by themselves."
-      : waiting.length
-        ? "Nobody waiting matches this."
-        : "Nobody is waiting for an approval.";
+    document.getElementById("approval-empty").textContent = getNobodyText(lists[desk.view].length > 0);
     const enquiry = shown[at];
-    draw("approval-person", enquiry ? renderApprovalPerson(enquiry) : "");
+    draw("approval-person", !enquiry ? "" : isWaitingView ? renderApprovalPerson(enquiry, waiting) : renderDecidedPerson(enquiry));
     watchOpenPerson(enquiry);
+  }
+
+  function getNobodyText(hasPeople) {
+    if (hasPeople) return "Nobody matches this.";
+    if (desk.view === "waiting") {
+      return state.isEnquiryLoadFailed
+        ? "The enquiries could not be loaded. They are asked again by themselves."
+        : "Nobody is waiting for an approval.";
+    }
+    if (desk.logError) return `The enquiries could not be loaded. ${desk.logError}`;
+    return desk.log ? `Nobody is ${desk.view} yet.` : "Loading the enquiries";
   }
 
   // The first person is open by itself, so it needs a moment on the screen before it counts as opened.
@@ -4934,14 +5334,38 @@
     }, SEEN_AFTER_MS);
   }
 
-  function renderApprovalRow(enquiry) {
-    const isLink = isFromLink(enquiry);
+  function renderPersonRow(enquiry, note, side) {
     return `
       <button type="button" data-ask-person="${escapeHtml(enquiry.id)}" aria-pressed="${enquiry.id === desk.personId}">
         <b aria-hidden="true">${enquiryInitial(enquiry.name)}</b>
-        <span><strong>${escapeHtml(enquiry.name)}</strong><small>${escapeHtml(isLink ? "From the link" : `By staff, ${describeSource(enquiry)}`)}</small></span>
-        ${isNewEnquiry(enquiry) ? '<em class="desk-new">New</em>' : `<time>${agoTime(enquiry.created_at)}</time>`}
+        <span><strong>${escapeHtml(enquiry.name)}</strong><small>${escapeHtml(note)}</small></span>
+        ${side}
       </button>`;
+  }
+
+  // A heading for each shop, and the people who asked for it. The numbers count everybody, also when a filter hides some.
+  function renderWaitingRows(shown, waiting) {
+    return getShopGroups(waiting)
+      .map(({ shop, people }) => {
+        const rows = shown
+          .filter((enquiry) => people.some(({ id }) => id === enquiry.id))
+          .map((enquiry) => {
+            const from = isFromLink(enquiry) ? "From the link" : `By staff, ${describeSource(enquiry)}`;
+            const place = shop ? describePlace(people.findIndex(({ id }) => id === enquiry.id)) : "";
+            const side = `<span class="desk-place">${isNewEnquiry(enquiry) ? '<em class="desk-new">New</em>' : ""}${place}</span>`;
+            return renderPersonRow(enquiry, `${from}, ${agoTime(enquiry.created_at).replace(/^[JY]/, (letter) => letter.toLowerCase())}`, side);
+          });
+        const count = `${people.length} ${people.length === 1 ? "person" : "people"}${shop ? " asked" : ""}`;
+        return rows.length
+          ? `<h3 class="desk-shop">${escapeHtml(shop || "Any shop")}<span${shop && people.length > 1 ? ' class="is-many"' : ""}>${count}</span></h3>${rows.join("")}`
+          : "";
+      })
+      .join("");
+  }
+
+  function renderDecidedRow(entry) {
+    const note = entry.status === "rejected" ? describeRejection(entry).replace(/^Reasons?: /, "") : `${entry.shop_number || "No shop yet"}${entry.status === "joined" ? ", joined" : ""}`;
+    return renderPersonRow(entry, note, `<time>${agoTime(getDecisionTime(entry))}</time>`);
   }
 
   // The chosen shop, the day on which this person can start there, and the foods that are sold on that day.
@@ -5026,7 +5450,55 @@
   const phoneLink = (phone) => `tel:${String(phone || "").replace(/[^\d+]/g, "")}`;
   const PHOTO_ICON = '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m4 17 5-5 4 4 3-3 4 4"/>';
 
-  function renderApprovalPerson(enquiry) {
+  const BACK_TO_PEOPLE = () => `<button type="button" class="desk-back" data-desk-back="1">${enquiryIcon('<path d="m15 6-6 6 6 6"/>')}All people</button>`;
+
+  // Everybody who asked for the shop that is chosen now, to compare them.
+  function renderSameShop(enquiry, slot, waiting) {
+    const people = slot ? getShopGroups(waiting).find(({ shop }) => shop && isSameShopNumber(shop, slot.shop_number))?.people || [] : [];
+    if (!people.some(({ id }) => id !== enquiry.id)) return "";
+    const rows = people.map((person, index) => {
+      const isOpen = person.id === enquiry.id;
+      return `
+        <li><button type="button" data-compare-person="${escapeHtml(person.id)}"${isOpen ? ' aria-current="true"' : ""}>
+          <span>${index + 1}${["st", "nd", "rd"][index] || "th"}</span><strong>${escapeHtml(person.name)}</strong>
+          <span>${escapeHtml(person.foods.join(", ") || "No foods")}</span>
+          <span>${person.joining_date ? `Start ${escapeHtml(shortDate(person.joining_date).replace(/ \d{4}$/, ""))}` : "No start date"}</span>
+          <span>${recentTime(person.line_since || person.created_at)}</span>
+        </button></li>`;
+    });
+    const count = `${people.length} ${people.length === 1 ? "person" : "people"} asked for ${escapeHtml(slot.shop_number)}`;
+    return `<h4>${count}<small>Press a name to open that person</small></h4><ol class="desk-same">${rows.join("")}</ol>`;
+  }
+
+  // An approved or rejected person: what was decided, and what happened.
+  function renderDecidedPerson(entry) {
+    const isRejected = entry.status === "rejected";
+    const from = isFromLink(entry) ? "from the enquiry link" : `added by ${staffName(entry.created_by?.name)}`;
+    const about = [entry.shop_name, from].filter(Boolean).join(", ");
+    const foods = renderDetailFoods(entry);
+    const steps = getTimeline(entry).map(
+      ([title, text]) => `<li>${escapeHtml(title)}${text ? `<span>${escapeHtml(text)}</span>` : ""}</li>`
+    );
+    return `
+      ${BACK_TO_PEOPLE()}
+      <header>
+        <b aria-hidden="true">${enquiryInitial(entry.name)}</b>
+        <div><h3>${escapeHtml(entry.name)}</h3><p>${escapeHtml(about[0].toUpperCase() + about.slice(1))}</p></div>
+        ${renderStatus(entry)}
+      </header>
+      <dl>${renderFacts([
+        ["Phone", entry.phone, phoneLink(entry.phone)],
+        ["Email", entry.email, `mailto:${entry.email}`],
+        isRejected ? ["Shop asked", getAskedShop(entry)] : ["Shop given", entry.shop_number],
+        [isRejected ? "Wanted to start" : "Joining date", entry.joining_date && shortDate(entry.joining_date)],
+      ])}</dl>
+      ${foods ? `<h4>Foods</h4><ul class="desk-foods">${foods}</ul>` : ""}
+      <h4>What happened</h4>
+      <ol class="desk-steps">${steps.join("")}</ol>
+      <footer>${getDetailButtons(entry).join("")}</footer>`;
+  }
+
+  function renderApprovalPerson(enquiry, waiting) {
     const approval = getApproval(enquiry);
     const { slot, sold, problem } = approval;
     const soldText = problem ? "" : describeSold(sold);
@@ -5042,7 +5514,7 @@
     const about = [enquiry.shop_name, from, recentTime(enquiry.created_at).replace(/^[TY]/, (letter) => letter.toLowerCase())].filter(Boolean).join(", ");
     const place = getBranches().find(({ id }) => id === state.branch)?.name || "";
     return `
-      <button type="button" class="desk-back" data-desk-back="1">${enquiryIcon('<path d="m15 6-6 6 6 6"/>')}All people</button>
+      ${BACK_TO_PEOPLE()}
       <header>
         <b aria-hidden="true">${enquiryInitial(enquiry.name)}</b>
         <div><h3>${escapeHtml(enquiry.name)}</h3><p>${escapeHtml(about[0].toUpperCase() + about.slice(1))}</p></div>
@@ -5057,6 +5529,7 @@
       ])}</dl>
       ${renderApprovalFoods(enquiry, approval)}
       ${renderApprovalShops(enquiry, approval)}
+      ${renderSameShop(enquiry, slot, waiting)}
       <footer>
         <p${problem || soldText ? ' class="is-problem"' : ""}>${escapeHtml(note)}</p>
         ${
@@ -5078,18 +5551,25 @@
     not_interested: (e) => e.status === "not_interested",
   };
 
-  // The text and the colour of the status.
+  // The text and the colour of the status, and a short note for the line below.
   function describeStatus(entry) {
-    const shop = entry.shop_number ? `, ${entry.shop_number}` : "";
+    const shop = entry.shop_number || "";
+    const noMail = entry.mail_error ? "Mail not sent" : "";
     const { link } = entry;
     return {
       waiting: () => ["Waiting", ""],
-      approved: () => [entry.mail_error ? `Approved${shop}, no mail` : `Approved${shop}`, "is-green"],
-      joined: () => [`Joined${shop}`, "is-green"],
-      rejected: () => [entry.mail_error ? "Rejected, no mail" : "Rejected", "is-red"],
+      approved: () => ["Approved", "is-green", [shop, noMail].filter(Boolean).join(", ")],
+      joined: () => ["Joined", "is-green", shop],
+      rejected: () => ["Rejected", "is-red", noMail],
       not_interested: () => ["Booking removed", "is-grey"],
       not_filled: () => link.is_expired ? ["Link expired", "is-red"] : [entry.mail_error ? "Mail not sent" : link.opened_at ? "Not filled yet" : "Not opened yet", entry.mail_error ? "is-red" : "is-grey"],
     }[entry.status]();
+  }
+
+  // A small dot and plain text.
+  function renderStatus(entry) {
+    const [status, colour, note] = describeStatus(entry);
+    return `<span class="desk-status ${colour}"><b>${escapeHtml(status)}</b>${note ? `<small>${escapeHtml(note)}</small>` : ""}</span>`;
   }
 
   // What the person wished for. Older approvals did not keep it.
@@ -5121,9 +5601,11 @@
 
   function renderEnquiryTab() {
     renderShopStrip();
-    const entries = (desk.log || []).filter((entry) => matchesDesk(entry) && ENQUIRY_STATUS_FILTERS[desk.status](entry));
-    renderSourceFilter("enquiry-filter", entries);
-    const shown = entries.filter(isFromChosenSource);
+    const found = (desk.log || []).filter(matchesDesk);
+    renderDeskFilter(found, true);
+    const shown = found.filter((entry) => hasStatus(entry, desk.status) && isFromChosenSource(entry));
+    const chosen = [getChosenLabel(ENQUIRY_STATUSES, desk.status), getChosenLabel(ENQUIRY_SOURCES, desk.from)];
+    renderChosen("enquiry-chosen", chosen, shown.length, "enquiry", "enquiries");
     const pageCount = Math.max(1, Math.ceil(shown.length / ENQUIRY_ROWS_PER_PAGE));
     desk.rowPage = Math.min(desk.rowPage, pageCount);
     const from = (desk.rowPage - 1) * ENQUIRY_ROWS_PER_PAGE;
@@ -5157,7 +5639,6 @@
     const cell = (label, text, none = "Not yet") =>
       `<span data-label="${label}"${text ? "" : ' class="is-none"'}>${escapeHtml(text || none)}</span>`;
     const link = entry.link || {};
-    const [status, colour] = describeStatus(entry);
     const cells = isLog
       ? [
           cell("Sent to", link.sent_at && getLinkTarget(link), "Not sent"),
@@ -5176,14 +5657,14 @@
       <button type="button" data-open-enquiry="${escapeHtml(entry.id)}" aria-haspopup="dialog">
         <strong><span>${escapeHtml(entry.name)}</span>${isNewEnquiry(entry) ? '<em class="desk-new">New</em>' : ""}</strong>
         ${cells.join("")}
-        <em class="desk-tag ${colour}">${escapeHtml(status)}</em>
+        ${renderStatus(entry)}
         ${enquiryIcon('<path d="m9 6 6 6-6 6"/>')}
       </button>`;
   }
 
   // --- Going from one place to the other ---
   function showApprovalTab(changes) {
-    const filters = { search: "", from: "all", shop: "", peoplePage: 0, tilePage: 0, showsAllFoods: false };
+    const filters = { view: "waiting", search: "", from: "all", shop: "", peoplePage: 0, tilePage: 0, showsAllFoods: false };
     Object.assign(desk, { ...filters, tab: "approval", ...changes });
     document.getElementById("enquiry-search").value = "";
     if (!isEnquiriesPageOpen()) document.querySelector('.nav-tab[data-tab="enquiries"]').click();
@@ -5191,8 +5672,9 @@
   }
 
   function showInApproval(enquiry) {
-    const newerFirst = (state.enquiries || []).filter((e) => e.status === "waiting" && String(e.created_at) > String(enquiry.created_at));
-    showApprovalTab({ personId: enquiry.id, isPersonOpen: true, peoplePage: Math.floor(newerFirst.length / APPROVAL_PEOPLE_PER_PAGE) });
+    const people = getShopGroups((state.enquiries || []).filter((e) => e.status === "waiting")).flatMap((group) => group.people);
+    const at = Math.max(0, people.findIndex(({ id }) => id === enquiry.id));
+    showApprovalTab({ personId: enquiry.id, isPersonOpen: true, peoplePage: Math.floor(at / APPROVAL_PEOPLE_PER_PAGE) });
   }
 
   // From the bell: the people who asked for one shop, or the person who has it.
@@ -5219,9 +5701,21 @@
       Object.assign(desk, { search: search.value.trim(), peoplePage: 0, rowPage: 1 });
       renderEnquiriesPage();
     });
-    document.getElementById("enquiry-status").addEventListener("change", (e) => {
-      Object.assign(desk, { status: e.target.value, rowPage: 1 });
+    const filter = document.getElementById("enquiry-filter");
+    const filterButton = document.getElementById("btn-enquiry-filter");
+    filterButton.addEventListener("click", () => setDeskFilterOpen(filterButton.getAttribute("aria-expanded") !== "true"));
+    filter.addEventListener("change", ({ target }) => {
+      Object.assign(desk, { [target.name === "desk-from" ? "from" : "status"]: target.value, peoplePage: 0, rowPage: 1 });
       renderEnquiriesPage();
+    });
+    filter.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      setDeskFilterOpen(false);
+      filterButton.focus();
+    });
+    // The menu is drawn again after a choice, so the clicked part may be gone from the page.
+    document.addEventListener("click", (e) => {
+      if (e.target.isConnected && !filter.contains(e.target)) setDeskFilterOpen(false);
     });
     document.getElementById("enquiry-tabs").addEventListener("keydown", (e) => {
       if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
@@ -5237,14 +5731,15 @@
       if (onAction(e)) return;
       const button = e.target.closest("button");
       if (!button) return;
-      const { deskTab, deskFrom, askPerson, openEnquiry, askShop, giveShop, foodToggle } = button.dataset;
+      const { deskTab, deskView, deskShowAll, askPerson, comparePerson, openEnquiry, askShop, giveShop, foodToggle } = button.dataset;
       if (openEnquiry) return void openEnquiryDetails(openEnquiry);
       if (askPerson) return void openAskedPerson(askPerson);
+      if (comparePerson) return void showInApproval(findEnquiry(comparePerson));
       if (askShop) return void openEnquiryWindow(null, askShop);
       const enquiry = (state.enquiries || []).find((p) => p.id === desk.personId);
       if (deskTab) Object.assign(desk, { tab: deskTab, isPersonOpen: false });
-      else if (deskFrom) Object.assign(desk, { from: deskFrom, peoplePage: 0, rowPage: 1 });
-      else if (button.id === "approval-shop") Object.assign(desk, { shop: "", peoplePage: 0 });
+      else if (deskView) Object.assign(desk, { view: deskView, shop: "", personId: "", peoplePage: 0, isPersonOpen: false });
+      else if (deskShowAll) Object.assign(desk, { from: "all", status: "all", shop: "", peoplePage: 0, rowPage: 1 });
       else if (button.dataset.deskBack) desk.isPersonOpen = false;
       else if (button.dataset.allFoods) desk.showsAllFoods = !desk.showsAllFoods;
       else if (giveShop) chosenShops.set(desk.personId, giveShop);
@@ -5271,10 +5766,10 @@
 
   const bookingField = (part) => document.getElementById(`enquiry-${part}`);
 
-  // Only the MD and the manager. The MD can switch it off for the manager on the Access page.
+  // The MD chooses on the Access page which roles can do this.
   function canApproveEnquiries() {
     const perms = getEffectivePermissions();
-    return ["Owner", "Manager"].includes(getAccessRole()) && perms.enquiries !== "none" && perms.approve_enquiries === "write";
+    return perms.enquiries !== "none" && perms.approve_enquiries === "write";
   }
 
   function addDays(isoDate, days) {
@@ -5631,7 +6126,7 @@
       }),
       part: () => ({
         title: "You can continue",
-        text: `Already available: ${soldNames}. The MD or Manager can remove it before they approve.`,
+        text: `Already available: ${soldNames}. The approver can keep or remove it.`,
         buttons: [
           { choice: "part", label: "Next" },
           { choice: "without", label: `Remove ${answer.sold.length === 1 ? soldNames : "them"}` },
@@ -6149,7 +6644,7 @@
     return true;
   }
 
-  // The person waits now. The MD or a Manager approves them in the Approval tab.
+  // The person waits now. They are approved in the Approval tab.
   async function saveEnquiry() {
     if (!checkEnquiryForm()) return;
     const value = (part) => bookingField(part).value.trim();
@@ -6212,6 +6707,7 @@
   function showDecisionRun(run) {
     decisionRun = run;
     renderEnquiriesPage();
+    resumeMailButtons(document.getElementById("tab-enquiries"));
   }
 
   // One button in the place of Reject and Approve.
@@ -6389,6 +6885,7 @@
 
   // --- The legal agreement: the same PDF that goes with the approval mail, all pages to scroll through ---
   let agreementUrl = "";
+  const STAMP_NOTE = "Scroll down to read it: the top of page 1 is empty for the stamp paper.";
 
   // Approved people whose agreement can be opened. Older approvals do not have all the details for it.
   function hasAgreement(enquiry) {
@@ -6429,12 +6926,23 @@
       method: "POST",
       ...(terms ? { body: JSON.stringify(terms) } : {}),
     });
+    const sent = enquiry.agreement_sent ? "It was sent with the approval mail." : "It is not sent yet.";
+    const note = `${enquiry.shop_number}, ${enquiry.name}. ${terms ? "It goes with the mail when you approve." : sent} ${STAMP_NOTE}`;
+    showAgreement(pdf, enquiry.shop_name, enquiry.shop_number, note);
+  }
+
+  // The same file name as in the approval mail.
+  const getAgreementFileName = (shopName, shopNumber) =>
+    `${["Agreement", shopNumber, shopName].filter(Boolean).join(" - ").replace(/[\\/:*?"<>|]/g, "")}.pdf`;
+
+  function showAgreement(pdf, shopName, shopNumber, note) {
     URL.revokeObjectURL(agreementUrl);
     agreementUrl = URL.createObjectURL(pdf);
-    document.getElementById("agreement-title").textContent = `Agreement of ${enquiry.shop_name}`;
-    const sent = enquiry.agreement_sent ? "It was sent with the approval mail." : "It is not sent yet.";
-    document.getElementById("agreement-note").textContent =
-      `${enquiry.shop_number}, ${enquiry.name}. ${terms ? "It goes with the mail when you approve." : sent} Scroll down to read it: the top of page 1 is empty for the stamp paper.`;
+    document.getElementById("agreement-title").textContent = `Agreement of ${shopName}`;
+    document.getElementById("agreement-note").textContent = note;
+    const download = document.getElementById("agreement-download");
+    download.href = agreementUrl;
+    download.download = getAgreementFileName(shopName, shopNumber);
     const pages = document.getElementById("agreement-pages");
     if (navigator.pdfViewerEnabled === false || matchMedia("(pointer: coarse)").matches) {
       // Phones and tablets cannot show a PDF inside a page, or show only its first page.
@@ -6510,6 +7018,7 @@
   async function sendEnquiryMail(btn, enquiry, path) {
     const row = btn.closest(".line-buttons");
     row.inert = true;
+    const label = btn.querySelector(".mail-btn-label").textContent;
     setMailButton(btn, "sending", "Sending");
     try {
       const sent = await waitForMail(postEnquiry(`/${enquiry.id}/${path}`));
@@ -6519,6 +7028,8 @@
     } catch (err) {
       showToast(`The mail to ${enquiry.name} was not sent. ${err.message}`, "error");
     }
+    setMailButton(btn, "", label);
+    await new Promise((resolve) => setTimeout(resolve, MAIL_OPEN_MS));
     row.inert = false;
     await loadEnquiries();
   }
@@ -7151,17 +7662,19 @@
     initBookingPhoto();
     initLinkWindow();
 
-    document.getElementById("btn-new-enquiry").addEventListener("click", () => openEnquiryWindow());
+    ["btn-new-enquiry", "btn-plus-enquiry"].forEach((id) =>
+      document.getElementById(id).addEventListener("click", () => openEnquiryWindow())
+    );
   }
 
   // --- Settlement: what a shop gets back from its advance when its 11 months are over ---
-  const SETTLEMENTS_PER_PAGE = 5;
+  const SETTLEMENTS_PER_PAGE = { list: 5, cards: 6 };
   const SETTLEMENT_MONTHS = 12;
   const settlementPage = { month: "", data: null, error: "", onlyUnsettled: false, at: 1, opened: null, repair: 0, isSaving: false };
 
-  // Only the MD and the manager. The MD can switch it off for the manager on the Access page.
+  // The MD chooses on the Access page which roles can do this.
   function canOpenSettlements() {
-    return ["Owner", "Manager"].includes(getAccessRole()) && (getEffectivePermissions().settlement || "none") !== "none";
+    return (getEffectivePermissions().settlement || "none") !== "none";
   }
 
   function wholeMoney(value) {
@@ -7273,15 +7786,17 @@
 
     document.getElementById("settlement-title").textContent = `${onlyUnsettled ? "Not settled" : isPresent ? "Leaving" : "Left"} in ${monthName}`;
     const shown = getShownSettlements();
-    settlementPage.at = Math.min(settlementPage.at, Math.max(1, Math.ceil(shown.length / SETTLEMENTS_PER_PAGE)));
-    const first = (settlementPage.at - 1) * SETTLEMENTS_PER_PAGE;
+    const perPage = SETTLEMENTS_PER_PAGE[getShopView("settlement")];
+    settlementPage.at = Math.min(settlementPage.at, Math.max(1, Math.ceil(shown.length / perPage)));
+    const first = (settlementPage.at - 1) * perPage;
     // One scale for all shops of the month, so the lines can be compared.
     const longest = Math.max(1, ...all.map((s) => Math.abs(s.amount)));
-    document.getElementById("settlement-rows").innerHTML = shown
-      .slice(first, first + SETTLEMENTS_PER_PAGE)
+    const rows = shown
+      .slice(first, first + perPage)
       .map((settlement) => renderSettlementRow(settlement, longest))
       .join("");
-    renderSettlementPager(shown.length);
+    showShops(document.getElementById("settlement-rows"), "settlement", rows, false);
+    renderRoundPager("settlement-pager", settlementPage.at, perPage, shown.length);
     let empty = "";
     if (error) empty = error;
     else if (!data) empty = "Loading the settlements";
@@ -7320,31 +7835,18 @@
 
   function renderSettlementRow(s, longest) {
     const kind = isSettled(s) ? " is-settled" : s.amount < 0 ? " is-shop-pays" : "";
+    const id = `${escapeHtml(s.shop_id)}-${s.leaving_date}`;
+    const width = (Math.abs(s.amount) / longest) * 100;
     return `
-      <li>
+      <li data-card="${id}">
         <button type="button" class="settle-row${kind}" data-settlement="${escapeHtml(s.shop_id)}" data-leaving="${s.leaving_date}">
           <span class="settle-name"><strong>${escapeHtml(s.shop_name)}</strong><small>${escapeHtml(s.shop_numbers.join(", "))}</small></span>
           <span class="settle-date">${shortDate(s.leaving_date).split(" ").slice(0, 2).join(" ")}</span>
-          <span class="settle-line" aria-hidden="true"><i style="width: ${(Math.abs(s.amount) / longest) * 100}%"></i></span>
-          <span class="settle-amount"><small>${isSettled(s) ? enquiryIcon('<path d="m5 12.5 4.5 4.5L19 7.5"/>') : ""}${settlementAmountLabel(s)}</small><b class="dash-money">${plainMoney(Math.abs(s.amount))}</b></span>
+          <span class="settle-line" aria-hidden="true"><i data-part="line" data-value="${width}" style="width: ${width}%"></i></span>
+          <span class="settle-amount"><small>${isSettled(s) ? enquiryIcon('<path d="m5 12.5 4.5 4.5L19 7.5"/>') : ""}${settlementAmountLabel(s)}</small><b class="dash-money" data-count="settle-${id}">${plainMoney(Math.abs(s.amount))}</b></span>
           ${enquiryIcon('<path d="m9 6 6 6-6 6"/>')}
         </button>
       </li>`;
-  }
-
-  function renderSettlementPager(total) {
-    const page = settlementPage.at;
-    const pageCount = Math.ceil(total / SETTLEMENTS_PER_PAGE);
-    document.getElementById("settlement-pager").classList.toggle("hidden", pageCount <= 1);
-    const first = (page - 1) * SETTLEMENTS_PER_PAGE + 1;
-    const last = Math.min(total, page * SETTLEMENTS_PER_PAGE);
-    document.getElementById("settlement-pager-text").textContent = `${first === last ? last : `${first} to ${last}`} of ${total} shops`;
-    const button = (target, label, path) =>
-      `<button type="button" data-shop-page="${target}" aria-label="${label}"${target < 1 || target > pageCount ? " disabled" : ""}>${enquiryIcon(`<path d="${path}"/>`)}</button>`;
-    document.getElementById("settlement-pager-nav").innerHTML =
-      button(page - 1, "Previous page", "m14.5 6-6 6 6 6") +
-      `<b tabindex="-1" aria-current="page" aria-label="Page ${page} of ${pageCount}">${page}</b>` +
-      button(page + 1, "Next page", "m9.5 6 6 6-6 6");
   }
 
   // --- The full settlement of one shop ---
@@ -7515,11 +8017,18 @@
   const HISTORY_SHOPS_PER_PAGE = 7;
   const HISTORY_ROWS_PER_PAGE = 6;
   const HISTORY_OWNERS_PER_PAGE = 3;
+  const HISTORY_MONTHS_PER_PAGE = 3;
+  const HISTORY_FOODS_SHOWN = 8;
+  // The server takes this much text for all files together, about 3 MB of files.
+  const MAX_AGREEMENT_TEXT = 4200000;
 
   async function loadShopHistory() {
     if (getEffectivePermissions().shops === "none") return;
     try {
-      state.shopHistory = (await apiRequest(`${API_BASE}/shop-history`, { showLoader: false })).shops;
+      state.shopHistory = withoutDeleted(
+        "shopHistory",
+        (await apiRequest(`${API_BASE}/shop-history`, { showLoader: false })).shops
+      );
     } catch (err) {
       showToast(err.message, "error");
     }
@@ -7540,7 +8049,7 @@
     const people = new Map();
     (state.shopHistory || []).forEach(({ shop_number: number, owners }) => {
       owners.forEach((owner) => {
-        const key = owner.id || owner.shop_id;
+        const key = getHistoryKey(owner);
         if (!people.has(key)) people.set(key, { ...owner, numbers: [] });
         people.get(key).numbers.push(number);
       });
@@ -7557,43 +8066,253 @@
     );
   }
 
-  function renderOwnerCard(owner) {
+  const getHistoryKey = (owner) => owner.id || owner.shop_id;
+
+  function getOwnerStatus(owner) {
+    const end = owner.left ? shortDate(owner.left) : "";
+    if (owner.status === "left") return ["Left", end && `on ${end}`, ""];
+    if (owner.status === "vacated") return ["Vacated", end && `on ${end}`, ""];
     const days = owner.left ? getDaysUntil(owner.left) : null;
-    const tag =
-      owner.status === "left"
-        ? ["Left", ""]
-        : owner.status === "vacated"
-          ? ["Vacated", ""]
-          : days !== null && days <= VACATE_NOTICE_DAYS
-            ? [`Vacates ${daysLeftText(days)}`, "is-orange"]
-            : ["Working now", "is-green"];
-    const money = (value) => (value === null ? "Not known" : formatCurrency(value).replace(/\.00$/, ""));
-    const time = [owner.joined, owner.left].filter(Boolean).map(shortDate).join(" to ");
+    return days !== null && days <= VACATE_NOTICE_DAYS
+      ? [`Vacates ${daysLeftText(days)}`, `on ${end}`, "is-orange"]
+      : ["Working now", end && `until ${end}`, "is-green"];
+  }
+
+  function historyMoney(value) {
+    if (value === null) return "<strong>Not known</strong>";
+    const [rupees, paise] = formatCurrency(value).split(".");
+    return `<strong>${rupees}${Number(paise) ? `<i>.${paise}</i>` : ""}</strong>`;
+  }
+
+  function renderOwnerMoney(owner) {
+    const box = (label, value, note = "") =>
+      `<div><dt>${label}</dt><dd>${historyMoney(value)}${note ? `<small>${note}</small>` : ""}</dd></div>`;
+    const boxes = [
+      box("Advance paid", owner.advance),
+      box("Total paid", owner.total_paid, owner.total_paid === null ? "" : "from all bills"),
+      box(owner.status === "left" ? "Pending when they left" : "Pending", owner.pending),
+    ];
+    if (owner.settlement) {
+      const { amount, is_paid: isPaid, paid_on: paidOn } = owner.settlement;
+      const label =
+        amount < 0
+          ? isPaid ? "Collected at the end" : "Still to collect"
+          : isPaid ? "Advance paid back" : "Advance to pay back";
+      boxes.push(box(label, Math.abs(amount), isPaid && paidOn ? `on ${shortDate(paidOn)}` : "after the pending amount"));
+    }
+    return `<dl class="history-money" style="--boxes: ${boxes.length}">${boxes.join("")}</dl>`;
+  }
+
+  function renderOwnerFoods(owner) {
+    const foods = (owner.menu || "").split(",").map((food) => food.trim()).filter(Boolean);
+    if (!foods.length) return '<p class="history-none">Not given</p>';
+    const shown = state.historyAllFoods ? foods : foods.slice(0, HISTORY_FOODS_SHOWN);
+    const more = foods.length - HISTORY_FOODS_SHOWN;
+    return `<div class="history-foods">${shown.map((food) => `<span>${escapeHtml(food)}</span>`).join("")}${
+      more > 0
+        ? `<button type="button" data-history-foods>${state.historyAllFoods ? "Show less" : `${more} more`}</button>`
+        : ""
+    }</div>`;
+  }
+
+  function renderOwnerMonths(owner) {
+    const none = (text) => `<h4>Payments by month</h4><p class="history-none">${text}</p>`;
+    if (getEffectivePermissions().billing === "none") return none("You cannot see the payments.");
+    if (!owner.months) return none("Only the total is saved for this owner.");
+    if (!owner.months.length) return none("No bills yet.");
+    const pageCount = Math.ceil(owner.months.length / HISTORY_MONTHS_PER_PAGE);
+    state.historyMonthPage = Math.min(state.historyMonthPage || 0, pageCount - 1);
+    const from = state.historyMonthPage * HISTORY_MONTHS_PER_PAGE;
+    const rows = owner.months
+      .slice(from, from + HISTORY_MONTHS_PER_PAGE)
+      .map(
+        (m) =>
+          `<tr><th scope="row">${escapeHtml(formatMonthShort(m.month))}</th><td>${formatCurrency(m.bill)}</td><td>${formatCurrency(m.paid)}</td><td>${formatCurrency(m.pending)}</td></tr>`
+      )
+      .join("");
+    const nav =
+      pageCount > 1 ? `<div class="history-nav">${historyArrows("months", state.historyMonthPage, pageCount, "months")}</div>` : "";
+    return `
+      <div class="history-part-head"><h4>Payments by month</h4>${nav}</div>
+      <table class="history-months">
+        <thead><tr><th scope="col">Month</th><th scope="col">Bill</th><th scope="col">Paid</th><th scope="col">Pending</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+  }
+
+  const HISTORY_ICONS = {
+    bin: '<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/>',
+    download: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
+    upload: '<path d="M12 16V5M7.5 9.5 12 5l4.5 4.5M5 19.5h14"/>',
+    page: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4"/>',
+  };
+
+  function renderOwnerAgreement(owner) {
+    const canChange = canApproveEnquiries() && getEffectivePermissions().shops === "write";
+    if (!owner.agreement) {
+      return `
+        <div class="history-no-agreement">${enquiryIcon(HISTORY_ICONS.page)}No agreement in the app for this shop</div>
+        ${
+          canChange
+            ? `<div class="history-actions"><button type="button" data-history-agreement="add">${enquiryIcon(HISTORY_ICONS.upload)}Add signed copy</button></div>`
+            : ""
+        }`;
+    }
+    if (!canApproveEnquiries()) return '<p class="history-none">You cannot open agreements. The MD can allow it in Access.</p>';
+    const isSigned = owner.agreement === "signed";
+    // A drawing of page 1. The real pages have the Aadhaar and PAN, and load only when somebody opens them.
+    return `
+      <button type="button" class="history-page" data-history-agreement="view" aria-label="Open the agreement of ${escapeHtml(owner.shop_name)}">
+        <span>
+          <b>${isSigned ? "Signed agreement" : "Leave and Licence Agreement"}</b>
+          <em>Chennai Food Town</em><small>and</small><em>${escapeHtml(owner.shop_name)}</em>
+          <u></u><u></u><u></u>
+        </span>
+      </button>
+      <div class="history-actions">
+        <button type="button" class="is-main" data-history-agreement="view">View agreement</button>
+        <button type="button" data-history-agreement="download">${enquiryIcon(HISTORY_ICONS.download)}Download</button>
+        ${
+          isSigned && canChange
+            ? `<button type="button" class="is-icon" data-history-agreement="remove" aria-label="Remove the signed copy">${enquiryIcon(HISTORY_ICONS.bin)}</button>`
+            : ""
+        }
+      </div>`;
+  }
+
+  // Everything about one owner of the open shop number.
+  function renderOwnerCard(owner, owners, number) {
+    const [status, when, color] = getOwnerStatus(owner);
     const field = (label, text) =>
       `<div><dt>${label}</dt><dd title="${escapeHtml(text)}">${escapeHtml(text)}</dd></div>`;
     const canDelete = owner.id && getEffectivePermissions().shops === "write";
+    const tabs = owners
+      .map((o) => {
+        const time = o.status === "active" ? "now" : o.left ? `left ${formatMonthShort(o.left.slice(0, 7))}` : "left";
+        return `<button type="button" data-history-owner="${escapeHtml(getHistoryKey(o))}" aria-pressed="${o === owner}">${escapeHtml(o.shop_name)}<small>${time}</small></button>`;
+      })
+      .join("");
     return `
-      <li class="history-owner${owner.status === "active" ? " is-now" : ""}">
+      <div class="history-tabs" role="group" aria-label="Owners of ${escapeHtml(number)}">${tabs}</div>
+      <div class="history-body">
         <header>
-          <h3>${escapeHtml(owner.shop_name)}</h3>
-          <span class="enquiry-tag ${tag[1]}">${tag[0]}</span>
+          <b>${escapeHtml(number.split(" ").pop())}</b>
+          <div><h3>${escapeHtml(owner.shop_name)}</h3><p>${escapeHtml([owner.owner_name, number].filter(Boolean).join(", "))}</p></div>
+          <p class="history-status ${color}"><strong>${status}</strong><small>${escapeHtml(when)}</small></p>
           ${
             canDelete
-              ? `<button type="button" data-history-delete="${escapeHtml(owner.id)}" aria-label="Delete ${escapeHtml(owner.shop_name)} from the history">${enquiryIcon('<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/>')}</button>`
+              ? `<button type="button" data-history-delete="${escapeHtml(owner.id)}" aria-label="Delete ${escapeHtml(owner.shop_name)} from the history">${enquiryIcon(HISTORY_ICONS.bin)}</button>`
               : ""
           }
         </header>
-        <dl>
-          ${field("Owner", owner.owner_name || "Not given")}
+        ${renderOwnerMoney(owner)}
+        <dl class="history-facts">
           ${field("Phone", owner.phone || "Not given")}
-          ${field("Menu", owner.menu || "Not given")}
-          ${field("Rent", owner.rent === null ? "Not known" : `${money(owner.rent)} a month`)}
-          ${field("Time with us", time || "Not given")}
-          ${field("Total paid", money(owner.total_paid))}
-          ${field("Pending", money(owner.pending))}
-          ${field("Advance", money(owner.advance))}
+          ${field("Email", owner.email || "Not given")}
+          ${field("Rent", owner.rent === null ? "Not known" : `${formatCurrency(owner.rent).replace(/\.00$/, "")} a month`)}
+          ${field("Joined", owner.joined ? shortDate(owner.joined) : "Not given")}
+          ${field(owner.status === "left" ? "Left" : "Agreement ends", owner.left ? shortDate(owner.left) : "Not given")}
         </dl>
-      </li>`;
+        <div class="history-parts">
+          <section><h4>Menu</h4>${renderOwnerFoods(owner)}${renderOwnerMonths(owner)}</section>
+          <section><h4>Agreement</h4>${renderOwnerAgreement(owner)}</section>
+        </div>
+      </div>`;
+  }
+
+  function getOpenHistoryOwner() {
+    const shop = state.shopHistory.find((s) => s.shop_number === state.historyShop);
+    return shop.owners.find((o) => getHistoryKey(o) === state.historyOwner);
+  }
+
+  const getOwnerAgreementUrl = (owner) => `${API_BASE}/shop-history/${encodeURIComponent(getHistoryKey(owner))}/agreement`;
+
+  async function openOwnerAgreement(owner, number, isDownload) {
+    const pdf = await apiRequest(getOwnerAgreementUrl(owner));
+    if (!isDownload) {
+      const note = owner.agreement === "signed" ? "This is the signed copy." : STAMP_NOTE;
+      showAgreement(pdf, owner.shop_name, number, `${[number, owner.owner_name].filter(Boolean).join(", ")}. ${note}`);
+      return;
+    }
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(pdf);
+    link.download = getAgreementFileName(owner.shop_name, number);
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  }
+
+  function readAsText(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error("This file cannot be opened. Please choose another one."));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // One PDF, or photos of the pages. The photos are made smaller first.
+  async function readAgreementFiles(files) {
+    const isPdf = (file) => file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+    if (files.some(isPdf) && files.length > 1) throw new Error("Choose one PDF, or only photos.");
+    if (files.length > 20) throw new Error("Choose up to 20 photos.");
+    const texts = isPdf(files[0])
+      ? [(await readAsText(files[0])).replace(/^data:[^,]*,/, "data:application/pdf;base64,")]
+      : await Promise.all(files.map((file) => window.shrinkMenuPhoto(file, { maxSide: 1400, quality: 0.7 })));
+    if (texts.join("").length > MAX_AGREEMENT_TEXT) {
+      throw new Error(isPdf(files[0]) ? "This PDF is over 3 MB. Please scan it in a smaller size." : "These photos are too big. Please add fewer photos, or one PDF.");
+    }
+    return texts;
+  }
+
+  async function addSignedAgreement(owner, files) {
+    showShopSavedPopup("saving", owner.shop_name, "Saving the agreement");
+    try {
+      const body = JSON.stringify({ files: await readAgreementFiles(files) });
+      await apiRequest(getOwnerAgreementUrl(owner), { method: "POST", showLoader: false, body });
+    } catch (err) {
+      hideShopSavedPopup();
+      showToast(err.message, "error");
+      return;
+    }
+    showShopSavedPopup("saved", owner.shop_name, "Agreement saved");
+    await loadShopHistory();
+  }
+
+  async function removeSignedAgreement(owner) {
+    const text = `The signed copy of ${owner.shop_name} will be deleted. ${UNDO_HINT}`;
+    if (!(await confirmAction(text, "Remove the signed copy", "Yes, Remove"))) return;
+    const key = getHistoryKey(owner);
+    const { branch } = state;
+    await deleteWithUndo({
+      label: "Signed copy",
+      sources: [document.querySelector("#history-view .history-page")],
+      hide: {
+        shopHistory: (shops) =>
+          shops.map((shop) => ({
+            ...shop,
+            owners: shop.owners.map((o) => (getHistoryKey(o) === key ? { ...o, agreement: null } : o)),
+          })),
+      },
+      render: renderShopHistory,
+      reload: loadShopHistory,
+      findBack: () => document.querySelector("#history-view .history-page"),
+      request: () =>
+        apiRequest(getOwnerAgreementUrl(owner), { method: "DELETE", branch, showLoader: false, isPendingDelete: true }),
+      onDeleted: loadShopHistory,
+    });
+  }
+
+  function handleAgreementAction(action) {
+    const owner = getOpenHistoryOwner();
+    if (action === "add") {
+      const input = document.getElementById("history-agreement-files");
+      input.value = "";
+      input.onchange = () => input.files.length && addSignedAgreement(owner, [...input.files]);
+      input.click();
+      return;
+    }
+    const task = action === "remove" ? removeSignedAgreement(owner) : openOwnerAgreement(owner, state.historyShop, action === "download");
+    task.catch((err) => showToast(err.message, "error"));
   }
 
   function renderShopHistory() {
@@ -7605,6 +8324,8 @@
 
     const isShop = state.historyView === "shop";
     document.getElementById("history-view").dataset.view = isShop ? "shop" : "years";
+    // One owner fills the page, so there is nothing to choose.
+    document.querySelector('[data-view-page="shop-history"]').classList.toggle("hidden", isShop);
     const hasRows = isShop ? renderHistoryShop() : renderHistoryYears(people);
     document.getElementById("history-view").classList.toggle("is-empty", !hasRows);
     document.getElementById("history-empty").textContent = !state.shopHistory
@@ -7664,9 +8385,8 @@
     const [year, joined] = open;
     document.getElementById("history-title").textContent =
       year === "No date" ? "Shops without a joining date" : `Shops that joined in ${year}`;
-    document.getElementById("history-rows").innerHTML = getHistoryRows(joined, HISTORY_ROWS_PER_PAGE)
-      .map(renderHistoryRow)
-      .join("");
+    const rows = getHistoryRows(joined, HISTORY_ROWS_PER_PAGE).map(renderHistoryRow).join("");
+    showShops(document.getElementById("history-rows"), "shop-history", rows, false);
     return true;
   }
 
@@ -7675,9 +8395,9 @@
     const end = person.left ? shortDate(person.left) : "Not given";
     const label = person.numbers.map((n) => n.split(" ").pop()).join(", ");
     return `
-      <tr>
+      <tr data-card="${escapeHtml(getHistoryKey(person))}">
         <td>
-          <button type="button" class="history-open" data-history-open="${escapeHtml(person.numbers[0])}" aria-label="All details of ${escapeHtml(person.shop_name)}, Shop ${escapeHtml(label)}">
+          <button type="button" class="history-open" data-history-open="${escapeHtml(person.numbers[0])}" data-history-person="${escapeHtml(getHistoryKey(person))}" aria-label="All details of ${escapeHtml(person.shop_name)}, Shop ${escapeHtml(label)}">
             <b>${escapeHtml(label)}</b>
             <span><strong>${escapeHtml(person.shop_name)}</strong><small>Shop ${escapeHtml(label)}</small></span>
           </button>
@@ -7709,21 +8429,32 @@
     );
     state.historyShop = open?.shop_number;
     if (!open) return false;
-    document.getElementById("history-title").textContent = `Everyone who worked in ${open.shop_number}`;
-    document.getElementById("history-owners").innerHTML = getHistoryRows(open.owners, HISTORY_OWNERS_PER_PAGE)
-      .map(renderOwnerCard)
-      .join("");
+    document.getElementById("history-title").textContent = open.shop_number;
+    const owners = getHistoryRows(open.owners, HISTORY_OWNERS_PER_PAGE);
+    const owner = owners.find((o) => getHistoryKey(o) === state.historyOwner) || owners[0];
+    state.historyOwner = getHistoryKey(owner);
+    document.getElementById("history-owner").innerHTML = renderOwnerCard(owner, owners, open.shop_number);
     return true;
   }
 
-  function openHistoryShop(number) {
+  // An owner of the open shop: the lists inside the card start from the beginning again.
+  function chooseHistoryOwner(key) {
+    state.historyOwner = key;
+    state.historyMonthPage = 0;
+    state.historyAllFoods = false;
+  }
+
+  function openHistoryShop(number, ownerKey) {
     state.historyView = "shop";
     state.historyShop = number;
+    chooseHistoryOwner(ownerKey);
     document.getElementById("history-search-input").value = "";
     state.historyPage = Math.floor(
       state.shopHistory.findIndex((s) => s.shop_number === number) / HISTORY_SHOPS_PER_PAGE
     );
-    state.historyOwnerPage = 0;
+    const { owners } = state.shopHistory.find((s) => s.shop_number === number);
+    const position = owners.findIndex((o) => getHistoryKey(o) === ownerKey);
+    state.historyOwnerPage = Math.max(0, Math.floor(position / HISTORY_OWNERS_PER_PAGE));
     renderShopHistory();
     document.getElementById("btn-history-years").focus({ preventScroll: true });
   }
@@ -7741,19 +8472,41 @@
     const id = btn.dataset.historyDelete;
     const owner = state.shopHistory.flatMap((s) => s.owners).find((o) => o.id === id);
     const ok = await confirmAction(
-      `${owner.shop_name} and its payments will be taken out of the shop history. This cannot be undone.`,
+      `${owner.shop_name} and its payments will be taken out of the shop history. ${UNDO_HINT}`,
       "Delete from the history",
       "Yes, Delete"
     );
     if (!ok) return;
-    try {
-      await deleteWithDustbin([btn.closest(".history-owner")], () =>
-        apiRequest(`${API_BASE}/shop-history/${encodeURIComponent(id)}`, { method: "DELETE", showLoader: false })
-      );
-    } catch (err) {
-      showToast(err.message, "error");
-    }
-    await loadShopHistory();
+    const { branch } = state;
+    const number = state.historyShop;
+    await deleteWithUndo({
+      label: owner.shop_name,
+      sources: [btn.closest(".history-body")],
+      hide: {
+        shopHistory: (shops) =>
+          shops
+            .map((shop) => ({ ...shop, owners: shop.owners.filter((o) => o.id !== id) }))
+            .filter((shop) => shop.owners.length > 0),
+      },
+      render: renderShopHistory,
+      reload: loadShopHistory,
+      findBack: () => {
+        if (state.historyView === "shop") {
+          state.historyShop = number;
+          chooseHistoryOwner(id);
+          renderShopHistory();
+        }
+        return document.querySelector(`[data-history-delete="${CSS.escape(id)}"]`)?.closest(".history-body");
+      },
+      request: () =>
+        apiRequest(`${API_BASE}/shop-history/${encodeURIComponent(id)}`, {
+          method: "DELETE",
+          branch,
+          showLoader: false,
+          isPendingDelete: true,
+        }),
+      onDeleted: loadShopHistory,
+    });
   }
 
   // --- The window for an older owner, typed in by hand ---
@@ -7836,12 +8589,17 @@
       const btn = e.target.closest("button");
       if (!btn) return;
       const { historyShop, historyYear, historyPage, historyOwners, historyDelete, historyOpen } = btn.dataset;
+      const { historyPerson, historyOwner, historyMonths, historyFoods, historyAgreement } = btn.dataset;
+      if (historyAgreement) {
+        handleAgreementAction(historyAgreement);
+        return;
+      }
       if (historyDelete) {
         deletePastOwner(btn);
         return;
       }
       if (historyOpen) {
-        openHistoryShop(historyOpen);
+        openHistoryShop(historyOpen, historyPerson);
         return;
       }
       if (btn.id === "btn-history-years") {
@@ -7854,10 +8612,19 @@
         state.historyShop = historyShop || state.historyShop;
         state.historyYear = historyYear || state.historyYear;
         state.historyOwnerPage = 0;
+        chooseHistoryOwner(null);
       } else if (historyPage) {
         state.historyPage += Number(historyPage);
         state.historyOwnerPage = 0;
+        chooseHistoryOwner(null);
+      } else if (historyOwner) {
+        chooseHistoryOwner(historyOwner);
+      } else if (historyMonths) {
+        state.historyMonthPage += Number(historyMonths);
+      } else if (historyFoods !== undefined) {
+        state.historyAllFoods = !state.historyAllFoods;
       } else {
+        chooseHistoryOwner(null);
         state.historyOwnerPage += Number(historyOwners);
       }
       renderShopHistory();
@@ -7867,7 +8634,13 @@
           ? '#history-shops [aria-pressed="true"]'
           : historyPage
             ? "#history-shops-nav button:not(:disabled)"
-            : "#history-owners-nav button:not(:disabled)";
+            : historyOwner
+              ? '.history-tabs [aria-pressed="true"]'
+              : historyMonths
+                ? `[data-history-months="${historyMonths}"]:not(:disabled), [data-history-months]:not(:disabled)`
+                : historyFoods !== undefined
+                  ? "[data-history-foods]"
+                  : "#history-owners-nav button:not(:disabled)";
       document.querySelector(again)?.focus({ preventScroll: true });
     });
     document.getElementById("btn-add-past-owner").addEventListener("click", openPastOwnerWindow);
@@ -7886,7 +8659,7 @@
 
   function openDeleteConfirmModal(targetLabel, onConfirm) {
     const msgEl = document.getElementById("delete-confirm-message");
-    msgEl.textContent = `Are you sure you want to delete ${targetLabel}? This will permanently remove the shop along with all its EB readings and Monthly Billing records. The owner and the total paid stay in the shop history.`;
+    msgEl.textContent = `Are you sure you want to delete ${targetLabel}? This will permanently remove the shop along with all its EB readings and Monthly Billing records. The owner and the total paid stay in the shop history. ${UNDO_HINT}`;
     pendingDeleteCallback = onConfirm;
     const confirmBtn = document.getElementById("btn-confirm-delete-action");
     confirmBtn.disabled = false;
@@ -8022,7 +8795,8 @@
         e.target.closest(".bin-stage") ||
         e.target.closest("#shop-selection-controls") ||
         e.target.closest("#btn-toggle-shop-select") ||
-        e.target.closest("#shops-card-grid .shop-tile") ||
+        e.target.closest("#shops-card-grid [data-card]") ||
+        e.target.closest(".view-menu") ||
         e.target.closest("#shops-pager") ||
         e.target.closest(".shops-search") ||
         e.target.closest("#shops-status-filter") ||
@@ -8068,38 +8842,28 @@
         if (ids.length === 0) return;
 
         openDeleteConfirmModal(`${ids.length} selected shop(s)`, async () => {
-          const btn = document.getElementById("btn-delete-selected-shops");
-          btn.disabled = true;
-          try {
-            const cards = [...document.querySelectorAll("#shops-card-grid .is-selected")].filter((card) => {
-              const box = card.getBoundingClientRect();
-              return box.bottom > 0 && box.top < window.innerHeight;
-            });
-            const result = await deleteWithDustbin(cards, () =>
-              apiRequest(`${API_BASE}/shops/bulk-delete`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ shop_ids: ids }),
-                showLoader: false,
-              })
-            );
-            state.selectedShopIds.clear();
-            state.isShopSelectionMode = false;
-            if (ids.includes(state.selectedBillingShopId)) {
-              showBillingGridView();
-            }
-            if (ids.includes(state.selectedEbShopId)) {
-              state.selectedEbShopId = "";
-            }
-            showToast(
-              `Deleted ${result.deleted_count ?? result.deleted_shops} shop(s), ${result.deleted_eb ?? result.deleted_eb_records} EB record(s), and ${result.deleted_bills} bill(s).`
-            );
-            applyDeletedShops(ids);
-            refreshInBackground();
-            loadAuditLogs("shops", 1);
-          } finally {
-            syncShopSelectionUI();
-          }
+          const cards = [...document.querySelectorAll("#shops-card-grid .is-selected")].filter((card) => {
+            const box = card.getBoundingClientRect();
+            return box.bottom > 0 && box.top < window.innerHeight;
+          });
+          const body = JSON.stringify({ shop_ids: ids });
+          const { branch } = state;
+          await deleteShops({
+            ids,
+            label: ids.length === 1 ? "1 shop" : `${ids.length} shops`,
+            sources: cards,
+            onDropped: () => {
+              state.selectedShopIds.clear();
+              state.isShopSelectionMode = false;
+              if (ids.includes(state.selectedBillingShopId)) showBillingGridView();
+              if (ids.includes(state.selectedEbShopId)) state.selectedEbShopId = "";
+              syncShopSelectionUI();
+            },
+            request: () =>
+              apiRequest(`${API_BASE}/shops/bulk-delete`, { method: "POST", body, branch, showLoader: false, isPendingDelete: true }),
+            message: (result) =>
+              `Deleted ${result.deleted_count ?? result.deleted_shops} shop(s), ${result.deleted_eb ?? result.deleted_eb_records} EB record(s), and ${result.deleted_bills} bill(s).`,
+          });
         });
       });
 
@@ -8157,26 +8921,26 @@
         const shopLabel = shop ? `"${shop.shop_name}"` : "this shop";
 
         openDeleteConfirmModal(shopLabel, async () => {
-          const shopWindow = document.querySelector("#shop-modal .modal-card");
-          await deleteWithDustbin([shopWindow], () =>
-            apiRequest(`${API_BASE}/shops/${encodeURIComponent(shopId)}`, {
-              method: "DELETE",
-              showLoader: false,
-            })
-          );
-          shopWindow.style.visibility = "";
-          state.selectedShopIds.delete(shopId);
-          if (state.selectedBillingShopId === shopId) {
-            showBillingGridView();
-          }
-          if (state.selectedEbShopId === shopId) {
-            state.selectedEbShopId = "";
-          }
-          closeModal("shop-modal");
-          showToast("Shop and linked EB/billing records deleted.");
-          applyDeletedShops([shopId]);
-          refreshInBackground();
-          loadAuditLogs("shops", 1);
+          const { branch } = state;
+          await deleteShops({
+            ids: [shopId],
+            label: shop ? shop.shop_name : "Shop",
+            sources: [document.querySelector("#shop-modal .modal-card")],
+            onDropped: () => {
+              state.selectedShopIds.delete(shopId);
+              if (state.selectedBillingShopId === shopId) showBillingGridView();
+              if (state.selectedEbShopId === shopId) state.selectedEbShopId = "";
+              if (state.activeShopModalId === shopId) closeModal("shop-modal");
+            },
+            request: () =>
+              apiRequest(`${API_BASE}/shops/${encodeURIComponent(shopId)}`, {
+                method: "DELETE",
+                branch,
+                showLoader: false,
+                isPendingDelete: true,
+              }),
+            message: () => "Shop and linked EB/billing records deleted.",
+          });
         });
       });
 
@@ -8237,6 +9001,13 @@
     return path;
   }
 
+  // While the numbers count, the dial fills mark by mark.
+  window.cftMotion.PARTS.dial = (svg, value) => {
+    const filled = Math.round(value);
+    svg.querySelector(".eb-dial-track").setAttribute("d", ebDialMarks(filled, EB_DIAL_MARKS));
+    svg.querySelector(".eb-dial-value").setAttribute("d", ebDialMarks(0, filled));
+  };
+
   // Only the shop, its charges and its units; the meters and readings are in the window behind it.
   function renderEbCard({ rec, shopInfo }, mostUnits) {
     const meters = rec.meters || [];
@@ -8247,19 +9018,32 @@
     const filled =
       units > 0 && mostUnits > 0 ? Math.max(1, Math.round((EB_DIAL_MARKS * units) / mostUnits)) : 0;
     const unitsText = formatEbNumber(units);
+    const id = escapeHtml(rec.shop_id);
+    const attrs = `data-shop-id="${id}" data-card="${id}" tabindex="0" role="button" aria-label="Open the EB meters of ${escapeHtml(rec.shop_name)}"`;
+    const charges = `<strong data-count="eb-${id}-charges">${dashMoney(rec.total_eb_charges)}</strong>`;
+    if (getShopView("eb") === "list") {
+      const share = mostUnits > 0 ? Math.min(100, (units / mostUnits) * 100) : 0;
+      return `
+        <article class="shop-line is-eb${isOpen ? " is-open" : ""}" ${attrs}>
+          ${lineNameHtml(rec.shop_name, shopNum)}
+          <span class="is-side line-bar" aria-hidden="true"><i data-part="line" data-value="${share.toFixed(2)}" style="width: ${share.toFixed(2)}%"></i></span>
+          <span class="is-state is-money">${isOpen ? (meters.length ? '<em class="is-missing">Not entered</em>' : "<em>Not started</em>") : `<span><b data-count="eb-${id}-units">${unitsText}</b> units</span>`}</span>
+          <span class="is-money is-main">${charges}</span>
+        </article>`;
+    }
     const dialText = isOpen
       ? meters.length
         ? '<span class="is-missing">Not<br>entered</span>'
         : "<span>Not<br>started</span>"
-      : `<b${unitsText.length > 5 ? ' class="is-long"' : ""}>${unitsText}</b>units`;
+      : `<b${unitsText.length > 5 ? ' class="is-long"' : ""} data-count="eb-${id}-units">${unitsText}</b>units`;
     return `
-        <article class="eb-dial-card${isOpen ? " is-open" : ""}" data-shop-id="${escapeHtml(rec.shop_id)}" tabindex="0" role="button" aria-label="Open the EB meters of ${escapeHtml(rec.shop_name)}">
+        <article class="eb-dial-card${isOpen ? " is-open" : ""}" ${attrs}>
           <div class="eb-dial-info">
             <div><h3 title="${escapeHtml(rec.shop_name)}">${escapeHtml(rec.shop_name)}</h3><span>${escapeHtml(shopNum)}</span></div>
-            <div><span>EB charges</span><strong>${dashMoney(rec.total_eb_charges)}</strong></div>
+            <div><span>EB charges</span>${charges}</div>
           </div>
           <div class="eb-dial">
-            <svg viewBox="0 0 120 120" fill="none" stroke-width="4" stroke-linecap="round" aria-hidden="true">
+            <svg data-part="dial" data-value="${filled}" viewBox="0 0 120 120" fill="none" stroke-width="4" stroke-linecap="round" aria-hidden="true">
               <path class="eb-dial-track" d="${ebDialMarks(filled, EB_DIAL_MARKS)}"/>
               <path class="eb-dial-value" d="${ebDialMarks(0, filled)}"/>
             </svg>
@@ -8283,6 +9067,7 @@
     renderShopPager("eb-pager", 1, 0);
 
     if (!state.allEbRecords || state.allEbRecords.length === 0) {
+      grid.classList.remove("is-list");
       grid.innerHTML = `<div class="shop-overview-empty">No shops registered yet.</div>`;
       return;
     }
@@ -8310,6 +9095,7 @@
       });
 
     if (sortedRecords.length === 0) {
+      grid.classList.remove("is-list");
       grid.innerHTML = `<div class="shop-overview-empty">No matching shops for ${escapeHtml(state.billingMonth)}.</div>`;
       return;
     }
@@ -8328,12 +9114,14 @@
     // A full dial is the shop that used the most units this month.
     const mostUnits = Math.max(0, ...state.allEbRecords.map((rec) => Number(rec.total_units || 0)));
     const pageStart = (state.ebPage - 1) * SHOPS_PER_PAGE;
-    grid.innerHTML = sortedRecords
+    const head = listHeadHtml("is-eb", [["Shop"], ["Used this month", "is-side"], ["Units", "is-money"], ["EB charges", "is-money"]]);
+    const cards = sortedRecords
       .slice(pageStart, pageStart + SHOPS_PER_PAGE)
       .map((record) => renderEbCard(record, mostUnits))
       .join("");
+    showShops(grid, "eb", getShopView("eb") === "list" ? head + cards : cards);
 
-    grid.querySelectorAll(".eb-dial-card").forEach((card) => {
+    grid.querySelectorAll("[data-card]").forEach((card) => {
       const openEbModal = async () => {
         const shopId = card.dataset.shopId;
         if (!shopId) return;
@@ -8755,30 +9543,50 @@
         const ebShop = state.shops.find((s) => s.id === state.selectedEbShopId);
         const ebShopName = ebShop?.shop_name || "this shop";
         const ok = await confirmAction(
-          `Are you sure you want to remove this meter reading for "${ebShopName}"?`,
+          `Are you sure you want to remove this meter reading for "${ebShopName}"? ${UNDO_HINT}`,
           "Confirm Remove Meter",
           "Confirm"
         );
         if (!ok) return;
-        try {
-          state.ebRecord = await deleteWithDustbin([btn.closest("tr")], () =>
+        const { selectedEbShopId: shopId, billingMonth: month, branch } = state;
+        const meter = state.ebRecord.meters.find((m) => String(m.meter_id) === String(meterId));
+        const isOpen = () => state.selectedEbShopId === shopId && state.billingMonth === month;
+        await deleteWithUndo({
+          label: meter?.meter_name || "Meter",
+          sources: [btn.closest("tr")],
+          hide: {
+            ebRecord: (rec) => {
+              const gone = isOpen() && rec.meters?.find((m) => String(m.meter_id) === String(meterId));
+              if (!gone) return rec;
+              return {
+                ...rec,
+                meters: rec.meters.filter((m) => m !== gone),
+                total_units: Number(rec.total_units || 0) - Number(gone.units || 0),
+                total_eb_charges: Number(rec.total_eb_charges || 0) - Number(gone.amount || 0),
+              };
+            },
+          },
+          render: renderEbTable,
+          reload: loadEbReadings,
+          findBack: () => document.querySelector(`#eb-tbody [data-meter-id="${CSS.escape(meterId)}"]`),
+          request: () =>
             apiRequest(
-              `${API_BASE}/eb/${encodeURIComponent(
-                state.selectedEbShopId
-              )}/sub-meters/${encodeURIComponent(
+              `${API_BASE}/eb/${encodeURIComponent(shopId)}/sub-meters/${encodeURIComponent(
                 meterId
-              )}?billing_month=${encodeURIComponent(state.billingMonth)}`,
-              { method: "DELETE", showLoader: false }
-            )
-          );
-          showToast("Meter removed and totals synced.");
-          renderEbTable();
-          await Promise.all([loadAllEbSummary(), loadBills()]);
-          renderOverview();
-          loadAuditLogs("eb", 1);
-        } catch (err) {
-          showToast(err.message, "error");
-        }
+              )}?billing_month=${encodeURIComponent(month)}`,
+              { method: "DELETE", branch, showLoader: false, isPendingDelete: true }
+            ),
+          onDeleted: async (record) => {
+            if (isOpen()) {
+              state.ebRecord = record;
+              renderEbTable();
+            }
+            showToast("Meter removed and totals synced.");
+            loadAuditLogs("eb", 1);
+            await quietly(() => Promise.all([loadAllEbSummary(), loadBills()]));
+            renderOverview();
+          },
+        });
       });
     });
   }
@@ -9583,65 +10391,98 @@
 
     const collected = bills.reduce((acc, b) => acc + getBillPaidAmount(b), 0);
     const pending = bills.reduce((acc, b) => acc + getBillPendingBalance(b), 0);
-    document.getElementById("bill-month-total").innerHTML = dashMoney(collected + pending);
+    const total = collected + pending;
+    const unpaid = bills.filter((b) => getBillPendingBalance(b) > 0.01).length;
+    document.getElementById("bill-month-share").innerHTML =
+      total > 0.004 ? `${Math.min(unpaid ? 99 : 100, Math.round((collected / total) * 100))}% of ${plainMoney(total)}` : "";
+    document.getElementById("bill-month-left").textContent =
+      bills.length === 0 ? "" : unpaid === 0 ? "Every shop has paid" : `${unpaid} ${unpaid === 1 ? "shop still has" : "shops still have"} to pay`;
     document.getElementById("bill-month-collected").innerHTML = dashMoney(collected);
     document.getElementById("bill-month-pending").innerHTML = dashMoney(pending);
   }
 
   function renderBillCard(bill, shopById) {
+    // The rent or the sales are not on the card, so the card shows them while the shops are sorted by them.
+    const top = BILL_TOP_SORTS[state.billSort];
     const card = getShopCardParts(bill);
-    const isFlagged = canViewAdvanceAlerts() && Boolean(bill.exceeds_50_percent_advance);
+    const isFlagged = isFlaggedBill(bill);
     const isSelected = state.mailMode && state.selectedMailShopIds.has(bill.shop_id);
     const name = escapeHtml(bill.shop_name);
     const maintDot = bill.maintenance_missing_alert
       ? `<span class="maint-alert-dot" title="${escapeHtml(bill.alert_message || "Missing maintenance")}">!</span>`
       : "";
+    // A flagged shop has a red name and a mail button for the warning mail, nothing else.
+    const nameHtml = `<strong class="bill-name"${isFlagged ? ` title="${escapeHtml(flagReason(bill))}"` : ""}><span${isFlagged ? ' class="is-flagged-name"' : ""}>${name}</span>${isFlagged ? '<span class="dash-hide">, flagged</span>' : ""}${maintDot}</strong>`;
     const email = (shopById.get(bill.shop_id)?.email_id || "").trim();
     const emailLine = state.mailMode
-      ? `<span class="dash-shop-no bill-email">${email ? escapeHtml(email) : "No email saved"}</span>`
+      ? `<small class="bill-email">${email ? escapeHtml(email) : "No email saved"}</small>`
       : "";
-
-    const advance = Number(bill.advance_amount || 0);
-    const share = advance > 0 ? Math.round((card.balance / advance) * 100) : 0;
     const mailStatus = state.warningMailStatus.get(bill.shop_id) || "";
-    const advanceHtml =
-      isFlagged && share > 0
-        ? `<div class="bill-advance"><span>${share}% of the advance</span><i><i style="width: ${Math.min(100, share)}%"></i></i></div>`
-        : "";
-    const footHtml = isFlagged
-      ? `<div class="bill-flag-foot">
-            <span>${advance > 0 ? `Advance ${formatCurrency(advance).replace(/\.00$/, "")}` : ""}</span>
-            <button type="button" class="mail-btn mail-btn--warning" data-warning-shop-id="${escapeHtml(bill.shop_id)}"${mailStatus ? ` data-mail-status="${mailStatus}"` : ""}${getEffectivePermissions().billing === "write" ? "" : " disabled"}>
+    const warningHtml = isFlagged
+      ? `<button type="button" class="mail-btn mail-btn--warning" title="Send warning mail to ${name}" data-warning-shop-id="${escapeHtml(bill.shop_id)}"${mailStatus ? ` data-mail-status="${mailStatus}"` : ""}${getEffectivePermissions().billing === "write" ? "" : " disabled"}>
               ${MAIL_BTN_ICON}<span class="mail-btn-label" aria-live="polite">${getWarningMailLabel(mailStatus)}</span>
-            </button>
-          </div>`
+            </button>`
       : "";
+    const tickHtml = state.mailMode
+      ? `<span class="bill-tick" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4.5 4.5L19 7"/></svg></span>`
+      : "";
+    const attrs = `data-shop-id="${escapeHtml(bill.shop_id)}" data-card="${escapeHtml(bill.shop_id)}" tabindex="0" role="button" aria-label="${state.mailMode ? `Select ${name} for mail` : `Edit monthly bill for ${name}`}${isFlagged ? ", flagged" : ""}"${state.mailMode ? ` aria-pressed="${isSelected}"` : ""}`;
+    const mark = isSelected ? " is-selected" : "";
+    const isCredit = card.balance < -0.01;
+    const pendingHtml = `<b class="dash-money" ${card.count("pending")}>${dashMoney(Math.abs(card.balance))}</b>`;
 
+    if (getShopView("billing") === "list") {
+      const money = (what, value, note = "") => `<span class="is-money is-side"><span class="dash-money" ${card.count(what)}>${dashMoney(value)}</span>${note}</span>`;
+      const earlier = Math.abs(card.fromEarlier) > 0.004
+        ? `<small>${dashMoney(card.fromEarlier, card.fromEarlier < 0 ? "" : "+")} earlier</small>`
+        : "";
+      return `
+        <article class="shop-line ${getBillLine()}${mark}" ${attrs}>
+          <span class="is-name">${nameHtml}<small>${escapeHtml(card.shopNums)}</small>${emailLine}</span>
+          <span class="is-state">${shopStatusHtml(bill)}</span>
+          <span class="is-act">${tickHtml || warningHtml}</span>
+          ${top?.line ? money(state.billSort, top.value(bill)) : ""}
+          ${money("month", card.thisMonth, earlier)}
+          ${money("paid", card.paidAmt)}
+          <span class="is-money is-main">${pendingHtml}${isCredit ? "<small>Credit</small>" : ""}</span>
+        </article>`;
+    }
+
+    const toPay = round2(card.balance + card.paidAmt);
+    const note = isCredit
+      ? "credit"
+      : card.balance > 0.01
+        ? `pending of ${plainMoney(toPay)}`
+        : `${plainMoney(card.paidAmt)} collected`;
     return `
-        <article class="dash-shop-card bill-card${isFlagged ? " is-flagged" : ""}${isSelected ? " is-selected" : ""}" data-shop-id="${escapeHtml(bill.shop_id)}" tabindex="0" role="button" aria-label="${state.mailMode ? `Select ${name} for mail` : `Edit monthly bill for ${name}`}"${state.mailMode ? ` aria-pressed="${isSelected}"` : ""}>
-          <div class="dash-shop-top">
-            <div class="dash-shop-head">
-              <div class="dash-shop-id">
-                <h3 class="dash-shop-name">${name}${maintDot}</h3>
-                <span class="dash-shop-no">${escapeHtml(card.shopNums)}</span>
-                ${emailLine}
-              </div>
-              <div class="bill-card-tags">
-                <span class="dash-shop-status">${card.statusText}</span>
-                ${isFlagged ? `<span class="bill-flag" title="Pending balance exceeds 50% of Security Advance"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 22V4c5-3 9 3 14 0v10c-5 3-9-3-14 0"/></svg>Flagged</span>` : ""}
-                ${state.mailMode ? `<span class="bill-tick" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4.5 4.5L19 7"/></svg></span>` : ""}
-              </div>
-            </div>
-            <div class="bill-pending">
-              ${card.pendingHtml}
-              ${advanceHtml}
-            </div>
+        <article class="bill-card${mark}" ${attrs}>
+          <div class="bill-card-head">
+            <span class="is-name">${nameHtml}<small>${escapeHtml(card.shopNums)}</small></span>
+            ${shopStatusHtml(bill)}
           </div>
-          <div class="bill-card-body">
-          ${card.linesHtml}
-          ${footHtml}
+          ${emailLine}
+          ${pendingHtml}
+          <div class="bill-card-foot">
+            <span>${note}${top?.line ? `<br>${top.line} ${plainMoney(top.value(bill))}` : ""}</span>
+            ${tickHtml || warningHtml}
           </div>
         </article>`;
+  }
+
+  // Sorted by rent or sales, the list has one more column.
+  const getBillLine = () => `is-bills${BILL_TOP_SORTS[state.billSort]?.line ? " has-top" : ""}`;
+
+  function billListHead() {
+    const top = BILL_TOP_SORTS[state.billSort]?.line;
+    return listHeadHtml(getBillLine(), [
+      ["Shop"],
+      ["Status"],
+      [""],
+      ...(top ? [[top, "is-money"]] : []),
+      [`Bill for ${formatMonthFull(state.billingMonth).split(" ")[0]}`, "is-money"],
+      ["Collected", "is-money"],
+      ["Pending", "is-money"],
+    ]);
   }
 
   function renderBillingCardsGrid() {
@@ -9652,11 +10493,17 @@
       .querySelector("#bill-status-filter .shop-filter-flagged")
       .classList.toggle("hidden", !canViewAdvanceAlerts());
 
-    const bills = sortBillsByPending(getFilteredBills(), state.billSort);
+    // Sorting by sales opens by itself once a bill of the month has its shop sales filled in.
+    const salesOption = document.querySelector('#bill-status-filter input[value="sales"]');
+    const hasSales = state.bills.some((bill) => BILL_TOP_SORTS.sales.value(bill) > 0);
+    salesOption.disabled = !hasSales && !salesOption.checked;
+    salesOption.parentElement.querySelector("small").textContent = hasSales ? "" : "No sales yet";
+
+    const bills = sortBills(getFilteredBills(), state.billSort);
     const total = state.bills.length;
     document.getElementById("bill-list-count").textContent =
       bills.length === total
-        ? `${total} ${total === 1 ? "shop" : "shops"}`
+        ? ""
         : `${bills.length} of ${total} shops`;
 
     // The filter and the search cover every shop first; only their result is split into pages.
@@ -9667,14 +10514,15 @@
       state.billPage = 1;
     }
     state.billPage = Math.max(1, Math.min(state.billPage, Math.ceil(bills.length / SHOPS_PER_PAGE)));
-    renderShopPager("billing-pager", state.billPage, bills.length, state.billFilters);
+    renderRoundPager("billing-pager", state.billPage, SHOPS_PER_PAGE, bills.length);
 
     const pageStart = (state.billPage - 1) * SHOPS_PER_PAGE;
     const shopById = new Map(state.shops.map((s) => [s.id, s]));
     grid.classList.toggle("is-few", bills.length > 0 && bills.length <= 2);
-    grid.innerHTML =
+    const html =
       bills.length > 0
-        ? bills
+        ? (getShopView("billing") === "list" ? billListHead() : "") +
+          bills
             .slice(pageStart, pageStart + SHOPS_PER_PAGE)
             .map((bill) => renderBillCard(bill, shopById))
             .join("")
@@ -9683,6 +10531,8 @@
               ? `No bills generated for ${escapeHtml(formatMonthFull(state.billingMonth))}.`
               : "No shops match this filter or search."
           }</div>`;
+    showShops(grid, "billing", html, bills.length > 0);
+    resumeMailButtons(grid);
     syncMailSelectionUI();
   }
 
@@ -9719,11 +10569,11 @@
         if (!warningBtn.disabled) sendWarningMail(warningBtn.dataset.warningShopId);
         return;
       }
-      const card = e.target.closest(".bill-card");
+      const card = e.target.closest("[data-card]");
       if (card) openCard(card);
     });
     grid.addEventListener("keydown", (e) => {
-      if ((e.key !== "Enter" && e.key !== " ") || !e.target.matches(".bill-card")) return;
+      if ((e.key !== "Enter" && e.key !== " ") || !e.target.matches("[data-card]")) return;
       e.preventDefault();
       openCard(e.target);
     });
@@ -10785,7 +11635,7 @@
         e.target.closest("#bulk-mail-exit-modal") ||
         // The path is used because page buttons are redrawn before this runs.
         e.composedPath().some(
-          (el) => el.matches?.("#bill-month, .bill-search, #bill-status-filter, #billing-pager, .bill-card")
+          (el) => el.matches?.("#bill-month, #bill-list .shop-overview-header, #send-mail-toolbar, .view-menu, #billing-pager, #billing-cards-grid [data-card]")
         )
       ) {
         return;
@@ -10859,6 +11709,9 @@
           setMailButton(sendBtn, "sent", failed.length ? `Sent ${res.sent_count} of ${ids.length}` : "Mail sent");
           await new Promise((resolve) => setTimeout(resolve, MAIL_SENT_MS));
           state.mailSending = false;
+          // The button opens again before the row with the choices goes away.
+          syncMailSelectionUI();
+          await new Promise((resolve) => setTimeout(resolve, MAIL_OPEN_MS));
           exitBulkMailMode(false, true);
 
           const banner = document.getElementById("send-mail-result-banner");
@@ -11296,6 +12149,9 @@
           if (run !== singleMailRun) return;
           setMailButton(singleMailSendBtn, "sent", "Mail sent");
           await new Promise((resolve) => setTimeout(resolve, MAIL_SENT_MS));
+          if (run !== singleMailRun) return;
+          setMailButton(singleMailSendBtn, "", "Send");
+          await new Promise((resolve) => setTimeout(resolve, MAIL_OPEN_MS));
           const isOpen = !document.getElementById("single-send-mail-modal").classList.contains("hidden");
           if (run === singleMailRun && isOpen) closeModal("single-send-mail-modal");
         } catch (err) {
@@ -11503,8 +12359,10 @@
     // The boxes on top of the page show the amounts of the open month; here they are for any other choice.
     const isPageMonth = shopGraph.mode === "monthly" && shopGraph.start === state.billingMonth && !shopGraph.upTo;
     const key = (name, look) =>
-      `<span><i class="shop-graph-dot is-${look}"></i>${name}${isPageMonth || !cols.length ? "" : ` <b>${plainMoney(sum(look))}</b>`}</span>`;
-    document.getElementById("shop-graph-key").innerHTML = key("Collected", "collected") + key("Pending", "pending");
+      `<span><i class="shop-graph-dot is-${look}"></i>${name}${isPageMonth || !cols.length ? "" : ` <b data-count="graph-${look}">${plainMoney(sum(look))}</b>`}</span>`;
+    const keyBox = document.getElementById("shop-graph-key");
+    keyBox.innerHTML = key("Collected", "collected") + key("Pending", "pending");
+    window.cftMotion.countUp(keyBox);
 
     const plot = document.getElementById("shop-graph-plot");
     const empty = document.getElementById("shop-graph-empty");
@@ -11542,7 +12400,7 @@
       `Collected and pending for ${cols.length} shops, ${graphPeriodLabel()}. Use the left and right arrow keys to read each shop.`
     );
     const first = (shopGraph.page - 1) * perPage;
-    bars.innerHTML =
+    const html =
       lines.map((n) => `<i class="shop-graph-line" style="bottom:calc(var(--graph-height) * ${(n / top).toFixed(5)})"></i>`).join("") +
       cols
         .slice(first, first + perPage)
@@ -11552,13 +12410,14 @@
         <div class="shop-graph-col" ${tipAttr(`graph-${i}`, graphTipHtml(c))}>
           <div class="shop-graph-stack">${
             all > 0.01
-              ? `<span class="shop-graph-bar" style="height:${pct(all, top)}">${c.collected > 0.01 ? `<i style="height:${pct(c.collected, all)}"></i>` : ""}</span>`
+              ? `<span class="shop-graph-bar" data-bar="${escapeHtml(c.id)}" style="height:${pct(all, top)}">${c.collected > 0.01 ? `<i data-bar="${escapeHtml(c.id)}-paid" style="height:${pct(c.collected, all)}"></i>` : ""}</span>`
               : ""
           }</div>
           ${graphNumberHtml(c, first + i)}
         </div>`;
         })
         .join("");
+    window.cftMotion.growBars(bars, () => (bars.innerHTML = html));
   }
 
   // The period in plain words: "December 2026", "October to December 2026", "2026".
@@ -12229,105 +13088,18 @@
       if (pwEl) pwEl.value = "";
     }, 60);
 
-    const errEl = document.getElementById("login-error");
-    if (errorMsg) {
-      errEl.textContent = errorMsg;
-      errEl.classList.remove("hidden");
-      setMascotState("angry", "Oops! Wrong credentials");
-    } else {
-      errEl.classList.add("hidden");
-      setMascotState("idle");
-    }
+    setLoginState("", errorMsg);
   }
 
-  let mascotEatTimer = null;
-  let mascotRafId = null;
-
-  function setMascotState(mode = "idle", customCaption = "") {
-    const mascot = document.getElementById("login-mascot");
-    const captionEl = document.getElementById("login-doodle-caption");
-    if (!mascot) return;
-    mascot.classList.remove("is-idle", "is-eating", "is-loading", "is-angry", "is-happy");
-    mascot.classList.add(`is-${mode}`);
-    if (mode !== "idle") {
-      clearTimeout(mascotEatTimer);
-      mascotEatTimer = null;
+  // mode: "wrong" shakes the password box, "right" turns the boxes green, "" is the normal page.
+  function setLoginState(mode, message = "") {
+    const view = document.getElementById("login-view");
+    view.classList.remove("is-wrong", "is-right");
+    if (mode) {
+      void view.offsetWidth; // So that the box shakes again on the next wrong password.
+      view.classList.add(`is-${mode}`);
     }
-    if (mode === "angry" || mode === "happy") {
-      const pupils = document.getElementById("baby-pupils");
-      const head = document.getElementById("baby-head");
-      if (pupils) pupils.style.transform = "";
-      if (head) head.style.transform = "";
-    }
-    if (captionEl) {
-      const textSpan = captionEl.querySelector(".doodle-caption-text");
-      const dotsSpan = captionEl.querySelector(".doodle-caption-dots");
-      const defaults = {
-        idle: "Ready to serve!",
-        eating: "Yum! Ready to serve!",
-        loading: "Signing you in",
-        angry: "Oops! Wrong credentials",
-        happy: "Welcome back!",
-      };
-      if (textSpan) textSpan.textContent = customCaption || defaults[mode] || defaults.idle;
-      if (dotsSpan) dotsSpan.classList.toggle("hidden", mode !== "loading");
-    }
-  }
-
-  function scheduleMascotEating() {
-    clearTimeout(mascotEatTimer);
-    mascotEatTimer = setTimeout(() => {
-      const mascot = document.getElementById("login-mascot");
-      const loginView = document.getElementById("login-view");
-      if (!mascot || !loginView || loginView.classList.contains("hidden")) return;
-      if (mascot.classList.contains("is-angry") || mascot.classList.contains("is-happy") || mascot.classList.contains("is-loading")) {
-        return;
-      }
-      setMascotState("eating", "Yum! Ready to serve!");
-    }, 1200);
-  }
-
-  function initLoginMascotTracking() {
-    const loginView = document.getElementById("login-view");
-    if (!loginView || loginView.dataset.mascotBound === "1") return;
-    loginView.dataset.mascotBound = "1";
-
-    loginView.addEventListener("mousemove", (e) => {
-      const mascot = document.getElementById("login-mascot");
-      if (!mascot || loginView.classList.contains("hidden")) return;
-      if (mascot.classList.contains("is-angry") || mascot.classList.contains("is-happy") || mascot.classList.contains("is-loading")) {
-        return;
-      }
-      if (mascot.classList.contains("is-eating")) {
-        setMascotState("idle", "Ready to serve!");
-      }
-      scheduleMascotEating();
-
-      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        return;
-      }
-
-      if (mascotRafId) cancelAnimationFrame(mascotRafId);
-      const clientX = e.clientX;
-      const clientY = e.clientY;
-      mascotRafId = requestAnimationFrame(() => {
-        const rect = mascot.getBoundingClientRect();
-        const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height * 0.45;
-        const nx = Math.max(-1, Math.min(1, (clientX - cx) / 220));
-        const ny = Math.max(-1, Math.min(1, (clientY - cy) / 180));
-        const pupils = document.getElementById("baby-pupils");
-        const head = document.getElementById("baby-head");
-        if (pupils) {
-          pupils.style.transform = `translate(${(nx * 3.4).toFixed(2)}px, ${(ny * 2.4).toFixed(2)}px)`;
-        }
-        if (head) {
-          head.style.transform = `translate(${(nx * 1.8).toFixed(2)}px, ${(ny * 1.2).toFixed(2)}px) rotate(${(nx * 2.4).toFixed(2)}deg)`;
-        }
-      });
-    });
-
-    scheduleMascotEating();
+    document.getElementById("login-message").textContent = message;
   }
 
   function formatRoleLabel(role) {
@@ -12342,6 +13114,8 @@
   }
 
   function logoutUser(msg = "") {
+    pendingDelete?.bar.close();
+    pendingDelete = null;
     state.authToken = "";
     state.currentUser = null;
     state.permissions = {};
@@ -12358,6 +13132,20 @@
     localStorage.removeItem("pms_auth_token");
     showLoginView(msg);
     updateLiveEnquiries();
+  }
+
+  // The plus button is only on Collections, Shops and Enquiries, and offers only what belongs to that page.
+  function syncPlusMenu() {
+    const openTab = document.querySelector(".nav-tab.active")?.dataset.tab;
+    const canAdd = {
+      collections: canCollectMoney(),
+      shops: getEffectivePermissions().shops === "write",
+      enquiries: canWriteEnquiries(),
+    };
+    document.querySelectorAll("#plus-menu [data-plus-tab]").forEach((action) => {
+      action.classList.toggle("hidden", action.dataset.plusTab !== openTab);
+    });
+    document.getElementById("plus-menu").classList.toggle("hidden", !canAdd[openTab]);
   }
 
   function applyRolePermissionsToUI() {
@@ -12436,7 +13224,6 @@
 
     const canWriteShops = perms.shops === "write";
     [
-      "btn-add-shop",
       "btn-delete-selected-shops",
       "btn-modal-edit-shop",
       "btn-modal-delete-shop",
@@ -12445,6 +13232,7 @@
       if (el) el.classList.toggle("hidden", !canWriteShops);
     });
     syncShopSelectionUI();
+    syncPlusMenu();
 
     const canWriteBilling = perms.billing === "write";
     [
@@ -12454,7 +13242,7 @@
       const el = document.getElementById(id);
       if (el) el.classList.toggle("hidden", !canWriteBilling);
     });
-    // A missing maintenance amount is written into the bill, so that is also only for the MD.
+    // A missing maintenance amount is written into the bill, so that needs the same permission.
     ["btn-sdb-save", "btn-sdb-undo", "btn-sdb-redo", "btn-open-maintenance-modal"].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.classList.toggle("hidden", !canEditBills());
@@ -12468,11 +13256,6 @@
 
   const AUDIT_MODULES = ["overview", "shops", "eb", "billing", "access"];
   const AUDIT_PAGE_SIZE = 5;
-
-  function canViewAuditLogs() {
-    const effectiveRole = state.currentUser?.role || "";
-    return effectiveRole === "Owner" || effectiveRole === "Manager";
-  }
 
   function formatAuditDateTimeIST(isoStr) {
     if (!isoStr) return "-";
@@ -12570,7 +13353,7 @@
         apiRequest("/api/users"),
       ]);
       state.allRolesPermissions = matrixRes.all_roles_permissions || {};
-      state.usersList = usersRes || [];
+      state.usersList = withoutDeleted("usersList", usersRes || []);
       renderAccessPage();
     } catch (err) {
       // Ignore if the role has no access
@@ -12592,12 +13375,18 @@
   const getAccessRole = () => state.currentUser?.role || "";
 
   function canManageAccess() {
-    return ["Owner", "Manager"].includes(getAccessRole()) && getEffectivePermissions().access_control === "write";
+    return getEffectivePermissions().access_control === "write";
   }
 
-  // The MD always has everything. Only the MD changes the manager.
+  // Nobody but the MD touches the MD or another role that also manages the access. The server checks the same.
+  function canManageRole(role) {
+    if (getAccessRole() === "Owner") return true;
+    return role !== "Owner" && (role === getAccessRole() || getSavedLevel(role, "access_control") !== "write");
+  }
+
+  // The MD always has everything, and nobody changes their own role.
   function canEditRole(role) {
-    return canManageAccess() && role !== "Owner" && (role !== "Manager" || getAccessRole() === "Owner");
+    return canManageAccess() && role !== "Owner" && role !== getAccessRole() && canManageRole(role);
   }
 
   const getSavedLevel = (role, moduleKey) => state.allRolesPermissions?.[role]?.[moduleKey] || "none";
@@ -12646,16 +13435,16 @@
       const name = formatActorDisplayName(user.name, user.role);
       const safeName = escapeHtml(name);
       const role =
-        isOwner || !canManage
+        isOwner || isMe || !canManage || !canManageRole(user.role)
           ? `<b>${escapeHtml(formatRoleLabel(user.role))}</b>`
-          : `<select data-user-role aria-label="Role of ${safeName}">${RBAC_ROLES.filter((r) => r !== "Owner")
+          : `<select data-user-role aria-label="Role of ${safeName}">${RBAC_ROLES.filter((r) => r !== "Owner" && canManageRole(r))
               .map((r) => `<option${r === user.role ? " selected" : ""}>${escapeHtml(r)}</option>`)
               .join("")}</select>`;
       const signIn = isOwner
         ? "<small>Always</small>"
         : `<button type="button" class="access-switch" role="switch" data-user-switch aria-checked="${Boolean(user.is_active)}"
-             aria-label="${safeName} can sign in"${canManage && !isMe ? "" : " disabled"}><i></i></button>`;
-      const canEdit = canManage && (!isOwner || getAccessRole() === "Owner");
+             aria-label="${safeName} can sign in"${canManage && !isMe && canManageRole(user.role) ? "" : " disabled"}><i></i></button>`;
+      const canEdit = canManage && canManageRole(user.role);
       const edit = `<button type="button" data-user-edit aria-label="Edit ${safeName}">${accessIcon('<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>')}Edit</button>`;
       const remove = `<button type="button" class="is-remove" data-user-remove aria-label="Remove ${safeName}">${accessIcon('<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/>')}Remove</button>`;
       return `
@@ -12663,7 +13452,7 @@
           <span class="access-person"><b aria-hidden="true">${enquiryInitial(name)}</b><span><strong>${safeName}</strong><small>${escapeHtml([user.email, getUserBranchName(user)].filter(Boolean).join(" \u00b7 "))}</small></span></span>
           <span class="access-role">${role}</span>
           <span class="access-signin"><em>Can sign in</em>${signIn}</span>
-          <span class="access-user-buttons">${canEdit ? edit : ""}${canManage && !isOwner && !isMe ? remove : ""}</span>
+          <span class="access-user-buttons">${canEdit ? edit : ""}${canEdit && !isOwner && !isMe ? remove : ""}</span>
         </li>`;
     });
     document.getElementById("access-user-list").innerHTML = rows.join("") || '<li class="access-empty">No users yet.</li>';
@@ -12699,17 +13488,22 @@
   }
 
   async function removeUser(user) {
-    if (!(await confirmAction(`${user.name} is removed for good and cannot sign in any more.`, "Remove user?", "Remove"))) return;
+    if (!(await confirmAction(`${user.name} is removed and cannot sign in any more. ${UNDO_HINT}`, "Remove user?", "Remove"))) return;
     const row = document.querySelector(`#access-user-list [data-user-id="${CSS.escape(user.id)}"]`);
-    try {
-      await deleteWithDustbin([row], () =>
-        apiRequest(`/api/users/${encodeURIComponent(user.id)}`, { method: "DELETE", showLoader: false })
-      );
-      showToast(`${user.name} was removed.`);
-    } catch (err) {
-      showToast(err.message, "error");
-    }
-    await loadAccessControlData();
+    await deleteWithUndo({
+      label: user.name,
+      sources: [row],
+      hide: { usersList: (users) => users.filter((u) => u.id !== user.id) },
+      render: renderAccessPage,
+      reload: loadAccessControlData,
+      findBack: () => document.querySelector(`#access-user-list [data-user-id="${CSS.escape(user.id)}"]`),
+      request: () =>
+        apiRequest(`/api/users/${encodeURIComponent(user.id)}`, { method: "DELETE", showLoader: false, isPendingDelete: true }),
+      onDeleted: async () => {
+        showToast(`${user.name} was removed.`);
+        await loadAccessControlData();
+      },
+    });
   }
 
   // --- The window to add or edit a user ---
@@ -12758,6 +13552,10 @@
     setPasswordShown(false);
     document.getElementById("user-password-star").classList.toggle("hidden", Boolean(user));
     document.getElementById("user-role-field").classList.toggle("hidden", user?.role === "Owner");
+    form.querySelectorAll('#user-role-field input').forEach((input) => {
+      const isOwnAccount = user?.id === state.currentUser.id;
+      input.closest("label").classList.toggle("hidden", isOwnAccount ? input.value !== user.role : !canManageRole(input.value));
+    });
     document.getElementById("user-window-title").textContent = user ? "Edit user" : "Add user";
     document.getElementById("btn-save-user").textContent = user ? "Save" : "Add user";
     document.getElementById("user-message").textContent = "";
@@ -12846,85 +13644,86 @@
       `What can the ${formatRoleLabel(role)} do${canChangeBranch() ? ` in ${getBranches().find((b) => b.id === state.branch)?.name}` : ""}?`;
     let note = "";
     if (role === "Owner") note = "The MD always has full access.";
-    else if (role === "Manager" && getAccessRole() !== "Owner") note = "Only the MD can change this role.";
+    else if (canManageAccess() && !canEditRole(role)) note = "The MD changes this role.";
     document.getElementById("access-role-note").textContent = note;
 
     const rows = RBAC_MODULES.map(([moduleKey, label, icon]) => {
       const level = getRoleLevel(role, moduleKey);
       const isChanged = accessPage.draft[role]?.[moduleKey] !== undefined;
+      const isFree = canEdit && canEditLine(moduleKey);
       const levels = ROLE_LEVELS.map(
         ([key, text]) =>
-          `<button type="button" role="radio" data-module="${moduleKey}" data-level="${key}" aria-checked="${key === level}" tabindex="${key === level ? 0 : -1}"${canEdit ? "" : " disabled"}>${text}</button>`
+          `<button type="button" role="radio" data-module="${moduleKey}" data-level="${key}" aria-checked="${key === level}" tabindex="${key === level ? 0 : -1}"${isFree ? "" : " disabled"}>${text}</button>`
       ).join("");
       return `
         <div class="access-row${isChanged ? " is-changed" : ""}">
           ${accessIcon(icon)}<strong>${escapeHtml(label)}</strong>
-          ${isChanged ? `<small>Before: ${levelLabel(getSavedLevel(role, moduleKey))}</small>` : ""}
+          ${isChanged ? `<small>Before: ${levelLabel(getSavedLevel(role, moduleKey))}</small>` : getLineNote(canEdit, moduleKey)}
           <div class="access-levels" role="radiogroup" aria-label="${escapeHtml(label)}">${levels}</div>
         </div>`;
     });
     const switches = ROLE_SWITCHES.map((item) => renderRoleSwitch(role, canEdit, item));
-    document.getElementById("access-role-rows").innerHTML = [...rows, ...switches, renderBillPaymentsRow(role)].join("");
+    document.getElementById("access-role-rows").innerHTML = [...rows, ...switches, renderBillPaymentsRow(role, canEdit)].join("");
   }
 
-  // Only the MD changes these lines, also for the roles a manager may edit.
-  const MD_LINES = ["payment_details", "send_enquiry_link"];
-  const canEditMdLine = (role) => getAccessRole() === "Owner" && canEditRole(role);
+  // The MD gives these to any role. Other people who may edit a role see them, but cannot change them.
+  const MD_LINES = [
+    "access_control", "send_enquiry_link", "approve_enquiries", "settlement", "all_collections", "alerts", "payment_details",
+  ];
+  const canEditLine = (moduleKey) => getAccessRole() === "Owner" || !MD_LINES.includes(moduleKey);
+  const getLineNote = (canEdit, moduleKey) =>
+    canEdit && !canEditLine(moduleKey) ? `<span class="access-locked">${LOCK_ICON}The MD decides this</span>` : "";
 
-  // Who sees how a bill was paid.
-  function renderBillPaymentsRow(role) {
+  // Who sees how a bill was paid, and who edits bills.
+  function renderBillPaymentsRow(role, canEditThisRole) {
     const hasBills = getRoleLevel(role, "billing") !== "none";
     const level = hasBills ? getRoleLevel(role, "payment_details") : "none";
     const isChanged = accessPage.draft[role]?.payment_details !== undefined;
-    const canEdit = canEditMdLine(role) && hasBills && !accessPage.isSaving;
-    // Only the MD edits bills, so the other roles choose between two levels.
-    const levels = ROLE_LEVELS.filter(([key]) => key !== "write" || role === "Owner").map(
+    const canEdit = canEditThisRole && hasBills && canEditLine("payment_details");
+    const levels = ROLE_LEVELS.map(
       ([key, text]) =>
         `<button type="button" role="radio" data-module="payment_details" data-level="${key}" aria-checked="${key === level}" tabindex="${key === level ? 0 : -1}"${canEdit ? "" : " disabled"}>${text}</button>`
     ).join("");
-    const note = hasBills ? `${LOCK_ICON}Only the MD can change this` : "Needs access to Monthly Bills";
+    const note = hasBills
+      ? getLineNote(canEditThisRole, "payment_details")
+      : '<span class="access-locked">Needs access to Monthly Bills</span>';
     return `
       <div class="access-row is-approve${isChanged ? " is-changed" : ""}">
-        ${accessIcon('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9.5 8h5M9.5 12h5"/>')}<strong>Bill and how it was paid<em>Payment way, date, time and who took the money</em></strong>
-        ${isChanged ? `<small>Before: ${levelLabel(getSavedLevel(role, "payment_details"))}</small>` : `<span class="access-locked">${note}</span>`}
-        <div class="access-levels${role === "Owner" ? "" : " is-two"}" role="radiogroup" aria-label="Bill and how it was paid">${levels}</div>
+        ${accessIcon('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9.5 8h5M9.5 12h5"/>')}<strong>Bill and how it was paid<em>Payment way, date, time and who took the money. "Can change" also edits bills.</em></strong>
+        ${isChanged ? `<small>Before: ${levelLabel(getSavedLevel(role, "payment_details"))}</small>` : note}
+        <div class="access-levels" role="radiogroup" aria-label="Bill and how it was paid">${levels}</div>
       </div>`;
   }
 
-  // What a role can do or not. Nobody can send a link or approve on a page that they cannot see.
+  // What a role can do or not. `needs` is the page that the role must see for it.
   const ROLE_SWITCHES = [
-    { key: "send_enquiry_link", label: "Generate enquiry link", icon: '<path d="M20.5 3.5 10.5 13.5M20.5 3.5l-6.3 17-3.7-7-7-3.7z"/>', needsEnquiries: true, isForAll: true },
-    { key: "approve_enquiries", label: "Approve enquiries", icon: '<circle cx="12" cy="12" r="9"/><path d="M8.5 12.3l2.4 2.4 4.8-5"/>', needsEnquiries: true },
+    { key: "send_enquiry_link", label: "Generate enquiry link", icon: '<path d="M20.5 3.5 10.5 13.5M20.5 3.5l-6.3 17-3.7-7-7-3.7z"/>', needs: "enquiries" },
+    { key: "approve_enquiries", label: "Approve enquiries", icon: '<circle cx="12" cy="12" r="9"/><path d="M8.5 12.3l2.4 2.4 4.8-5"/>', needs: "enquiries" },
     { key: "settlement", label: "See and pay Settlement", icon: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.2V12l3.2 2"/>' },
+    { key: "all_collections", label: "See the money log", hint: "Who collected each payment, and the month total of each person", icon: '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.7"/>', needs: "billing" },
+    { key: "alerts", label: "Alerts", hint: "The bell for shops that leave, and shops with a high pending amount", icon: '<path d="M18 8.5a6 6 0 0 0-12 0c0 6-2.5 7.5-2.5 7.5h17S18 14.5 18 8.5M10 20a2.2 2.2 0 0 0 4 0"/>' },
   ];
+  const NEEDED_PAGES = { enquiries: "Enquiries", billing: "Monthly Bills" };
 
-  // Without `isForAll` only the MD and the manager can have it.
-  function renderRoleSwitch(role, canEdit, { key, label, icon, needsEnquiries, isForAll }) {
+  function renderRoleSwitch(role, canEdit, { key, label, hint, icon, needs }) {
     const isChanged = accessPage.draft[role]?.[key] !== undefined;
-    const isMdLine = MD_LINES.includes(key);
-    let control = `<span class="access-locked">${LOCK_ICON}Only MD and Manager</span>`;
-    if (isForAll || role === "Owner" || role === "Manager") {
-      const canSee = !needsEnquiries || getRoleLevel(role, "enquiries") !== "none";
-      const isOn = canSee && getRoleLevel(role, key) === "write";
-      const isLocked = !canEdit || !canSee || (isMdLine && !canEditMdLine(role));
-      control = `
-        <span class="access-yes${isOn ? " is-on" : ""}">${canSee ? (isOn ? "Yes" : "No") : "Needs access to Enquiries"}</span>
-        <button type="button" class="access-switch" role="switch" data-role-switch="${key}" aria-checked="${isOn}" aria-label="${label}"${isLocked ? " disabled" : ""}><i></i></button>`;
-    }
+    const canSee = !needs || getRoleLevel(role, needs) !== "none";
+    const isOn = canSee && getRoleLevel(role, key) === "write";
+    const isLocked = !canEdit || !canSee || !canEditLine(key);
     const before = getSavedLevel(role, key) === "write" ? "Yes" : "No";
-    const hint = isMdLine ? `<span class="access-locked">${LOCK_ICON}Only the MD can change this</span>` : "";
     return `
       <div class="access-row is-approve${isChanged ? " is-changed" : ""}">
-        ${accessIcon(icon)}<strong>${label}</strong>
-        ${isChanged ? `<small>Before: ${before}</small>` : hint}
-        ${control}
+        ${accessIcon(icon)}<strong>${label}${hint ? `<em>${hint}</em>` : ""}</strong>
+        ${isChanged ? `<small>Before: ${before}</small>` : getLineNote(canEdit, key)}
+        <span class="access-yes${isOn ? " is-on" : ""}">${canSee ? (isOn ? "Yes" : "No") : `Needs access to ${NEEDED_PAGES[needs]}`}</span>
+        <button type="button" class="access-switch" role="switch" data-role-switch="${key}" aria-checked="${isOn}" aria-label="${label}"${isLocked ? " disabled" : ""}><i></i></button>
       </div>`;
   }
 
   function changeRoleLevel(moduleKey, level) {
     const role = accessPage.role;
     if (!canEditRole(role) || accessPage.isSaving) return;
-    if (MD_LINES.includes(moduleKey) && !canEditMdLine(role)) return;
+    if (!canEditLine(moduleKey)) return;
     const changes = { ...accessPage.draft[role], [moduleKey]: level };
     // Back to what is saved: nothing to save for this line.
     if (level === getSavedLevel(role, moduleKey)) delete changes[moduleKey];
@@ -13141,47 +13940,28 @@
         inp.addEventListener("focus", () => inp.removeAttribute("readonly"));
       }
     });
-    document.getElementById("btn-toggle-pw").addEventListener("click", () => {
-      pwInput.type = pwInput.type === "password" ? "text" : "password";
+    const eyeButton = document.getElementById("btn-toggle-pw");
+    eyeButton.addEventListener("click", () => {
+      const show = pwInput.type === "password";
+      pwInput.type = show ? "text" : "password";
+      eyeButton.classList.toggle("is-on", show);
+      eyeButton.title = show ? "Hide password" : "Show password";
+      eyeButton.setAttribute("aria-label", eyeButton.title);
     });
-
-    initLoginMascotTracking();
-    const loginPwEl = document.getElementById("login-password");
-    const loginEmailEl = document.getElementById("login-email");
-    [loginPwEl, loginEmailEl].forEach((inp) => {
-      if (inp) {
-        inp.addEventListener("input", () => {
-          const m = document.getElementById("login-mascot");
-          if (m && m.classList.contains("is-angry")) {
-            setMascotState("idle", "Ready to serve!");
-          }
-          scheduleMascotEating();
-        });
-      }
-    });
-
-    document.querySelectorAll(".demo-pill").forEach((pill) => {
-      pill.addEventListener("click", () => {
-        document.getElementById("login-email").value = pill.dataset.demoEmail;
-        document.getElementById("login-password").value = pill.dataset.demoPw;
-        setMascotState("idle", "Ready to serve!");
-        scheduleMascotEating();
-      });
-    });
+    [emailInput, pwInput].forEach((inp) => inp.addEventListener("input", () => setLoginState("")));
 
     document.getElementById("login-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const email = document.getElementById("login-email").value.trim();
       const password = document.getElementById("login-password").value;
-      const errEl = document.getElementById("login-error");
-      errEl.classList.add("hidden");
+      setLoginState("");
       const btn = document.getElementById("btn-login-submit");
       btn.disabled = true;
       btn.innerHTML = '<span>Signing in</span><span class="login-dots-loader" aria-hidden="true"><span></span><span></span><span></span><span></span></span>';
-      setMascotState("loading", "Signing you in");
       try {
         const res = await apiRequest("/api/auth/login", {
           method: "POST",
+          showLoader: false, // The button shows it.
           body: JSON.stringify({ email, password }),
         });
         state.authToken = res.token;
@@ -13190,17 +13970,21 @@
         state.allRolesPermissions = res.all_roles_permissions || {};
         state.auditPages = {};
         localStorage.setItem("pms_auth_token", res.token);
-        setMascotState("happy", "Welcome back!");
-        btn.innerHTML = "<span>Welcome!</span>";
-        await new Promise((resolve) => setTimeout(resolve, 680));
+        setLoginState("right", "Correct. Opening your Dashboard.");
+        btn.textContent = "Welcome";
+        await new Promise((resolve) => setTimeout(resolve, 900));
         await showAuthenticatedApp();
       } catch (err) {
-        errEl.textContent = err.message || "Invalid email or password.";
-        errEl.classList.remove("hidden");
-        setMascotState("angry", "Oops! Wrong credentials");
+        if (err.message === "Invalid email or password.") {
+          setLoginState("wrong", "Wrong email or password. Please try again.");
+          pwInput.select();
+        } else {
+          const isOffline = err instanceof TypeError;
+          setLoginState("", isOffline ? "No connection to the server. Please try again." : err.message);
+        }
       } finally {
         btn.disabled = false;
-        btn.textContent = "Sign In";
+        btn.textContent = "Sign in";
       }
     });
 
@@ -13241,7 +14025,8 @@
       );
     }
 
-    document.getElementById("btn-logout").addEventListener("click", () => {
+    document.getElementById("btn-logout").addEventListener("click", async () => {
+      await finishPendingDelete();
       logoutUser();
     });
   }
@@ -13394,7 +14179,7 @@
     return getTodayLocalDateStr();
   }
 
-  // The collections of the open month. The server sends the MD everything, and everyone else only their own.
+  // The collections of the open month. The server sends only what this person may see.
   async function loadMoneyLog() {
     const month = state.billingMonth;
     const view = branchView();
@@ -13402,7 +14187,7 @@
     try {
       const log = await apiRequest(`${API_BASE}/payments/log?month=${encodeURIComponent(month)}`, { cache: "no-store" });
       if (isStale()) return;
-      state.moneyLog = log;
+      state.moneyLog = withoutDeleted("moneyLog", log);
       state.moneyLogError = "";
     } catch (err) {
       if (isStale()) return;
@@ -13568,9 +14353,12 @@
   }
 
   const canCollectMoney = () => getEffectivePermissions().billing === "write";
-  // Only the MD edits a bill, on every page. The server refuses it for everyone else.
-  const canEditBills = () => getAccessRole() === "Owner";
-  const seesAllCollections = () => state.currentUser?.role === "Owner";
+  // The MD chooses both on the Access page. The server checks them too.
+  const canEditBills = () => {
+    const { billing = "none", payment_details: level } = getEffectivePermissions();
+    return billing !== "none" && level === "write";
+  };
+  const seesAllCollections = () => getEffectivePermissions().all_collections === "write";
 
   function openCollectionDetailModal(entry) {
     if (!entry) return;
@@ -13681,7 +14469,8 @@
 
     const canCollect = canCollectMoney();
     const start = (state.collectPage - 1) * COLLECT_SHOPS_PER_PAGE;
-    document.getElementById("collect-grid").innerHTML =
+    const isList = getShopView("collections") === "list";
+    const html =
       shops
         .slice(start, start + COLLECT_SHOPS_PER_PAGE)
         .map(({ shop, bill, pending, isDue }) => {
@@ -13690,18 +14479,31 @@
           const paid = getBillPaidAmount(bill);
           const label = !bill ? "No bill" : pending < -0.01 ? "Credit" : isDue ? "Pending" : "Paid";
           const amount = label === "Paid" ? paid : Math.abs(pending);
+          const count = (what) => `data-count="collect-${escapeHtml(shop.id)}-${what}"`;
+          const attrs = `data-collect-shop="${escapeHtml(shop.id)}" data-card="${escapeHtml(shop.id)}"${collects ? " data-collects" : ""}
+            aria-label="${escapeHtml(collects ? `Collect money from ${name}, ${formatCurrency(pending)} pending` : `Open the bill of ${name}`)}"`;
+          if (isList) {
+            const state = label === "Pending" && paid > 0.01 ? "Partially paid" : label;
+            return `
+          <button type="button" class="shop-line is-collect" ${attrs}>
+            ${lineNameHtml(name, (shop.shop_numbers || []).join(", ") || "-")}
+            <span class="is-state">${state}</span>
+            <span class="is-side is-money is-collected dash-money" ${count("paid")}>${bill ? plainMoney(paid) : "-"}</span>
+            <span class="is-money is-main dash-money" ${count("pending")}>${bill ? `${label === "Credit" ? "Credit " : ""}${plainMoney(label === "Paid" ? 0 : Math.abs(pending))}` : "-"}</span>
+            <span class="is-act">${collects ? `<span class="collect-card-go">Collect</span>` : ""}</span>
+          </button>`;
+          }
           return `
-          <button type="button" class="collect-card" data-collect-shop="${escapeHtml(shop.id)}"${collects ? " data-collects" : ""}
-            aria-label="${escapeHtml(collects ? `Collect money from ${name}, ${formatCurrency(pending)} pending` : `Open the bill of ${name}`)}">
+          <button type="button" class="collect-card" ${attrs}>
             <strong title="${escapeHtml(name)}">${escapeHtml(name)}</strong>
             <span class="collect-card-no">
               <span>${escapeHtml((shop.shop_numbers || []).join(", ") || "-")}</span>
-              ${isDue && paid > 0.01 ? `<span class="collect-card-paid">${plainMoney(paid)} paid</span>` : ""}
+              ${isDue && paid > 0.01 ? `<span class="collect-card-paid"><span ${count("paid")}>${plainMoney(paid)}</span> paid</span>` : ""}
             </span>
             <span class="collect-card-foot">
               <span>
                 <span class="money-label">${label}</span>
-                <span class="dash-money">${bill ? plainMoney(amount) : "-"}</span>
+                <span class="dash-money" ${count("amount")}>${bill ? plainMoney(amount) : "-"}</span>
               </span>
               ${collects ? `<span class="collect-card-go">Collect</span>` : ""}
             </span>
@@ -13709,12 +14511,13 @@
         })
         .join("") ||
       `<div class="shop-overview-empty">No matching shops for ${escapeHtml(formatMonthFull(state.billingMonth))}.</div>`;
+    const head = listHeadHtml("is-collect", [["Shop"], ["Status"], ["Collected", "is-money"], ["Pending", "is-money"], [""]]);
+    showShops(document.getElementById("collect-grid"), "collections", isList && shops.length ? head + html : html, shops.length > 0);
   }
 
-  // The collections this person may see.
+  // Without the permission there is no money log, also not for their own collections.
   function getVisibleCollections() {
-    const items = state.moneyLog?.items || [];
-    return seesAllCollections() ? items : items.filter((item) => item.collector_id === state.currentUser?.id);
+    return seesAllCollections() ? state.moneyLog?.items || [] : [];
   }
 
   function getMoneyDayLabel(day) {
@@ -13725,7 +14528,7 @@
   }
 
   function getMoneyRows() {
-    const isToday = state.moneyRange === "today" && state.billingMonth === getCurrentYearMonth();
+    const day = state.moneyRange === "day" ? getMoneyDay() : "";
     const collected = getVisibleCollections().map((entry) => ({
       id: entry.id,
       day: (entry.received_at || "").slice(0, 10),
@@ -13755,7 +14558,7 @@
 
     const query = state.moneySearch.trim().toLowerCase();
     return [...collected, ...unrecorded].filter((row) => {
-      if (isToday && row.day !== getTodayLocalDateStr()) return false;
+      if (day && row.day !== day) return false;
       if (state.moneyModes.length && !state.moneyModes.includes(row.mode)) return false;
       return `${row.shop} ${row.shopNo} ${row.collector} ${getMoneyDayLabel(row.day)}`.toLowerCase().includes(query);
     });
@@ -13764,7 +14567,6 @@
   function renderMoneyTotals() {
     const totals = seesAllCollections() ? state.moneyLog?.totals : null;
     document.getElementById("money-top").classList.toggle("hidden", !totals);
-    document.getElementById("money-own-note").classList.toggle("hidden", seesAllCollections());
     if (!totals) {
       document.getElementById("money-people").replaceChildren();
       return;
@@ -13802,44 +14604,126 @@
       .map(([name, amount]) => `${name} ${plainMoney(amount)}`);
   }
 
+  // The chosen day, always inside the month of the page. Without a choice: today, or the last day of an older month.
+  function getMoneyDay() {
+    const month = state.billingMonth;
+    if (state.moneyDay.startsWith(month)) return state.moneyDay;
+    if (month === getCurrentYearMonth()) return getTodayLocalDateStr();
+    return `${month}-${String(getDaysInMonth(month)).padStart(2, "0")}`;
+  }
+
+  function formatMoneyDay(day, options) {
+    return new Date(`${day}T00:00:00`).toLocaleDateString("en-IN", options);
+  }
+
+  // Shows the money of this day. A day of another month also opens that month.
+  async function setMoneyDay(day) {
+    const today = getTodayLocalDateStr();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > today) return;
+    state.moneyDay = day === today ? "" : day;
+    state.moneyRange = "day";
+    if (day.startsWith(state.billingMonth)) renderCollectionsPage();
+    else await setBillingMonth(day.slice(0, 7));
+  }
+
+  function stepMoneyDay(step) {
+    const [year, month, date] = getMoneyDay().split("-").map(Number);
+    const next = new Date(year, month - 1, date + step);
+    const pad = (number) => String(number).padStart(2, "0");
+    return setMoneyDay(`${next.getFullYear()}-${pad(next.getMonth() + 1)}-${pad(next.getDate())}`);
+  }
+
+  function renderMoneyDaySwitch() {
+    // Another month was opened: its log starts with the whole month again.
+    if (state.moneyDay && !state.moneyDay.startsWith(state.billingMonth)) {
+      state.moneyDay = "";
+      state.moneyRange = "month";
+    }
+    const day = getMoneyDay();
+    const today = getTodayLocalDateStr();
+    document.getElementById("money-day-title").textContent = formatMoneyDay(day, { weekday: "long", day: "numeric", month: "long" });
+    document.getElementById("money-day-label").textContent = formatMoneyDay(day, { day: "numeric", month: "short", year: "numeric" });
+    document.getElementById("btn-money-day").setAttribute("aria-label", `Choose the day. Now ${formatMoneyDay(day, { dateStyle: "full" })}`);
+    document.getElementById("btn-money-day-today").classList.toggle("hidden", day === today);
+    document.querySelector('[data-day-step="1"]').disabled = day >= today;
+    const input = document.getElementById("money-day-input");
+    input.max = today;
+    input.value = day;
+    document.querySelector('[data-money-range="day"]').textContent =
+      day === today ? "Today" : formatMoneyDay(day, { weekday: "short", day: "numeric", month: "short" });
+  }
+
+  // The money received on one day, from the collections that this person may see.
+  function sumMoneyDay(day) {
+    const sums = { total: 0, cash: 0, digital: 0, count: 0 };
+    (state.moneyLog?.items || [])
+      .filter((item) => (item.received_at || "").startsWith(day))
+      .forEach((item) => {
+        const amount = Number(item.total || 0);
+        const mode = String(item.payment_mode || "").toLowerCase();
+        sums.total += amount;
+        sums.count += 1;
+        if (mode === "cash") sums.cash += amount;
+        else if (/^(upi|card$|bank)/.test(mode)) sums.digital += amount;
+      });
+    return sums;
+  }
+
   function renderMoneyToday() {
-    const isMd = seesAllCollections();
-    const today = state.moneyLog?.today || { total: 0, cash: 0, digital: 0 };
+    const day = getMoneyDay();
+    const isLoaded = state.moneyLog?.month === state.billingMonth;
+    const sums = sumMoneyDay(day);
     const bills = state.bills || [];
     const pending = bills.reduce((sum, bill) => sum + getBillPendingBalance(bill), 0);
     const dueCount = bills.filter((bill) => getBillPendingBalance(bill) > 0.01).length;
     const dueText = dueCount ? `${dueCount} ${dueCount === 1 ? "shop" : "shops"}` : bills.length ? "All shops have paid" : "No bills yet";
-    const modes = getMoneyModeTexts(today.cash, today.digital, today.total - today.cash - today.digital);
+    const modes = getMoneyModeTexts(sums.cash, sums.digital, sums.total - sums.cash - sums.digital);
+    const isToday = day === getTodayLocalDateStr();
+    const when = isToday ? "today" : `on ${formatMoneyDay(day, { weekday: "long", day: "numeric", month: "short" })}`;
+    let note = modes.join(", ") || (isToday ? "No payment yet" : "No payment on this day");
+    if (!isLoaded) note = state.moneyLogError ? "Could not be loaded" : "Loading...";
     document.getElementById("money-today").innerHTML = [
-      ["Still pending", pending, dueText],
-      [isMd ? "Collected today" : "You collected today", today.total, modes.join(", ") || "No payment yet"],
+      ["Still pending", plainMoney(pending), dueText],
+      [`${seesAllCollections() ? "Collected" : "You collected"} ${when}`, isLoaded ? plainMoney(sums.total) : "-", note],
     ]
       .map(
-        ([name, amount, note]) =>
-          `<div><dt class="money-label">${name}</dt><dd class="dash-money">${plainMoney(amount)}</dd><dd class="money-label">${note}</dd></div>`
+        ([name, amount, text]) =>
+          `<div><dt class="money-label">${name}</dt><dd class="dash-money">${amount}</dd><dd class="money-label">${text}</dd></div>`
       )
       .join("");
   }
 
-  // One thing at a time: the shops to collect from, or the money log.
-  function renderMoneySwitch() {
-    const isLog = state.moneyShow === "log";
-    document.querySelectorAll("#money-switch [data-money-show]").forEach((btn) => {
-      btn.setAttribute("aria-pressed", String(btn.dataset.moneyShow === state.moneyShow));
-    });
-    ["collect-tools", "collect-section"].forEach((id) => document.getElementById(id).classList.toggle("hidden", isLog));
-    ["money-tools", "money-section"].forEach((id) => document.getElementById(id).classList.toggle("hidden", !isLog));
+  // The money log stands below the shops, for the roles that the MD chose.
+  function renderMoneyLogAccess() {
+    ["money-log-head", "money-section"].forEach((id) =>
+      document.getElementById(id).classList.toggle("hidden", !seesAllCollections())
+    );
+    document.getElementById("btn-money-who").classList.toggle("hidden", getAccessRole() !== "Owner");
+  }
+
+  // Straight to the switch on the Access page.
+  function openMoneyLogAccess() {
+    accessPage.tab = "roles";
+    if (!canEditRole(accessPage.role)) accessPage.role = "";
+    document.querySelector('.nav-tab[data-tab="access"]').click();
+    renderAccessPage();
+    const button = document.querySelector('[data-role-switch="all_collections"]');
+    // From the top, so that the roles stay on the screen too.
+    window.scrollTo(0, 0);
+    button?.closest(".access-row").scrollIntoView({ block: "nearest" });
+    button?.focus({ preventScroll: true });
   }
 
   function renderMoneyRows() {
-    const isThisMonth = state.billingMonth === getCurrentYearMonth();
-    document.getElementById("money-range").classList.toggle("hidden", !isThisMonth);
+    const day = state.moneyRange === "day" ? getMoneyDay() : "";
+    document.querySelector('[data-money-range="month"]').textContent =
+      state.billingMonth === getCurrentYearMonth() ? "This month" : "Whole month";
     document.querySelectorAll("#money-range [data-money-range]").forEach((btn) => {
       btn.setAttribute("aria-pressed", String(btn.dataset.moneyRange === state.moneyRange));
     });
 
     const rows = getMoneyRows();
-    const pageKey = [state.billingMonth, state.moneyRange, state.moneySearch, ...state.moneyModes].join("|");
+    const pageKey = [state.billingMonth, day, state.moneySearch, ...state.moneyModes].join("|");
     if (state.moneyPageKey !== pageKey) {
       state.moneyPageKey = pageKey;
       state.moneyPage = 1;
@@ -13858,7 +14742,7 @@
           ? "Loading the money log..."
           : state.moneySearch || state.moneyModes.length
             ? "No collection matches."
-            : `No collections ${isThisMonth && state.moneyRange === "today" ? "today" : `in ${formatMonthFull(state.billingMonth)}`} yet.`;
+            : `No collections ${day ? `on ${formatMoneyDay(day, { day: "numeric", month: "long" })}` : `in ${formatMonthFull(state.billingMonth)}`} yet.`;
       list.innerHTML = `<p class="money-empty">${escapeHtml(text)}</p>`;
       return;
     }
@@ -13882,10 +14766,10 @@
 
   function renderCollectionsPage() {
     populateCollectionShopSelect();
-    document.getElementById("btn-add-collection").classList.toggle("hidden", !canCollectMoney());
     renderMoneyTotals();
+    renderMoneyDaySwitch();
     renderMoneyToday();
-    renderMoneySwitch();
+    renderMoneyLogAccess();
     renderCollectShops();
     renderMoneyRows();
   }
@@ -13969,7 +14853,7 @@
       if ("collects" in card.dataset) openCollectionRecordModal(card.dataset.collectShop);
       else openShopBillingDashboard(card.dataset.collectShop).catch((err) => showToast(err.message, "error"));
     });
-    document.getElementById("btn-add-collection").addEventListener("click", () => openCollectionRecordModal());
+    document.getElementById("btn-plus-collection").addEventListener("click", () => openCollectionRecordModal());
     document.getElementById("collect-search").addEventListener("input", (e) => {
       state.collectSearch = e.target.value;
       renderCollectShops();
@@ -13983,17 +14867,21 @@
       renderCollectShops();
     });
 
-    document.getElementById("money-switch").addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-money-show]");
-      if (!btn) return;
-      state.moneyShow = btn.dataset.moneyShow;
-      renderMoneySwitch();
-    });
-
+    document.getElementById("btn-money-who").addEventListener("click", openMoneyLogAccess);
     document.getElementById("money-search").addEventListener("input", (e) => {
       state.moneySearch = e.target.value;
       renderMoneyRows();
     });
+    document.querySelectorAll("[data-day-step]").forEach((btn) =>
+      btn.addEventListener("click", () => stepMoneyDay(Number(btn.dataset.dayStep)))
+    );
+    document.getElementById("btn-money-day-today").addEventListener("click", () => setMoneyDay(getTodayLocalDateStr()));
+    const dayInput = document.getElementById("money-day-input");
+    document.getElementById("btn-money-day").addEventListener("click", () => {
+      if (dayInput.showPicker) dayInput.showPicker();
+      else dayInput.focus();
+    });
+    dayInput.addEventListener("change", () => setMoneyDay(dayInput.value));
     document.getElementById("money-range").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-money-range]");
       if (!btn) return;
@@ -14203,7 +15091,7 @@
       closeModal("collection-record-modal");
       renderOverview();
       renderCollectionsPage();
-      showToast(`${savedEntry.installment_label || savedEntry.bill_label || "Collection"} (${formatCurrency(total)}) saved in the money log`);
+      showToast(`${savedEntry.installment_label || savedEntry.bill_label || "Collection"} (${formatCurrency(total)}) saved`);
 
       // Background sync with server
       Promise.all([loadBills(), loadMoneyLog()]).then(() => {
@@ -14228,23 +15116,34 @@
   async function deleteCollection(entry) {
     closeModal("collection-detail-modal");
     const ok = await confirmAction(
-      `Delete the ${formatCurrency(entry.total)} collected from ${entry.shop_name} and take it off the bill?`,
+      `Delete the ${formatCurrency(entry.total)} collected from ${entry.shop_name} and take it off the bill? ${UNDO_HINT}`,
       "Delete collection",
       "Delete"
     );
     if (!ok) return;
     const row = document.querySelector(`[data-money-row="${CSS.escape(entry.id)}"]`);
-    try {
-      await deleteWithDustbin(row ? [row] : [], () =>
-        apiRequest(`${API_BASE}/payments/${encodeURIComponent(entry.id)}`, { method: "DELETE", showLoader: false })
-      );
-      await Promise.all([loadBills(), loadMoneyLog()]);
-      renderOverview();
-      renderCollectionsPage();
-      showToast("Collection deleted and taken off the bill.");
-    } catch (err) {
-      showToast(err.message || "The collection was not deleted.", "error");
-    }
+    const { branch } = state;
+    await deleteWithUndo({
+      label: `${formatCurrency(entry.total)} from ${entry.shop_name}`,
+      sources: [row],
+      hide: { moneyLog: (log) => ({ ...log, items: log.items.filter((item) => item.id !== entry.id) }) },
+      render: renderCollectionsPage,
+      reload: loadMoneyLog,
+      findBack: () => document.querySelector(`[data-money-row="${CSS.escape(entry.id)}"]`),
+      request: () =>
+        apiRequest(`${API_BASE}/payments/${encodeURIComponent(entry.id)}`, {
+          method: "DELETE",
+          branch,
+          showLoader: false,
+          isPendingDelete: true,
+        }),
+      onDeleted: async () => {
+        await quietly(() => Promise.all([loadBills(), loadMoneyLog()]));
+        renderOverview();
+        renderCollectionsPage();
+        showToast("Collection deleted and taken off the bill.");
+      },
+    });
   }
 
   // The rows on the screen (all pages), with the same search and filter.
@@ -14268,7 +15167,7 @@
     const url = URL.createObjectURL(new Blob(["\ufeff", lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = `money-log-${state.billingMonth}.csv`;
+    link.download = `money-log-${state.moneyRange === "day" ? getMoneyDay() : state.billingMonth}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   }

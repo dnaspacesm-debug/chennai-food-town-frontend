@@ -1,0 +1,1535 @@
+/* The Dashboard in a plain desk look: white boxes with thin lines.
+   Loaded after dashboard-clean.css. Everything here belongs to the Dashboard and its pop-ups. */
+#app-main-shell.is-dashboard,
+#shop-financial-modal,
+#bill-view-modal,
+#graph-day-modal,
+.dash-tip {
+  --dash-font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --dash-ink: #171717;
+  --dash-sub: #6b6b6b;
+  --dash-line: #ededed;
+  --dash-soft: #f3f3f3;
+  --dash-edge: #ededed;
+  --dash-accent: #171717;
+  --dash-due: #171717;
+  --dash-pending: #d1eaff;
+  --dash-good: #14804d;
+  --dash-bad: #b41d1d;
+  --desk-text: #383838;
+  --desk-blue: #0d8ef8;
+  --cft-gradient: #171717;
+  --cft-accent: #171717;
+  --cft-shadow: none;
+}
+#app-main-shell.is-dashboard {
+  --dash-bg: #ffffff;
+}
+
+/* The menu keeps its own colours beside the plain page. */
+#app-main-shell.is-dashboard :is(.exec-sidebar, .sidebar-toggle-btn, .floating-sidebar-logo-btn) {
+  --dash-font: "Google Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --dash-ink: #14181d;
+  --dash-sub: #4d4a4c;
+  --dash-line: #e9edf0;
+  --dash-soft: #f1f4f6;
+  --dash-edge: #e4e8ec;
+  --dash-accent: #d0423a;
+  --dash-due: #14181d;
+  --dash-paid: #008f62;
+  --dash-pending: #f0988c;
+  --dash-good: #0b7a43;
+  --dash-bad: #c22a1c;
+  --cft-gradient: #14181d;
+  --cft-ink: #ffffff;
+  --cft-accent: #d0423a;
+  --cft-shadow: 0 10px 28px -20px rgba(26, 32, 48, 0.45);
+}
+/* The page is white too, so a thin line shows where the menu ends. */
+#app-main-shell.is-dashboard .exec-sidebar {
+  box-shadow: 0 0 0 1px #ededed, 0 16px 40px -28px rgba(20, 41, 74, 0.45);
+}
+.desk-refresh,
+.desk-month-arrow,
+#app-main-shell:not(.is-dashboard) .desk-seg,
+.desk-seg.hidden {
+  display: none;
+}
+#app-main-shell.is-dashboard .exec-main button {
+  letter-spacing: 0.01em;
+}
+
+/* ---------- Buttons beside each other, one of them chosen ---------- */
+.desk-seg {
+  display: flex;
+  box-sizing: border-box;
+  height: 28px;
+  padding: 2px;
+  border-radius: 8px;
+  background: #f3f3f3;
+}
+#app-main-shell .desk-seg button {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 24px;
+  margin: 0;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  box-shadow: none;
+  color: #525252;
+  font: 400 13px var(--dash-font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+#app-main-shell .desk-seg button:hover {
+  color: #171717;
+}
+#app-main-shell .desk-seg button[aria-pressed="true"] {
+  background: #ffffff;
+  box-shadow: 0 0 1px rgba(0, 0, 0, 0.2), 0 1px 3px rgba(0, 0, 0, 0.14);
+  color: #171717;
+  font-weight: 500;
+}
+#app-main-shell.is-dashboard .exec-main button:focus-visible {
+  outline: 2px solid #7c7c7c;
+  outline-offset: 1px;
+}
+
+/* ---------- Top bar ---------- */
+#app-main-shell.is-dashboard .exec-main {
+  padding: 0;
+  background: #ffffff;
+  color: var(--desk-text);
+}
+#app-main-shell.is-dashboard .exec-top-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  box-sizing: border-box;
+  min-height: 48px;
+  margin: 0;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--dash-line);
+  background: #ffffff;
+}
+#app-main-shell.is-dashboard .exec-page-title {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.is-dashboard .report-month-stepper-wrap {
+  position: relative;
+}
+#app-main-shell.is-dashboard .report-month-pill {
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: #f3f3f3;
+  box-shadow: none;
+}
+.is-dashboard .report-month-pill > .report-stepper-btn {
+  display: none;
+}
+#app-main-shell.is-dashboard .report-stepper-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  color: var(--desk-text);
+  font: 500 13px var(--dash-font);
+}
+.is-dashboard .desk-month-arrow {
+  display: block;
+}
+.is-dashboard .report-month-popover {
+  border-radius: 12px;
+}
+.is-dashboard .desk-refresh {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: #f3f3f3;
+  color: var(--desk-text);
+  cursor: pointer;
+}
+.is-dashboard :is(.desk-refresh, .report-stepper-label):hover {
+  background: #ededed;
+}
+@media (min-width: 769px) {
+  #app-main-shell.is-dashboard .vacate-notice-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: #f3f3f3;
+    box-shadow: none;
+  }
+  #app-main-shell.is-dashboard .vacate-notice-btn:hover {
+    background: #ededed;
+  }
+  #app-main-shell.is-dashboard.sidebar-collapsed .exec-top-header {
+    padding-left: 66px;
+  }
+  #app-main-shell.is-dashboard .floating-sidebar-logo-btn {
+    position: fixed;
+    top: 6px;
+    left: 20px;
+    width: 36px;
+    height: 36px;
+    box-shadow: none;
+  }
+}
+.desk-refresh:disabled svg {
+  animation: desk-turn 0.8s linear infinite;
+}
+@keyframes desk-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+#app-main-shell.is-dashboard .exec-content {
+  box-sizing: border-box;
+  padding: 16px 20px 32px;
+}
+
+/* ---------- Boxes ---------- */
+#tab-overview .dash-boxes {
+  gap: 14px;
+}
+#tab-overview :is(.dash-box, .dash-panel, .dash-card:not(.is-cards), .dash-branch) {
+  border: 1px solid var(--dash-line);
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: none;
+}
+#tab-overview .dash-box {
+  align-items: flex-start;
+  gap: 5px;
+  height: auto;
+  padding: 12px 16px;
+  text-align: left;
+  transition: border-color 0.15s ease;
+}
+#tab-overview :is(.dash-box, .dash-branch):hover {
+  border-color: #c7c7c7;
+}
+#tab-overview .dash-box.is-open {
+  border-color: #171717;
+  box-shadow: inset 0 0 0 1px #171717;
+}
+#tab-overview .dash-box-name {
+  color: var(--dash-sub);
+  font-size: 13px;
+  font-weight: 400;
+}
+#tab-overview .dash-box .dash-money {
+  color: var(--desk-text);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.3;
+}
+#tab-overview .dash-box-text {
+  display: flex;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 400;
+}
+#tab-overview .dash-box-text > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#tab-overview .dash-box .dash-change {
+  padding: 0;
+  background: none;
+  font-size: 13px;
+}
+#tab-overview .dash-change {
+  gap: 3px;
+  font-weight: 500;
+}
+#tab-overview .dash-paise {
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  opacity: 1;
+}
+
+/* ---------- The ring and the charges ---------- */
+#tab-overview .dash-half {
+  margin-top: 14px;
+}
+#tab-overview .dash-half-in {
+  gap: 14px;
+}
+#tab-overview .dash-panel {
+  padding: 12px 16px 14px;
+}
+#tab-overview :is(.dash-panel h2, .dash-title) {
+  padding: 0;
+  color: #171717;
+  font: 500 14px/1.4 var(--dash-font);
+  letter-spacing: 0.01em;
+}
+#tab-overview :is(.dash-panel-text, .shop-graph-period) {
+  margin: 2px 0 0;
+  color: var(--dash-sub);
+  font-size: 13px;
+  font-weight: 400;
+}
+#tab-overview .revenue-pie {
+  max-width: 214px;
+  margin: 18px auto;
+}
+.revenue-pie path.is-shape {
+  stroke-width: 0;
+}
+#tab-overview .revenue-pie p strong {
+  color: var(--desk-text);
+  font-size: 16px;
+  font-weight: 600;
+}
+#tab-overview .revenue-pie p span {
+  font-size: 12px;
+  font-weight: 400;
+}
+#tab-overview .has-picked .revenue-pie p strong {
+  font-size: 20px;
+}
+.revenue-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 18px;
+  color: #525252;
+  font-size: 13px;
+  transition: opacity 0.2s ease;
+}
+.revenue-legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 2px;
+}
+.revenue-legend b {
+  color: #171717;
+  font-weight: 600;
+}
+.has-picked .revenue-legend span:not(.is-picked) {
+  opacity: 0.45;
+}
+#tab-overview .dash-charges {
+  grid-template-columns: 16px minmax(max-content, 1.2fr) repeat(3, minmax(max-content, 1fr));
+  gap: 0 8px;
+  margin-top: 10px;
+}
+#tab-overview .dash-charge-head,
+#tab-overview .dash-charge {
+  padding-inline: 0;
+  border-radius: 0;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 400;
+}
+#tab-overview .dash-charge-head {
+  padding-bottom: 6px;
+}
+#tab-overview .dash-charge-head .is-name {
+  grid-column: 1 / 3;
+  text-align: left;
+}
+#tab-overview :is(.dash-charge-head span:not(.is-name), .dash-charge > :is(.is-paid, .is-left, strong)) {
+  padding-left: 24px;
+}
+#tab-overview .dash-charge {
+  grid-template-rows: auto;
+  height: 46px;
+  padding-block: 0;
+}
+#tab-overview .dash-charge > svg {
+  grid-row: 1;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  stroke-width: 1.7;
+}
+#tab-overview .dash-charge b {
+  font-size: 13px;
+  font-weight: 400;
+}
+#tab-overview .dash-charge strong {
+  color: #171717;
+  font-size: 16px;
+  font-weight: 700;
+}
+#tab-overview .dash-charge.is-picked {
+  box-shadow: none;
+  transform: none;
+}
+#tab-overview .dash-charge:focus-visible {
+  outline: 2px solid #7c7c7c;
+  outline-offset: 2px;
+}
+/* The page is wider here than with the older menu, so both boxes fit beside each other earlier. */
+@container (min-width: 900px) {
+  .dash-half-in {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---------- All shops ---------- */
+#tab-overview .dash-list-card {
+  margin-top: 14px;
+}
+#tab-overview .dash-card:not(.is-cards) {
+  padding: 12px 16px;
+}
+#tab-overview .dash-list-head {
+  gap: 8px;
+}
+#tab-overview .dash-search {
+  width: 190px;
+  height: 28px;
+  padding: 0 9px;
+  gap: 6px;
+  border-radius: 8px;
+  background: #f3f3f3;
+}
+#tab-overview .dash-search input {
+  font-size: 13px;
+  font-weight: 400;
+}
+#tab-overview .dash-search:focus-within {
+  outline: 1px solid #7c7c7c;
+  background: #ffffff;
+}
+#tab-overview .shop-filter-toggle,
+#tab-overview .dash-show-all {
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: #f3f3f3;
+  color: var(--desk-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+#tab-overview .shop-filter-toggle:hover,
+#tab-overview .dash-show-all:hover {
+  background: #ededed;
+}
+#tab-overview .shop-filter-toggle.is-active {
+  background: #e2e2e2;
+  color: #171717;
+}
+#tab-overview .shop-filter-toggle svg {
+  stroke-width: 1.7;
+}
+#tab-overview :is(.shop-filter-menu, .shop-graph-menu) {
+  padding: 5px;
+  border-radius: 12px;
+  box-shadow: 0 0 1px rgba(0, 0, 0, 0.35), 0 12px 32px -6px rgba(0, 0, 0, 0.2);
+}
+#tab-overview .shop-filter-menu :is(label, button:not(.shop-filter-clear)) {
+  border-radius: 8px;
+  font-size: 13px;
+}
+#tab-overview .shop-filter-menu input {
+  width: 15px;
+  height: 15px;
+}
+#tab-overview .shop-filter-menu :is(label small, .shop-filter-title, .shop-filter-clear) {
+  font-size: 12.5px;
+  font-weight: 500;
+}
+#tab-overview .shop-view-menu button {
+  height: 32px;
+  font-weight: 400;
+}
+#tab-overview .dash-table {
+  margin-top: 12px;
+}
+#tab-overview .dash-table :is(th, td) {
+  height: 40px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  color: var(--desk-text);
+  font-size: 13px;
+  font-weight: 400;
+}
+#tab-overview .dash-table th {
+  height: 32px;
+  background: #f3f3f3;
+  color: var(--dash-sub);
+}
+#tab-overview .dash-table td {
+  border-bottom: 1px solid var(--dash-soft);
+}
+#tab-overview .dash-table :is(th, td):first-child {
+  width: 22%;
+  padding-left: 12px;
+}
+#tab-overview .dash-table th:first-child {
+  border-radius: 8px 0 0 8px;
+}
+#tab-overview .dash-table th:last-child {
+  border-radius: 0 8px 8px 0;
+}
+#tab-overview .dash-table td:is(:first-child, :last-child) {
+  border-radius: 0;
+}
+#tab-overview .dash-table :is(.is-old, .is-none, .is-credit, .is-number) {
+  color: var(--dash-sub);
+}
+#tab-overview .dash-table :is(th, td).is-number {
+  width: 90px;
+  padding-right: 12px;
+}
+#tab-overview .dash-table :is(th, td).is-status {
+  padding-left: 10px;
+}
+#tab-overview .dash-row:hover td {
+  background: #f8f8f8;
+}
+#tab-overview .dash-shop-cell {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+}
+#tab-overview .dash-shop-cell small {
+  display: none;
+}
+#tab-overview .dash-row-open {
+  color: #171717;
+  font-size: 13px;
+  font-weight: 500;
+}
+#tab-overview .dash-flag {
+  width: 18px;
+  height: 18px;
+  background: #ce2c2c;
+  box-shadow: none;
+}
+#tab-overview .dash-flag svg {
+  width: 9px;
+  height: 9px;
+}
+#tab-overview .settle-pager {
+  margin-top: 12px;
+  padding-top: 0;
+  color: var(--dash-sub);
+  font-weight: 400;
+}
+#tab-overview .dash-pager nav button {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 8px;
+  background: #f3f3f3;
+  color: var(--desk-text);
+  font: 500 13px var(--dash-font);
+  cursor: pointer;
+}
+#tab-overview .dash-pager nav button[aria-current] {
+  background: #171717;
+  color: #ffffff;
+}
+
+/* The shops as cards */
+#tab-overview .shop-cards-plain {
+  gap: 14px;
+}
+#tab-overview .shop-card-plain {
+  border-radius: 12px;
+}
+#tab-overview .shop-card-plain:is(:hover, .is-tip) {
+  border-color: #c7c7c7;
+  box-shadow: none;
+}
+#tab-overview .shop-card-ring circle {
+  stroke: #ededed;
+  stroke-width: 8;
+}
+#tab-overview .shop-card-ring .is-paid {
+  stroke: var(--desk-blue);
+}
+#tab-overview :is(.shop-card-ring text, .shop-card-money .dash-money) {
+  font-weight: 600;
+}
+#tab-overview .shop-card-money .dash-money {
+  font-size: 18px;
+}
+#tab-overview .is-cards :is(.shop-filter-toggle:not(.is-active), .dash-search) {
+  background: #f3f3f3;
+}
+
+/* ---------- Shop collections ---------- */
+#tab-overview .shop-graph-card {
+  margin-top: 14px;
+}
+#tab-overview .shop-graph-controls {
+  gap: 6px 16px;
+}
+#tab-overview .shop-graph-key {
+  gap: 16px;
+  color: #525252;
+  font-weight: 400;
+}
+#tab-overview .shop-graph-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+:is(.shop-graph-dot.is-collected, .shop-graph-bar i) {
+  background: var(--desk-blue);
+}
+:is(.shop-graph-dot.is-pending, .shop-graph-bar) {
+  background: #d1eaff;
+}
+#tab-overview .shop-graph-choice .shop-graph-report {
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: #171717;
+  box-shadow: none;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 500;
+}
+#tab-overview .shop-graph-choice .shop-graph-report:hover {
+  background: #383838;
+}
+.shop-graph-report svg:first-child {
+  display: none;
+}
+#tab-overview .shop-graph-report svg {
+  stroke-width: 1.8;
+}
+#tab-overview .shop-graph-menu {
+  top: 34px;
+  width: 290px;
+}
+#tab-overview .shop-graph-menu button {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 400;
+}
+#tab-overview .shop-graph-menu small {
+  font-size: 12.5px;
+  font-weight: 400;
+}
+#tab-overview .shop-graph-menu button[aria-checked="true"],
+#tab-overview .shop-graph-menu button[aria-checked="true"] small {
+  background: #f3f3f3;
+  color: #171717;
+}
+#tab-overview .shop-graph-line {
+  background: var(--dash-line);
+}
+#tab-overview .shop-graph-bar {
+  width: min(14px, 70%);
+  border-radius: 3px 3px 0 0;
+}
+#tab-overview .shop-graph-bar i {
+  border-radius: 0;
+}
+.shop-graph-bar {
+  transition: opacity 0.2s ease;
+}
+/* The bar under the mouse stays strong, the others step back. */
+.shop-graph-bars:has(.is-tip) .shop-graph-col:not(.is-tip) .shop-graph-bar {
+  opacity: 0.4;
+}
+.shop-graph-key b {
+  display: inline-block;
+}
+#tab-overview .shop-graph-bar i:not([style="height:100.000%"]) {
+  border-top: 2px solid #ffffff;
+}
+#tab-overview .shop-graph-col.is-tip {
+  border-radius: 6px;
+  background: #f3f3f3;
+}
+#tab-overview :is(.shop-graph-axis span, .shop-graph-no) {
+  font-weight: 400;
+}
+
+/* ---------- Pop-ups and the box beside the mouse ---------- */
+.dash-tip {
+  border-radius: 10px;
+  box-shadow: 0 0 1px rgba(0, 0, 0, 0.35), 0 12px 32px -6px rgba(0, 0, 0, 0.2);
+  font-size: 13px;
+}
+.dash-tip > strong {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.modal-card.shop-pop {
+  border-radius: 16px;
+}
+.shop-pop .shop-pop-head h3 {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.shop-pop .shop-pop-close {
+  border-radius: 8px;
+}
+.shop-pop .shop-pop-main {
+  border-radius: 12px;
+}
+.shop-pop .shop-pop-main:not(.is-paid) {
+  background: #f3f3f3;
+  color: #171717;
+}
+
+/* ---------- Tablet and phone ---------- */
+@media (max-width: 1240px) {
+  #tab-overview .dash-boxes.has-four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 768px) {
+  /* No room here: the branch is chosen beside the name in the menu. */
+  .is-dashboard .exec-top-right .desk-seg {
+    display: none;
+  }
+  #app-main-shell.is-dashboard .exec-top-header {
+    position: static;
+    padding: 10px 16px;
+  }
+  #app-main-shell.is-dashboard .exec-content {
+    padding: 12px 16px 28px;
+  }
+  #app-main-shell.is-dashboard .exec-page-title {
+    font-size: 18px;
+  }
+  #app-main-shell.is-dashboard :is(.report-month-pill, .report-stepper-label, .desk-refresh, .vacate-notice-btn) {
+    height: 36px;
+  }
+  #app-main-shell.is-dashboard :is(.desk-refresh, .vacate-notice-btn) {
+    width: 36px;
+    border-radius: 8px;
+    background: #f3f3f3;
+  }
+  .is-dashboard .vacate-notice-btn {
+    box-shadow: none;
+  }
+}
+@media (max-width: 900px) {
+  #tab-overview .dash-list-head .dash-search {
+    width: 100%;
+    height: 36px;
+  }
+}
+@media (max-width: 700px) {
+  #tab-overview .dash-boxes,
+  #tab-overview .dash-boxes.has-four {
+    gap: 10px;
+  }
+  #tab-overview .dash-card:not(.is-cards) {
+    padding: 14px;
+  }
+  #tab-overview :is(.shop-filter-toggle, .shop-graph-choice .shop-graph-report) {
+    height: 36px;
+  }
+  #tab-overview .dash-shop-cell {
+    flex-wrap: wrap;
+    gap: 0 7px;
+  }
+  #tab-overview .dash-shop-cell small {
+    display: block;
+    width: 100%;
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 400;
+  }
+  #tab-overview .dash-table td {
+    height: 52px;
+  }
+  #tab-overview .dash-table :is(th, td) {
+    padding-inline: 4px;
+  }
+  #tab-overview .dash-table .is-number {
+    display: none;
+  }
+}
+@container (max-width: 560px) {
+  #tab-overview .dash-charges {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+  }
+  #tab-overview .dash-charge-head {
+    display: none;
+  }
+  #tab-overview .dash-charge > :is(.is-paid, .is-left, strong) {
+    padding-left: 0;
+  }
+  #tab-overview .dash-charge {
+    row-gap: 4px;
+    height: auto;
+    padding-block: 10px;
+  }
+  #tab-overview .dash-charge :is(.is-paid, .is-left) {
+    grid-row: 2;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .desk-refresh:disabled svg {
+    animation-duration: 2s;
+  }
+}
+#tab-overview .dash-table .dash-change {
+  vertical-align: middle;
+}
+@media (max-width: 700px) {
+  #tab-overview .dash-box {
+    padding: 12px;
+  }
+  #tab-overview .dash-box .dash-money {
+    font-size: 18px;
+  }
+  #tab-overview .dash-box-text {
+    flex-wrap: wrap;
+    gap: 0 5px;
+    white-space: normal;
+  }
+  #tab-overview .dash-table :is(th, td):first-child {
+    width: 46%;
+    padding-left: 8px;
+  }
+}
+#dashboard-quick-shops-card {
+  scroll-margin-top: 62px;
+}
+#tab-overview .shop-overview-empty {
+  border: 0;
+  box-shadow: none;
+}
+@container (max-width: 1100px) {
+  #tab-overview :is(.dash-charge-head span:not(.is-name), .dash-charge > :is(.is-paid, .is-left, strong)) {
+    padding-left: 10px;
+  }
+}
+@container (max-width: 560px) {
+  #tab-overview .dash-charges .dash-charge > :is(.is-paid, .is-left, strong) {
+    padding-left: 0;
+  }
+}
+#app-main-shell.is-dashboard .popover-month-btn.active {
+  border-color: #171717;
+  background: #171717;
+}
+
+/* ---------- Monthly Bills ----------
+   Total collection and total pending first, then one row of tools, then the shops. */
+#app-main-shell.is-billing :is(.desk-seg, .desk-refresh, .vacate-notice-wrap) {
+  display: none;
+}
+#bill-month {
+  display: block;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+#bill-month h2 {
+  color: #171717;
+  font: 600 20px/1.3 var(--dash-font);
+  letter-spacing: -0.01em;
+}
+#bill-month .bill-month-count {
+  margin: 1px 0 0;
+  color: var(--dash-sub);
+  font-size: 13px;
+  font-weight: 400;
+}
+#bill-month .bill-month-count::before {
+  content: none;
+}
+.bill-boxes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 14px 0 0;
+}
+/* Two glossy boxes: black to silver and white to grey, each with a round shine at the top right. */
+.bill-boxes > div {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-width: 0;
+  padding: 20px 22px;
+  border-radius: 16px;
+  background: linear-gradient(100deg, #ffffff 0%, #f4f4f4 38%, #cfcfcf 68%, #9c9c9c 100%);
+  color: #171717;
+  box-shadow: inset 0 0 0 1px #c4c4c4, inset 0 1.5px 0 1px #ffffff, 0 8px 18px -8px rgba(0, 0, 0, 0.28);
+}
+.bill-boxes > div::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -210% -30% 34% 46%;
+  border-radius: 50%;
+  background: linear-gradient(200deg, rgba(255, 255, 255, 0.15) 45%, rgba(255, 255, 255, 0.75));
+  pointer-events: none;
+}
+.bill-boxes > .is-collected {
+  background: linear-gradient(100deg, #000000 0%, #0f0f0f 38%, #5c5c5c 68%, #c9c9c9 100%);
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.55), inset 0 1.5px 0 1px rgba(255, 255, 255, 0.35),
+    0 8px 18px -8px rgba(0, 0, 0, 0.45);
+}
+.bill-boxes > .is-collected::before {
+  background: linear-gradient(200deg, rgba(255, 255, 255, 0.1) 45%, rgba(255, 255, 255, 0.6));
+}
+.bill-boxes dt {
+  font-size: 14px;
+  font-weight: 400;
+}
+.bill-boxes dd {
+  margin: 0;
+}
+.bill-boxes .dash-money {
+  margin: 5px 0 3px;
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.bill-boxes .bill-box-text {
+  min-height: 18px;
+  font-size: 13px;
+}
+.bill-boxes .is-pending :is(dt, .bill-box-text) {
+  color: #3f3f3f;
+}
+#tab-billing .dash-paise {
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  opacity: 1;
+}
+
+/* Search at the left, the buttons at the right under Total pending */
+#bill-list {
+  gap: 0;
+  margin-top: 20px;
+  scroll-margin-top: 62px;
+}
+#bill-list .shop-overview-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+#bill-list .bill-search {
+  width: 280px;
+  height: 34px;
+  padding: 0 11px;
+  gap: 7px;
+  border-radius: 9px;
+  background: #f3f3f3;
+}
+#bill-list .bill-search:focus-within {
+  outline: 1px solid #7c7c7c;
+  background: #ffffff;
+}
+#bill-list .bill-search input {
+  font-size: 13px;
+  font-weight: 400;
+}
+.bill-list-count:empty {
+  display: none;
+}
+.bill-list-count {
+  color: var(--dash-sub);
+  font-size: 13px;
+}
+#bill-list .shop-filter-toggle,
+#tab-billing :is(.bill-generate-btn, .bill-mail-cancel, .mail-type-toggle, .mail-btn) {
+  gap: 7px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: #f3f3f3;
+  box-shadow: none;
+  color: var(--desk-text);
+  font: 500 13px var(--dash-font);
+  letter-spacing: 0.01em;
+}
+#bill-list .shop-filter-toggle:hover,
+#tab-billing :is(.bill-mail-cancel, .mail-type-toggle):hover:not(:disabled) {
+  background: #ededed;
+}
+#bill-list .shop-filter-toggle.is-active {
+  background: #e2e2e2;
+  color: #171717;
+}
+#bill-list .shop-filter-menu {
+  padding: 5px;
+  border-radius: 12px;
+  box-shadow: 0 0 1px rgba(0, 0, 0, 0.35), 0 12px 32px -6px rgba(0, 0, 0, 0.2);
+}
+#bill-list .shop-filter-menu :is(label, button:not(.shop-filter-clear)) {
+  border-radius: 8px;
+  font-size: 13px;
+}
+#bill-list .shop-filter-menu input {
+  width: 15px;
+  height: 15px;
+}
+.bill-actions {
+  display: flex;
+  gap: 8px;
+}
+#tab-billing .bill-generate-btn,
+#tab-billing #btn-send-selected-mails {
+  background: #171717;
+  color: #ffffff;
+}
+#tab-billing .bill-generate-btn:hover:not(:disabled) {
+  background: #383838;
+}
+/* Mail buttons: the same sending movement as everywhere, in black and white until the mail is sent. */
+#tab-billing .mail-btn {
+  --mail-icon: 24px;
+  --mail-pad: 5px;
+  padding: 0 13px 0 34px;
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px #dcdcdc;
+}
+#tab-billing .mail-btn:hover:not(:disabled, [data-mail-status]) {
+  transform: none;
+  box-shadow: inset 0 0 0 1px #9a9a9a;
+}
+#tab-billing .mail-btn .mail-btn-icon {
+  background: none;
+  box-shadow: none;
+  color: inherit;
+}
+#tab-billing .mail-btn .mail-btn-icon svg {
+  width: 16px;
+  height: 16px;
+}
+#tab-billing .mail-btn--warning {
+  min-width: 88px;
+  height: 30px;
+  padding: 0 11px 0 32px;
+  color: #171717;
+  font-size: 12.5px;
+}
+
+/* Choosing shops for a mail: this row takes the place of the two buttons. */
+#bill-list:has(#send-mail-toolbar:not(.hidden)) .bill-actions {
+  display: none;
+}
+#send-mail-toolbar {
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 8px;
+  border-radius: 12px;
+  background: #f3f3f3;
+}
+#send-mail-toolbar.hidden {
+  display: none;
+}
+#send-mail-toolbar .bill-mail-all {
+  height: 34px;
+  margin-right: auto;
+  padding: 0 10px 0 6px;
+  background: none;
+  color: #171717;
+  font-size: 13px;
+  font-weight: 500;
+}
+#send-mail-toolbar .bill-mail-all input {
+  width: 20px;
+  height: 20px;
+  background-size: 12px;
+  box-shadow: inset 0 0 0 1.5px #b0b0b0;
+}
+#send-mail-toolbar .bill-mail-all input:is(:checked, :indeterminate) {
+  background-color: #171717;
+  box-shadow: none;
+}
+#send-mail-toolbar :is(.bill-mail-cancel, .mail-type-toggle) {
+  background: #ffffff;
+}
+#send-mail-toolbar .mail-type-toggle[aria-expanded="true"] {
+  box-shadow: 0 0 0 1px #7c7c7c;
+}
+#send-mail-toolbar .mail-type-arrow {
+  color: inherit;
+}
+#send-mail-toolbar .mail-type-icon {
+  width: 18px;
+  height: 18px;
+  background: none;
+  color: inherit;
+}
+#send-mail-toolbar .mail-type-menu {
+  right: 0;
+  left: auto;
+  border-radius: 12px;
+  box-shadow: 0 0 1px rgba(0, 0, 0, 0.35), 0 12px 32px -6px rgba(0, 0, 0, 0.2);
+}
+#send-mail-toolbar .mail-type-menu button {
+  border-radius: 8px;
+  color: #171717;
+  font-size: 13px;
+  font-weight: 500;
+}
+#send-mail-toolbar .mail-type-menu button:is(:hover, [aria-checked="true"]) {
+  background: #f3f3f3;
+}
+#send-mail-toolbar .mail-type-name small {
+  color: var(--dash-sub);
+  font-weight: 400;
+}
+
+/* The shops as a list */
+#billing-cards-grid.is-list {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+#billing-cards-grid :is(.shop-line, .shop-line-head) {
+  padding-inline: 4px;
+  gap: 16px;
+}
+#billing-cards-grid .is-bills {
+  grid-template-columns: minmax(130px, 1.5fr) 124px 116px repeat(3, minmax(104px, 1fr));
+}
+#billing-cards-grid .is-bills.has-top {
+  grid-template-columns: minmax(130px, 1.4fr) 124px 116px repeat(4, minmax(96px, 1fr));
+}
+#billing-cards-grid .shop-line-head {
+  height: 32px;
+  color: var(--dash-sub);
+  font-weight: 400;
+}
+#billing-cards-grid .shop-line {
+  min-height: 50px;
+  padding-block: 5px;
+  border-radius: 0;
+  background: none;
+  color: var(--desk-text);
+  font-size: 13px;
+  font-weight: 400;
+}
+#billing-cards-grid .shop-line::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: #ededed;
+}
+#billing-cards-grid .shop-line:is(:hover, .is-selected) {
+  background: #f7f7f7;
+}
+#billing-cards-grid small {
+  color: var(--dash-sub);
+  font-size: 12px;
+  font-weight: 400;
+}
+.bill-name,
+#billing-cards-grid .is-name .bill-name {
+  color: #171717;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.bill-name .is-flagged-name {
+  color: #c81e1e;
+}
+#billing-cards-grid .shop-line .dash-money {
+  font-weight: 400;
+}
+#billing-cards-grid .shop-line .is-main .dash-money {
+  color: #171717;
+  font-size: 14px;
+  font-weight: 600;
+}
+#billing-cards-grid .is-act {
+  justify-content: flex-start;
+}
+#billing-cards-grid :is(.shop-line, .bill-card):focus-visible {
+  outline: 2px solid #7c7c7c;
+  outline-offset: -1px;
+}
+#tab-billing .bill-tick {
+  box-shadow: inset 0 0 0 1.5px #b0b0b0;
+}
+#tab-billing .is-selected .bill-tick {
+  background: #171717;
+  box-shadow: none;
+}
+
+/* The shops as cards */
+#billing-cards-grid[data-shop-view="cards"] {
+  gap: 14px;
+}
+#billing-cards-grid .bill-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 15px 18px;
+  border: 1px solid #ededed;
+  border-radius: 14px;
+  background: #ffffff;
+  color: var(--desk-text);
+  cursor: pointer;
+}
+#billing-cards-grid .bill-card:hover {
+  border-color: #c7c7c7;
+}
+#billing-cards-grid .bill-card.is-selected {
+  border-color: #171717;
+  box-shadow: inset 0 0 0 1px #171717;
+}
+.bill-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.bill-card-head .is-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bill-card-head small {
+  margin-left: 8px;
+}
+.bill-card-head .dash-status {
+  flex: none;
+}
+#billing-cards-grid .bill-card > .dash-money {
+  margin-top: 13px;
+  color: #171717;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.bill-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+  color: var(--dash-sub);
+  font-size: 13px;
+}
+#billing-pager {
+  margin-top: 14px;
+  color: var(--dash-sub);
+  font-weight: 400;
+}
+#tab-billing .shop-overview-empty {
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+@media (max-width: 1240px) {
+  #bill-list .bill-search {
+    width: 210px;
+  }
+}
+@media (max-width: 860px) {
+  #bill-list .bill-search {
+    width: 100%;
+  }
+  #bill-list .shop-overview-header .view-menu {
+    margin-left: 0;
+  }
+  #bill-list .shop-line.is-bills {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 12px;
+    padding: 10px 2px;
+  }
+  .bill-actions {
+    margin-left: auto;
+  }
+  #billing-cards-grid .is-act {
+    justify-content: flex-end;
+  }
+}
+@media (max-width: 560px) {
+  .bill-boxes {
+    gap: 10px;
+  }
+  .bill-boxes > div {
+    padding: 14px;
+  }
+  /* The amount is as wide as the box here, so the light part starts below it. */
+  .bill-boxes > .is-collected {
+    background: linear-gradient(130deg, #000000 0%, #0d0d0d 48%, #383838 74%, #a8a8a8 100%);
+  }
+  .bill-boxes > .is-collected::before {
+    opacity: 0.45;
+  }
+  .bill-boxes .dash-money {
+    font-size: clamp(16px, 5vw, 22px);
+  }
+  #bill-list :is(.bill-search, .shop-filter-toggle),
+  #tab-billing :is(.bill-actions button, .bill-mail-tools button) {
+    height: 40px;
+  }
+  .bill-actions {
+    flex: 1 1 100%;
+  }
+  .bill-actions > button {
+    flex: 1;
+  }
+  #tab-billing .bill-actions .mail-btn {
+    justify-content: center;
+  }
+  #send-mail-toolbar .mail-type-menu {
+    right: auto;
+    left: 0;
+  }
+  #bill-list :is(.view-menu, #bill-status-filter) {
+    flex: 1;
+  }
+  #bill-list .shop-filter-toggle {
+    justify-content: center;
+    width: 100%;
+  }
+  #bill-list .view-menu .shop-filter-menu {
+    right: auto;
+    left: 0;
+  }
+}
+/* At rest the icon stands beside the word. It takes its place at the edge when the mail is on its way. */
+#tab-billing .mail-btn {
+  gap: 7px;
+  justify-content: center;
+  padding: 0 13px;
+}
+#tab-billing .mail-btn .mail-btn-icon {
+  position: relative;
+  inset: auto;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  transform: none;
+}
+#bill-list .shop-filter-toggle {
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  #bill-list .bill-list-count {
+    flex: 1 1 100%;
+  }
+  #send-mail-toolbar .mail-btn {
+    flex: 1 1 100%;
+  }
+}
+.bill-name + small:not(.bill-email) {
+  white-space: nowrap;
+}
+
+/* ---------- Side menu: glossy black for the open page, on every page ---------- */
+#app-main-shell #app-sidebar {
+  --dash-accent: #171717;
+  --cft-accent: #171717;
+}
+#app-main-shell #app-sidebar .exec-nav-link.active {
+  background: radial-gradient(ellipse 58% 170% at 82% -78%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.16) 99%, transparent 100%),
+    linear-gradient(100deg, #000000 0%, #111111 48%, #505050 76%, #b4b4b4 100%);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.5), inset 0 1.5px 0 1px rgba(255, 255, 255, 0.28),
+    0 8px 16px -8px rgba(0, 0, 0, 0.45);
+  color: #ffffff;
+}
+#app-main-shell #app-sidebar .exec-nav-link.active .exec-nav-icon {
+  color: #ffffff;
+}
+#app-main-shell #app-sidebar .exec-avatar {
+  background: linear-gradient(140deg, #000000 0%, #1a1a1a 50%, #8f8f8f 100%);
+  color: #ffffff;
+}
+#app-main-shell #app-sidebar :is(.exec-nav-count.is-new, .branch-news) {
+  background: #171717;
+  color: #ffffff;
+}
+#app-main-shell #app-sidebar .exec-nav-link.active .exec-nav-count {
+  background: #ffffff;
+  color: #171717;
+}
+
+/* ---------- Mail button while it is a circle (motion.js, playMail) ---------- */
+.mail-btn--main {
+  --mail-circle: #4a3ab0;
+}
+/* Monthly Bills in black and grey: the light under the mouse and the note after sending */
+#tab-billing :is(.shop-line, .bill-card) {
+  --spot-light: rgba(20, 20, 24, 0.09);
+  --spot-line: rgba(20, 20, 24, 0.8);
+}
+#tab-billing .bill-mail-result:not(.has-failed) {
+  background: #f3f3f3;
+  color: #171717;
+}
+.mail-btn--reject {
+  --mail-circle: #a3430c;
+}
+.mail-btn.is-mail-orb.is-mail-orb.is-mail-orb {
+  background: none !important;
+  box-shadow: none !important;
+  opacity: 1;
+}
+.mail-btn.is-mail-orb .mail-btn-icon {
+  visibility: hidden;
+}
+.mail-orb {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.is-mail-orb .mail-btn-label {
+  z-index: 2;
+}
+.mail-orb-face {
+  position: absolute;
+  overflow: hidden;
+}
+.mail-orb-face i {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--mail-circle, #171717);
+}
+.mail-orb-face i:last-child {
+  background: var(--mail-done, var(--mail-circle, #171717));
+  opacity: 0;
+}
+.mail-orb svg {
+  position: absolute;
+  top: calc(50% - var(--part) / 2);
+  left: calc(50% - var(--part) / 2);
+  width: var(--part);
+  height: var(--part);
+  margin: 0;
+}
+.mail-orb :is(.mail-orb-letter, .mail-orb-tick) {
+  --part: calc(var(--orb) * 0.48);
+  color: #ffffff;
+}
+.mail-orb .mail-orb-tick {
+  --part: calc(var(--orb) * 0.7);
+  opacity: 0;
+}
+.mail-orb-tick path {
+  stroke-dasharray: 100 200;
+}
+.mail-orb .mail-orb-ring {
+  --part: calc(var(--orb) + 10px);
+  opacity: 0;
+}
+.mail-orb-ring circle {
+  stroke: #e3e3e3;
+  stroke-width: 2.2;
+}
+.mail-orb-ring circle:last-child {
+  stroke: var(--mail-circle, #171717);
+  stroke-dasharray: 28 100;
+  stroke-linecap: round;
+}
+
+/* ---------- Glossy finish of every button ----------
+   A light layer between the colour of the button and its text, so each button keeps its own colour.
+   A new kind of button: add its class to BOTH lists if it is a plain colour, or only to the first if it is white or grey. */
+:root {
+  --gloss-light: radial-gradient(ellipse 62% 130% at 80% -74%, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.62) 98%, transparent 100%),
+    linear-gradient(100deg, rgba(20, 20, 24, 0) 10%, rgba(20, 20, 24, 0.09) 52%, rgba(20, 20, 24, 0.2) 100%);
+  --gloss-solid: radial-gradient(ellipse 62% 130% at 80% -74%, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0.13) 98%, transparent 100%),
+    linear-gradient(100deg, rgba(0, 0, 0, 0.2) 0%, transparent 52%, rgba(255, 255, 255, 0.2) 100%);
+}
+/* The place for the layer. Buttons with a place of their own keep it. */
+:where(.btn, #btn-login-submit, .sidebar-toggle-btn, .btn-mobile-sidebar, .popover-current-btn, .desk-refresh, .settle-pill,
+  .vacate-notice-btn, .dash-show-all, .shop-filter-toggle, .shop-graph-report, .shops-tool, .desk-button, .eb-outline-btn, #btn-history-years,
+  #shop-selection-controls button, .mail-btn, .bill-generate-btn, .mail-type-toggle, .bill-mail-cancel, .access-save, .access-role-tabs button,
+  .access-tabs [aria-selected="true"], .desk-tabs [aria-selected="true"], .money-range [aria-pressed="true"], .desk-seg [aria-pressed="true"],
+  .dash-pager nav button, .history-nav > button, .plus-action, .plus-main, .notice-drawer-close, .eb-win-close, .shop-pop-close, .wallet-modal-close,
+  .food-new-back, .food-new-save, .shop-win-actions button, .sdb-dock-btn, .eb-shop-pick-toggle, .eb-meter-del-icon-btn, .sdb-mode-seg-btn.active,
+  .apple-confirm-btn, .apple-unsaved-btn, .apple-unsaved-primary, .bill-save-cancel, .bill-save-ok, .shop-pop-foot button, .graph-day-month > button,
+  .graph-day-foot > button, .menu-photo > button, #btn-menu-photo-change, .booking-type-row > button, .booking-type-new > button, .settle-pay button,
+  .col-pay-due-btn, .col-clear-head-btn, .col-method-seg.active, .col-cancel-btn, .col-save-btn, .sic-close-btn, .sic-bulk-btn, .sic-nav-btn,
+  .sic-cancel-btn, .sic-apply-btn, #person-actions button, .desk-person footer > button, .line-buttons button, .report-month-pill, .money-day-pick,
+  .eb-month-pill, .mail-orb-face) {
+  position: relative;
+}
+:is(.btn, #btn-login-submit, .sidebar-toggle-btn, .btn-mobile-sidebar, .popover-current-btn, .desk-refresh, .settle-pill,
+  .vacate-notice-btn, .dash-show-all, .shop-filter-toggle, .shop-graph-report, .shops-tool, .desk-button, .eb-outline-btn, #btn-history-years,
+  #shop-selection-controls button, .mail-btn, .bill-generate-btn, .mail-type-toggle, .bill-mail-cancel, .access-save, .access-role-tabs button,
+  .access-tabs [aria-selected="true"], .desk-tabs [aria-selected="true"], .money-range [aria-pressed="true"], .desk-seg [aria-pressed="true"],
+  .dash-pager nav button, .history-nav > button, .plus-action, .plus-main, .notice-drawer-close, .eb-win-close, .shop-pop-close, .wallet-modal-close,
+  .food-new-back, .food-new-save, .shop-win-actions button, .sdb-dock-btn, .eb-shop-pick-toggle, .eb-meter-del-icon-btn, .sdb-mode-seg-btn.active,
+  .apple-confirm-btn, .apple-unsaved-btn, .apple-unsaved-primary, .bill-save-cancel, .bill-save-ok, .shop-pop-foot button, .graph-day-month > button,
+  .graph-day-foot > button, .menu-photo > button, #btn-menu-photo-change, .booking-type-row > button, .booking-type-new > button, .settle-pay button,
+  .col-pay-due-btn, .col-clear-head-btn, .col-method-seg.active, .col-cancel-btn, .col-save-btn, .sic-close-btn, .sic-bulk-btn, .sic-nav-btn,
+  .sic-cancel-btn, .sic-apply-btn, #person-actions button, .desk-person footer > button, .line-buttons button, .report-month-pill, .money-day-pick,
+  .eb-month-pill, .mail-orb-face) {
+  isolation: isolate;
+}
+:is(.btn, #btn-login-submit, .sidebar-toggle-btn, .btn-mobile-sidebar, .popover-current-btn, .desk-refresh, .settle-pill,
+  .vacate-notice-btn, .dash-show-all, .shop-filter-toggle, .shop-graph-report, .shops-tool, .desk-button, .eb-outline-btn, #btn-history-years,
+  #shop-selection-controls button, .mail-btn, .bill-generate-btn, .mail-type-toggle, .bill-mail-cancel, .access-save, .access-role-tabs button,
+  .access-tabs [aria-selected="true"], .desk-tabs [aria-selected="true"], .money-range [aria-pressed="true"], .desk-seg [aria-pressed="true"],
+  .dash-pager nav button, .history-nav > button, .plus-action, .plus-main, .notice-drawer-close, .eb-win-close, .shop-pop-close, .wallet-modal-close,
+  .food-new-back, .food-new-save, .shop-win-actions button, .sdb-dock-btn, .eb-shop-pick-toggle, .eb-meter-del-icon-btn, .sdb-mode-seg-btn.active,
+  .apple-confirm-btn, .apple-unsaved-btn, .apple-unsaved-primary, .bill-save-cancel, .bill-save-ok, .shop-pop-foot button, .graph-day-month > button,
+  .graph-day-foot > button, .menu-photo > button, #btn-menu-photo-change, .booking-type-row > button, .booking-type-new > button, .settle-pay button,
+  .col-pay-due-btn, .col-clear-head-btn, .col-method-seg.active, .col-cancel-btn, .col-save-btn, .sic-close-btn, .sic-bulk-btn, .sic-nav-btn,
+  .sic-cancel-btn, .sic-apply-btn, #person-actions button, .desk-person footer > button, .line-buttons button, .report-month-pill, .money-day-pick,
+  .eb-month-pill, .mail-orb-face)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--gloss-light);
+  box-shadow: inset 0 0 0 1px rgba(20, 20, 24, 0.09), inset 0 1.5px 0 0.5px rgba(255, 255, 255, 0.9);
+  pointer-events: none;
+}
+:is(.btn-primary, .btn-danger, #btn-login-submit, .shop-graph-report, .shops-tool.is-main, .desk-button.is-main, #shop-selection-controls .is-delete:not(:disabled),
+  .bill-generate-btn, #btn-send-selected-mails, .mail-btn--main, .access-save:not(:disabled), .access-role-tabs [aria-selected="true"], .plus-main, .food-new-save,
+  .shop-win-actions :is(.is-main, [type="submit"], #btn-save-shop, #btn-save-user), .apple-confirm-btn--ok, .apple-mail-exit-btn--dark, .apple-unsaved-primary,
+  .bill-save-ok, #btn-graph-day-show, #btn-type-save, #btn-settlement-paid, .col-save-btn, .sic-apply-btn, .desk-tabs [aria-selected="true"],
+  #person-actions .is-main, .desk-person footer > .is-main, .line-buttons .is-main, .mail-orb-face)::after {
+  background: var(--gloss-solid);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.16), inset 0 1.5px 0 0.5px rgba(255, 255, 255, 0.3);
+}
+:is(.bill-generate-btn, #btn-send-selected-mails, .shop-graph-report, .mail-orb-face, .apple-mail-exit-btn--dark)::after {
+  background: radial-gradient(ellipse 62% 130% at 80% -74%, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0.15) 98%, transparent 100%),
+    linear-gradient(100deg, transparent 40%, rgba(255, 255, 255, 0.2) 74%, rgba(255, 255, 255, 0.42) 100%);
+}
+/* Inside the circle of a mail button the layer lies on the colours. */
+.mail-orb-face::after {
+  z-index: auto !important;
+}
+.is-mail-orb::after {
+  display: none;
+}

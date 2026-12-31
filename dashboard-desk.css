@@ -104,9 +104,9 @@
   background: #ffffff;
   color: var(--desk-text);
 }
+/* The bar moves away with the page while scrolling, like on the other pages. */
 #app-main-shell.is-dashboard .exec-top-header {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 40;
   box-sizing: border-box;
   min-height: 48px;
@@ -180,7 +180,6 @@
     padding-left: 66px;
   }
   #app-main-shell.is-dashboard .floating-sidebar-logo-btn {
-    position: fixed;
     top: 6px;
     left: 20px;
     width: 36px;
@@ -818,6 +817,11 @@
 #dashboard-quick-shops-card {
   scroll-margin-top: 62px;
 }
+@media (min-width: 769px) {
+  #dashboard-quick-shops-card {
+    scroll-margin-top: 16px;
+  }
+}
 #tab-overview .shop-overview-empty {
   border: 0;
   box-shadow: none;
@@ -920,7 +924,7 @@
 .bill-boxes .is-pending :is(dt, .bill-box-text) {
   color: #3f3f3f;
 }
-:is(#tab-billing, #tab-eb, #tab-collections) .dash-paise {
+:is(#tab-billing, #tab-eb, #tab-collections, #tab-shops, #tab-settlement) .dash-paise {
   color: inherit;
   font-size: inherit;
   font-weight: inherit;
@@ -928,19 +932,19 @@
 }
 
 /* Search at the left, the buttons at the right under Total pending */
-:is(#bill-list, #eb-list, #collect-list, #money-section) {
+:is(#bill-list, #eb-list, #collect-list, #money-section, #shops-list, #settle-list) {
   gap: 0;
   margin-top: 20px;
   scroll-margin-top: 62px;
 }
-:is(#bill-list, #eb-list, #collect-list, #money-section) .shop-overview-header {
+:is(#bill-list, #eb-list, #collect-list, #money-section, #shops-list, #settle-list) .shop-overview-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin: 0 0 10px;
 }
-:is(#bill-list, #eb-list, #collect-list, #money-section) .bill-search {
+:is(#bill-list, #eb-list, #collect-list, #money-section, #shops-list, #settle-list) .bill-search {
   width: 280px;
   height: 34px;
   padding: 0 11px;
@@ -948,11 +952,11 @@
   border-radius: 9px;
   background: #f3f3f3;
 }
-:is(#bill-list, #eb-list, #collect-list, #money-section) .bill-search:focus-within {
+:is(#bill-list, #eb-list, #collect-list, #money-section, #shops-list, #settle-list) .bill-search:focus-within {
   outline: 1px solid #7c7c7c;
   background: #ffffff;
 }
-:is(#bill-list, #eb-list, #collect-list, #money-section) .bill-search input {
+:is(#bill-list, #eb-list, #collect-list, #money-section, #shops-list, #settle-list) .bill-search input {
   font-size: 13px;
   font-weight: 400;
 }
@@ -963,8 +967,8 @@
   color: var(--dash-sub);
   font-size: 13px;
 }
-:is(#bill-list, #eb-list, #collect-list, #money-section) .shop-filter-toggle,
-:is(#tab-billing, #tab-eb, #tab-collections) :is(.bill-generate-btn, .bill-mail-cancel, .mail-type-toggle, .mail-btn) {
+:is(#bill-list, #eb-list, #collect-list, #money-section, #shops-list, #settle-list) .shop-filter-toggle,
+:is(#tab-billing, #tab-eb, #tab-collections, #tab-shops, #tab-settlement) :is(.bill-generate-btn, .bill-mail-cancel, .mail-type-toggle, .mail-btn) {
   gap: 7px;
   height: 34px;
   padding: 0 12px;
@@ -975,24 +979,24 @@
   font: 500 13px var(--dash-font);
   letter-spacing: 0.01em;
 }
-:is(#bill-list, #eb-list, #collect-list, #money-section) .shop-filter-toggle:hover,
-:is(#tab-billing, #tab-eb, #tab-collections) :is(.bill-mail-cancel, .mail-type-toggle):hover:not(:disabled) {
+:is(#bill-list, #eb-list, #collect-list, #money-section, #shops-list, #settle-list) .shop-filter-toggle:hover,
+:is(#tab-billing, #tab-eb, #tab-collections, #tab-shops, #tab-settlement) :is(.bill-mail-cancel, .mail-type-toggle):hover:not(:disabled) {
   background: #ededed;
 }
-:is(#bill-list, #eb-list, #collect-list, #money-section) .shop-filter-toggle.is-active {
+:is(#bill-list, #eb-list, #collect-list, #money-section, #shops-list, #settle-list) .shop-filter-toggle.is-active {
   background: #e2e2e2;
   color: #171717;
 }
-:is(#bill-list, #eb-list, #collect-list, #money-section) .shop-filter-menu {
+:is(#bill-list, #eb-list, #collect-list, #money-section, #shops-list, #settle-list) .shop-filter-menu {
   padding: 5px;
   border-radius: 12px;
   box-shadow: 0 0 1px rgba(0, 0, 0, 0.35), 0 12px 32px -6px rgba(0, 0, 0, 0.2);
 }
-:is(#bill-list, #eb-list, #collect-list, #money-section) .shop-filter-menu :is(label, button:not(.shop-filter-clear)) {
+:is(#bill-list, #eb-list, #collect-list, #money-section, #shops-list, #settle-list) .shop-filter-menu :is(label, button:not(.shop-filter-clear)) {
   border-radius: 8px;
   font-size: 13px;
 }
-:is(#bill-list, #eb-list, #collect-list, #money-section) .shop-filter-menu input {
+:is(#bill-list, #eb-list, #collect-list, #money-section, #shops-list, #settle-list) .shop-filter-menu input {
   width: 15px;
   height: 15px;
 }
@@ -1000,36 +1004,36 @@
   display: flex;
   gap: 8px;
 }
-:is(#tab-billing, #tab-eb, #tab-collections) .bill-generate-btn,
-:is(#tab-billing, #tab-eb, #tab-collections) #btn-send-selected-mails {
+:is(#tab-billing, #tab-eb, #tab-collections, #tab-shops, #tab-settlement) .bill-generate-btn,
+:is(#tab-billing, #tab-eb, #tab-collections, #tab-shops, #tab-settlement) #btn-send-selected-mails {
   background: #171717;
   color: #ffffff;
 }
-:is(#tab-billing, #tab-eb, #tab-collections) .bill-generate-btn:hover:not(:disabled) {
+:is(#tab-billing, #tab-eb, #tab-collections, #tab-shops, #tab-settlement) .bill-generate-btn:hover:not(:disabled) {
   background: #383838;
 }
 /* Mail buttons: the same sending movement as everywhere, in black and white until the mail is sent. */
-:is(#tab-billing, #tab-eb, #tab-collections) .mail-btn {
+:is(#tab-billing, #tab-eb, #tab-collections, #tab-shops, #tab-settlement) .mail-btn {
   --mail-icon: 24px;
   --mail-pad: 5px;
   padding: 0 13px 0 34px;
   background: #ffffff;
   box-shadow: inset 0 0 0 1px #dcdcdc;
 }
-:is(#tab-billing, #tab-eb, #tab-collections) .mail-btn:hover:not(:disabled, [data-mail-status]) {
+:is(#tab-billing, #tab-eb, #tab-collections, #tab-shops, #tab-settlement) .mail-btn:hover:not(:disabled, [data-mail-status]) {
   transform: none;
   box-shadow: inset 0 0 0 1px #9a9a9a;
 }
-:is(#tab-billing, #tab-eb, #tab-collections) .mail-btn .mail-btn-icon {
+:is(#tab-billing, #tab-eb, #tab-collections, #tab-shops, #tab-settlement) .mail-btn .mail-btn-icon {
   background: none;
   box-shadow: none;
   color: inherit;
 }
-:is(#tab-billing, #tab-eb, #tab-collections) .mail-btn .mail-btn-icon svg {
+:is(#tab-billing, #tab-eb, #tab-collections, #tab-shops, #tab-settlement) .mail-btn .mail-btn-icon svg {
   width: 16px;
   height: 16px;
 }
-:is(#tab-billing, #tab-eb, #tab-collections) .mail-btn--warning {
+:is(#tab-billing, #tab-eb, #tab-collections, #tab-shops, #tab-settlement) .mail-btn--warning {
   min-width: 88px;
   height: 30px;
   padding: 0 11px 0 32px;
@@ -1038,7 +1042,7 @@
 }
 
 /* Choosing shops for a mail: this row takes the place of the two buttons. */
-:is(#bill-list, #eb-list, #collect-list, #money-section):has(#send-mail-toolbar:not(.hidden)) .bill-actions {
+:is(#bill-list, #eb-list, #collect-list, #money-section, #shops-list, #settle-list):has(#send-mail-toolbar:not(.hidden)) .bill-actions {
   display: none;
 }
 #send-mail-toolbar {
@@ -1106,28 +1110,28 @@
 }
 
 /* The shops as a list */
-:is(#billing-cards-grid, #eb-cards-grid, #collect-grid).is-list {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid, #shops-card-grid).is-list {
   padding: 0;
   border-radius: 0;
   background: none;
   box-shadow: none;
 }
-:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) :is(.shop-line, .shop-line-head) {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid, #shops-card-grid) :is(.shop-line, .shop-line-head) {
   padding-inline: 4px;
   gap: 16px;
 }
-:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .is-bills {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid, #shops-card-grid) .is-bills {
   grid-template-columns: minmax(130px, 1.5fr) 124px 116px repeat(3, minmax(104px, 1fr));
 }
-:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .is-bills.has-top {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid, #shops-card-grid) .is-bills.has-top {
   grid-template-columns: minmax(130px, 1.4fr) 124px 116px repeat(4, minmax(96px, 1fr));
 }
-:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .shop-line-head {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid, #shops-card-grid) .shop-line-head {
   height: 32px;
   color: var(--dash-sub);
   font-weight: 400;
 }
-:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .shop-line {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid, #shops-card-grid) .shop-line {
   min-height: 50px;
   padding-block: 5px;
   border-radius: 0;
@@ -1136,7 +1140,7 @@
   font-size: 13px;
   font-weight: 400;
 }
-:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .shop-line::before {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid, #shops-card-grid) .shop-line::before {
   content: "";
   position: absolute;
   top: 0;
@@ -1145,16 +1149,16 @@
   height: 1px;
   background: #ededed;
 }
-:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .shop-line:is(:hover, .is-selected) {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid, #shops-card-grid) .shop-line:is(:hover, .is-selected) {
   background: #f7f7f7;
 }
-:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) small {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid, #shops-card-grid) small {
   color: var(--dash-sub);
   font-size: 12px;
   font-weight: 400;
 }
 .bill-name,
-:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .is-name .bill-name {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid, #shops-card-grid) .is-name .bill-name {
   color: #171717;
   font-size: 14px;
   font-weight: 500;
@@ -1163,34 +1167,34 @@
 .bill-name .is-flagged-name {
   color: #c81e1e;
 }
-:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .shop-line .dash-money {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid, #shops-card-grid) .shop-line .dash-money {
   font-weight: 400;
 }
-:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .shop-line .is-main .dash-money {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid, #shops-card-grid) .shop-line .is-main .dash-money {
   color: #171717;
   font-size: 14px;
   font-weight: 600;
 }
-:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .is-act {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid, #shops-card-grid) .is-act {
   justify-content: flex-start;
 }
-:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) :is(.shop-line, .bill-card):focus-visible {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid, #shops-card-grid) :is(.shop-line, .bill-card):focus-visible {
   outline: 2px solid #7c7c7c;
   outline-offset: -1px;
 }
-:is(#tab-billing, #tab-eb, #tab-collections) .bill-tick {
+:is(#tab-billing, #tab-eb, #tab-collections, #tab-shops, #tab-settlement) .bill-tick {
   box-shadow: inset 0 0 0 1.5px #b0b0b0;
 }
-:is(#tab-billing, #tab-eb, #tab-collections) .is-selected .bill-tick {
+:is(#tab-billing, #tab-eb, #tab-collections, #tab-shops, #tab-settlement) .is-selected .bill-tick {
   background: #171717;
   box-shadow: none;
 }
 
 /* The shops as cards */
-:is(#billing-cards-grid, #eb-cards-grid, #collect-grid)[data-shop-view="cards"] {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid, #shops-card-grid)[data-shop-view="cards"] {
   gap: 14px;
 }
-:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .bill-card {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid, #shops-card-grid) .bill-card {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -1201,10 +1205,10 @@
   color: var(--desk-text);
   cursor: pointer;
 }
-:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .bill-card:hover {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid, #shops-card-grid) .bill-card:hover {
   border-color: #c7c7c7;
 }
-:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .bill-card.is-selected {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid, #shops-card-grid) .bill-card.is-selected {
   border-color: #171717;
   box-shadow: inset 0 0 0 1px #171717;
 }
@@ -1224,7 +1228,7 @@
 .bill-card-head .dash-status {
   flex: none;
 }
-:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .bill-card > .dash-money {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid, #shops-card-grid) .bill-card > .dash-money {
   margin-top: 13px;
   color: #171717;
   font-size: 21px;
@@ -1240,30 +1244,30 @@
   color: var(--dash-sub);
   font-size: 13px;
 }
-:is(#billing-pager, #eb-pager, #collect-pager, #money-pager) {
+:is(#billing-pager, #eb-pager, #collect-pager, #money-pager, #shops-pager, #settlement-pager) {
   margin-top: 14px;
   color: var(--dash-sub);
   font-weight: 400;
 }
-:is(#tab-billing, #tab-eb, #tab-collections) .shop-overview-empty {
+:is(#tab-billing, #tab-eb, #tab-collections, #tab-shops, #tab-settlement) .shop-overview-empty {
   border: 0;
   background: none;
   box-shadow: none;
 }
 
 @media (max-width: 1240px) {
-  :is(#bill-list, #eb-list, #collect-list, #money-section) .bill-search {
+  :is(#bill-list, #eb-list, #collect-list, #money-section, #shops-list, #settle-list) .bill-search {
     width: 210px;
   }
 }
 @media (max-width: 860px) {
-  :is(#bill-list, #eb-list, #collect-list, #money-section) .bill-search {
+  :is(#bill-list, #eb-list, #collect-list, #money-section, #shops-list, #settle-list) .bill-search {
     width: 100%;
   }
-  :is(#bill-list, #eb-list, #collect-list, #money-section) .shop-overview-header .view-menu {
+  :is(#bill-list, #eb-list, #collect-list, #money-section, #shops-list, #settle-list) .shop-overview-header .view-menu {
     margin-left: 0;
   }
-  :is(#bill-list, #eb-list, #collect-list, #money-section) .shop-line.is-bills {
+  :is(#bill-list, #eb-list, #collect-list, #money-section, #shops-list, #settle-list) .shop-line.is-bills {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 5px 12px;
     padding: 10px 2px;
@@ -1271,7 +1275,7 @@
   .bill-actions {
     margin-left: auto;
   }
-  :is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .is-act {
+  :is(#billing-cards-grid, #eb-cards-grid, #collect-grid, #shops-card-grid) .is-act {
     justify-content: flex-end;
   }
 }
@@ -1292,8 +1296,8 @@
   .bill-boxes .dash-money {
     font-size: clamp(16px, 5vw, 22px);
   }
-  :is(#bill-list, #eb-list, #collect-list, #money-section) :is(.bill-search, .shop-filter-toggle),
-  :is(#tab-billing, #tab-eb, #tab-collections) :is(.bill-actions button, .bill-mail-tools button) {
+  :is(#bill-list, #eb-list, #collect-list, #money-section, #shops-list, #settle-list) :is(.bill-search, .shop-filter-toggle),
+  :is(#tab-billing, #tab-eb, #tab-collections, #tab-shops, #tab-settlement) :is(.bill-actions button, .bill-mail-tools button) {
     height: 40px;
   }
   .bill-actions {
@@ -1302,32 +1306,32 @@
   .bill-actions > button {
     flex: 1;
   }
-  :is(#tab-billing, #tab-eb, #tab-collections) .bill-actions .mail-btn {
+  :is(#tab-billing, #tab-eb, #tab-collections, #tab-shops, #tab-settlement) .bill-actions .mail-btn {
     justify-content: center;
   }
   #send-mail-toolbar .mail-type-menu {
     right: auto;
     left: 0;
   }
-  :is(#bill-list, #eb-list, #collect-list, #money-section) :is(.view-menu, #bill-status-filter) {
+  :is(#bill-list, #eb-list, #collect-list, #money-section, #shops-list, #settle-list) :is(.view-menu, #bill-status-filter) {
     flex: 1;
   }
-  :is(#bill-list, #eb-list, #collect-list, #money-section) .shop-filter-toggle {
+  :is(#bill-list, #eb-list, #collect-list, #money-section, #shops-list, #settle-list) .shop-filter-toggle {
     justify-content: center;
     width: 100%;
   }
-  :is(#bill-list, #eb-list, #collect-list, #money-section) .view-menu .shop-filter-menu {
+  :is(#bill-list, #eb-list, #collect-list, #money-section, #shops-list, #settle-list) .view-menu .shop-filter-menu {
     right: auto;
     left: 0;
   }
 }
 /* At rest the icon stands beside the word. It takes its place at the edge when the mail is on its way. */
-:is(#tab-billing, #tab-eb, #tab-collections) .mail-btn {
+:is(#tab-billing, #tab-eb, #tab-collections, #tab-shops, #tab-settlement) .mail-btn {
   gap: 7px;
   justify-content: center;
   padding: 0 13px;
 }
-:is(#tab-billing, #tab-eb, #tab-collections) .mail-btn .mail-btn-icon {
+:is(#tab-billing, #tab-eb, #tab-collections, #tab-shops, #tab-settlement) .mail-btn .mail-btn-icon {
   position: relative;
   inset: auto;
   width: 16px;
@@ -1335,11 +1339,11 @@
   margin: 0;
   transform: none;
 }
-:is(#bill-list, #eb-list, #collect-list, #money-section) .shop-filter-toggle {
+:is(#bill-list, #eb-list, #collect-list, #money-section, #shops-list, #settle-list) .shop-filter-toggle {
   white-space: nowrap;
 }
 @media (max-width: 560px) {
-  :is(#bill-list, #eb-list, #collect-list, #money-section) .bill-list-count {
+  :is(#bill-list, #eb-list, #collect-list, #money-section, #shops-list, #settle-list) .bill-list-count {
     flex: 1 1 100%;
   }
   #send-mail-toolbar .mail-btn {
@@ -1383,7 +1387,7 @@
   --mail-circle: #4a3ab0;
 }
 /* Monthly Bills in black and grey: the note after sending */
-:is(#tab-billing, #tab-eb, #tab-collections) .bill-mail-result:not(.has-failed) {
+:is(#tab-billing, #tab-eb, #tab-collections, #tab-shops, #tab-settlement) .bill-mail-result:not(.has-failed) {
   background: #f3f3f3;
   color: #171717;
 }
@@ -3109,4 +3113,2113 @@ body:has(#app-main-shell.is-billing) .plus-menu .plus-action i {
   .collect-win.is-detail .bw-sums {
     gap: 4px;
   }
+}
+
+/* ---------- Collections with calm data: three numbers, then the shops, then the log by day ---------- */
+#collect-month .bill-boxes {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 4px;
+}
+#collect-month .bill-boxes .dash-money {
+  font-size: 30px;
+}
+#collect-month .bill-box-text {
+  color: #55565a !important;
+}
+.bill-boxes > .is-day {
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px #e6e6e8;
+}
+.bill-boxes > .is-day::before {
+  display: none;
+}
+/* The day: two plain arrows with the date between them, in the top right corner. */
+#collect-month .bill-boxes .is-day .is-switch {
+  position: absolute;
+  top: 16px;
+  right: 12px;
+  margin: 0;
+}
+#tab-collections .is-day .money-day {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+#tab-collections .is-day .money-day :is(button, .money-day-date) {
+  height: 28px;
+  min-height: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+/* Only the arrows and the date: a click on the date opens the calendar. */
+#tab-collections .is-day .money-day-today {
+  display: none;
+}
+#tab-collections .is-day .day-step {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+#tab-collections .is-day .money-day .money-day-arrow {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  min-width: 28px;
+  padding: 0;
+  border-radius: 50%;
+  color: #171717;
+}
+#tab-collections .is-day .money-day button:hover:not(:disabled) {
+  background: #f1f1f2;
+}
+#tab-collections .is-day .money-day button:disabled {
+  color: #b9b9bd;
+}
+#tab-collections .is-day .money-day :is(*, button)::before,
+#tab-collections .is-day .money-day :is(*, button)::after,
+#tab-collections .is-day .money-day::before,
+#tab-collections .is-day .money-day::after {
+  display: none;
+}
+#tab-collections .is-day .money-day .money-day-date {
+  justify-content: center;
+  min-width: 56px;
+  padding: 0 2px;
+  color: #171717;
+  font: 500 14px var(--dash-font);
+  text-align: center;
+}
+#tab-collections .money-day-date svg {
+  display: none;
+}
+#collect-list {
+  margin-top: 26px;
+}
+#collect-grid .bill-card {
+  gap: 20px;
+  padding: 17px 20px;
+}
+#collect-grid .bill-card .is-name :is(strong, small) {
+  display: block;
+  margin: 0;
+}
+#collect-grid .bill-card small {
+  margin-top: 1px;
+}
+#collect-grid .bill-name {
+  font-size: 15px;
+}
+.collect-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 30px;
+}
+#collect-grid .bill-card .dash-money {
+  color: #171717;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+#collect-grid .shop-line .is-main .dash-money {
+  font-size: 16px;
+}
+/* The log */
+.money-sum {
+  display: flex;
+  justify-content: space-between;
+  gap: 30px;
+  margin: 18px 4px 6px;
+}
+.money-sum.hidden {
+  display: none;
+}
+.money-sum ul,
+#money-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 34px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.money-sum li,
+#money-people li {
+  display: block;
+  color: var(--dash-sub);
+  font-size: 13px;
+}
+.money-sum b {
+  display: block;
+  color: #171717;
+  font-size: 16px;
+  font-weight: 600;
+}
+.money-day-line {
+  display: flex;
+  justify-content: space-between;
+  margin: 22px 0 4px;
+  padding: 0 60px 0 4px;
+  color: var(--dash-sub);
+  font: 500 13px var(--dash-font);
+}
+.money-day-line b {
+  font-weight: 500;
+}
+@media (min-width: 861px) {
+  #tab-collections .money-row {
+    grid-template-columns: minmax(170px, 1.5fr) minmax(130px, 1fr) minmax(100px, 0.8fr) 90px 120px 40px;
+    min-height: 54px;
+  }
+}
+#tab-collections .money-row :is(.money-by, .money-how, .money-time) {
+  color: #55565a;
+}
+#tab-collections .money-row .dash-money {
+  font-size: 16px;
+}
+#tab-collections .money-view {
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+  color: #8a8a8e;
+}
+#tab-collections .money-view::after {
+  display: none;
+}
+#tab-collections .money-view svg {
+  width: 18px;
+  height: 18px;
+}
+#tab-collections .money-row:hover .money-view {
+  color: #171717;
+}
+.collect-card-foot i {
+  margin-left: 7px;
+  color: var(--dash-sub);
+  font: 400 13px var(--dash-font);
+}
+/* The plus button stands beside the page buttons, not on them. */
+@media (min-width: 769px) {
+  #tab-collections nav[id$="pager-nav"] {
+    margin-right: 76px;
+  }
+}
+/* Too narrow for three boxes: the day takes its own row. */
+@media (max-width: 1320px) {
+  #collect-month .bill-boxes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bill-boxes > .is-day {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 860px) {
+  .money-day-line {
+    padding-right: 48px;
+    padding-left: 2px;
+  }
+  .money-sum {
+    flex-direction: column;
+    gap: 12px;
+    margin: 16px 2px 4px;
+  }
+}
+@media (max-width: 560px) {
+  #collect-month .bill-boxes .is-day .is-switch {
+    top: 11px;
+  }
+  #collect-month .bill-boxes .dash-money {
+    font-size: 23px;
+  }
+  .money-sum ul,
+  #money-people {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+  }
+  #money-ways {
+    padding-top: 12px;
+    border-top: 1px solid #ececee;
+  }
+}
+
+/* ---------- Collect window: what is to pay beside what is paid now ---------- */
+.collect-win .cw-slim.modal-card {
+  width: 540px;
+  padding: 24px 28px 24px;
+}
+.cw-slim .bw-head {
+  align-items: flex-start;
+  margin-bottom: 12px;
+}
+.cw-slim .bw-name h3 {
+  font-size: 21px;
+}
+.cw-slim.is-one-shop .cw-shop {
+  display: none;
+}
+.cw-slim .cw-shop select {
+  width: 100%;
+  max-width: 280px;
+  margin: 10px 0 6px;
+}
+.cw-slim .cw-when {
+  width: auto;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: #6b6b6b;
+  font: 400 13px Inter, sans-serif;
+}
+.cw-line {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 120px 124px;
+  align-items: center;
+  gap: 0 12px;
+  height: 50px;
+  border-top: 1px solid #ededee;
+}
+.cw-line > .cw-tick {
+  grid-area: 1 / 1;
+}
+.cw-line label {
+  margin: 0;
+  color: #171717;
+  font: 500 15px Inter, sans-serif;
+}
+.cw-due,
+.cw-now {
+  text-align: right;
+  white-space: nowrap;
+}
+.cw-line .cw-due {
+  color: #171717;
+  font-size: 15px;
+  font-weight: 500;
+}
+.cw-line .bw-input {
+  width: 100%;
+  height: 36px;
+  border-color: #d9d9dc;
+  border-radius: 10px;
+}
+.cw-line .bw-input input {
+  font-size: 15px;
+}
+.cw-line.has-amount .bw-input {
+  border-color: #171717;
+}
+.cw-line.is-settled,
+.cw-list:not(.is-empty) .cw-none,
+.cw-list.is-empty > :not(.cw-none) {
+  display: none;
+}
+.cw-list.is-empty {
+  padding: 26px 0;
+}
+.cw-line.is-head {
+  height: 34px;
+  border: 0;
+  color: #6b6b6b;
+  font-size: 13px;
+}
+.cw-line.is-head .cw-due {
+  color: inherit;
+  font-size: inherit;
+  font-weight: 400;
+}
+.cw-line.is-total {
+  grid-template-columns: minmax(0, 1fr) 120px 124px;
+  height: 58px;
+  border-top: 1.5px solid #171717;
+  font-size: 16px;
+  font-weight: 600;
+}
+.cw-line.is-total .cw-due {
+  font-size: 17px;
+  font-weight: 700;
+}
+.cw-line.is-total .cw-now {
+  color: #171717;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.cw-line.is-total:not(.has-amount) .cw-now {
+  color: #a5a5a9;
+}
+.cw-left,
+.cw-none {
+  margin: 0;
+  color: #6b6b6b;
+  font-size: 13.5px;
+  text-align: right;
+}
+.cw-left #col-dues-remaining-after {
+  margin-left: 5px;
+  color: #171717 !important;
+  font-weight: 600;
+}
+.cw-none {
+  text-align: center;
+}
+.cw-tick {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1.5px solid #bdbdc2;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #ffffff;
+}
+.cw-tick:hover {
+  border-color: #171717;
+}
+.cw-tick.is-on {
+  border-color: #171717;
+  background: #171717;
+}
+.cw-tick svg {
+  width: 14px;
+  height: 14px;
+}
+/* A part payment: a short line instead of the tick. */
+.is-part .cw-tick.is-on {
+  background: linear-gradient(#ffffff, #ffffff) center / 10px 2.5px no-repeat #171717;
+}
+.is-part .cw-tick svg,
+.cw-tick:not(.is-on) svg {
+  display: none;
+}
+.cw-line:not(.is-head):not(.has-amount) .cw-tick.is-on,
+.cw-line.has-amount .cw-tick:not(.is-on),
+#col-record-form:not(.has-shop) .cw-tick {
+  visibility: hidden;
+}
+.cw-slim:not(.has-shop) .cw-list {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.cw-slim .cw-methods {
+  height: 42px;
+  margin: 20px 0 10px;
+  border-radius: 12px;
+}
+.cw-slim .cw-methods .col-method-seg {
+  height: 36px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.cw-upload {
+  box-sizing: border-box;
+  height: 44px;
+  border: 1px solid #d9d9dc;
+  border-radius: 12px;
+  color: #171717;
+  font: 500 14px Inter, sans-serif;
+  cursor: pointer;
+}
+.cw-upload:is(:hover, .is-dragover) {
+  border-color: #171717;
+}
+.cw-upload > div:not(.hidden) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  height: 100%;
+}
+.cw-upload svg {
+  width: 17px;
+  height: 17px;
+}
+.cw-upload img {
+  width: 28px;
+  height: 32px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+.cw-upload #col-gpay-preview:not(.hidden) {
+  padding: 0 8px;
+}
+.cw-upload #col-gpay-filename {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cw-slim footer {
+  margin-top: 18px;
+}
+.cw-slim footer button {
+  height: 44px;
+  border-radius: 12px;
+}
+.cw-slim footer .col-save-btn {
+  flex: 1;
+}
+.collect-win .cw-tick:focus-visible,
+.cw-upload:focus-visible {
+  outline: 2px solid #7c7c7c;
+  outline-offset: 2px;
+}
+@media (max-width: 768px) {
+  .collect-win .cw-slim.modal-card {
+    width: min(540px, calc(100vw - 24px));
+    padding: 20px 16px;
+  }
+}
+@media (max-width: 560px) {
+  .cw-slim .bw-head {
+    flex-wrap: wrap;
+    gap: 2px 12px;
+  }
+  .cw-slim .bw-name {
+    flex: 1 1 100%;
+  }
+  .collect-win .cw-slim footer .col-cancel-btn {
+    flex: none;
+  }
+  .cw-line {
+    grid-template-columns: 22px minmax(0, 1fr) 84px 100px;
+    gap: 0 8px;
+  }
+  .cw-line.is-total {
+    grid-template-columns: minmax(0, 1fr) 94px 110px;
+  }
+  .cw-line.is-total .cw-now {
+    font-size: 19px;
+  }
+}
+
+/* ---------- Shops: the page and its windows like Monthly Bills and Collections ---------- */
+.shop-boxes.shop-boxes {
+  margin-top: 0;
+}
+#shops-card-grid .bill-card.is-shop {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 92px;
+  box-sizing: border-box;
+}
+#shops-card-grid .is-shop .is-name {
+  min-width: 0;
+}
+#shops-card-grid .is-shop .bill-name {
+  display: block;
+  overflow: hidden;
+  font-size: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#shops-card-grid .is-shop small {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+}
+#shops-card-grid .is-vacated :is(.bill-name, .dash-status) {
+  color: #7a7a7a;
+}
+#shops-card-grid .bill-tick {
+  position: static;
+  flex: none;
+}
+#shops-card-grid .is-shops .is-main {
+  padding-left: 0;
+}
+#shops-card-grid .shop-line-head.is-shops > :nth-child(5) {
+  padding-left: 0;
+}
+#btn-coming-shops .shops-tool-count {
+  background: rgba(0, 0, 0, 0.08);
+  color: #171717;
+}
+#btn-toggle-shop-select[aria-pressed="true"] {
+  background: #e2e2e4 !important;
+}
+#shop-selection-controls:not(.hidden) {
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.2), 0 18px 40px -12px rgba(0, 0, 0, 0.45);
+  color: #171717;
+  font-size: 13px;
+}
+#shop-selection-controls :is(button, .bill-mail-all) {
+  height: 36px;
+  background: #fafafb;
+  color: #171717;
+  font: 500 13px Inter, sans-serif;
+  box-shadow: var(--glass-lift);
+}
+#shop-selection-controls .bill-mail-all {
+  background: none;
+  box-shadow: none;
+}
+#shop-selection-controls .bill-mail-all input {
+  width: 20px;
+  height: 20px;
+  background-size: 12px;
+  box-shadow: inset 0 0 0 1.5px #b0b0b0;
+}
+#shop-selection-controls .bill-mail-all input:is(:checked, :indeterminate) {
+  background-color: #171717;
+}
+#shop-selection-controls .is-delete:not(:disabled) {
+  color: #b3261e;
+}
+#shop-selection-controls button.is-delete::after,
+#shop-selection-controls button::after {
+  background: var(--glass-button) !important;
+  box-shadow: var(--glass-rim) !important;
+}
+
+/* The shop window */
+:is(#shop-modal, #coming-modal) .modal-backdrop {
+  background: rgba(20, 28, 40, 0.42);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+#shop-modal .modal-card,
+#coming-modal .modal-card {
+  animation: none;
+}
+#shop-modal .shop-modal-shell {
+  width: auto;
+  max-width: none;
+}
+#shop-modal .shop-win.shop-win {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 880px;
+  max-width: calc(100vw - 120px);
+  max-height: calc(100dvh - 32px);
+  padding: 24px 28px;
+  border-radius: 16px;
+  box-shadow: 0 24px 60px -12px rgba(10, 15, 25, 0.5);
+  color: #171717;
+  font: 400 14px/1.45 Inter, sans-serif;
+}
+.sw-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 18px;
+}
+.sw-head > div:first-child {
+  min-width: 0;
+}
+.sw-head :is(h3, h4) {
+  margin: 0;
+  color: #171717;
+  font: 600 21px/1.25 Inter, sans-serif;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+.sw-head p {
+  margin: 2px 0 0;
+  color: #6b6b6b;
+}
+.shop-win[data-mode="view"] .sw-head h3,
+.shop-win[data-mode="add"] .sw-head :is(h4, p),
+.shop-win[data-mode="edit"] .sw-head h4 {
+  display: none;
+}
+.sw-head .shop-win-term {
+  flex: none;
+  width: 330px;
+  margin: 3px 0 0;
+  color: #6b6b6b;
+  font-size: 13px;
+  font-weight: 400;
+}
+.sw-head .shop-win-term div {
+  color: #6b6b6b;
+  font: 400 13px Inter, sans-serif;
+}
+.sw-head .shop-win-term b {
+  color: #171717;
+  font-weight: 600;
+}
+.sw-head .shop-win-term i {
+  height: 6px;
+  margin: 9px 0 0;
+  background: linear-gradient(90deg, #171717, #6e6e73) 0 0 / var(--done, 0%) 100% no-repeat #e6e6e8;
+}
+#shop-modal .shop-win-form.shop-win-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 40px;
+  padding: 0;
+  overflow-x: hidden;
+}
+#shop-modal .eb-win-close {
+  display: none;
+}
+#shop-modal .shop-win-form section {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+}
+#shop-modal .shop-win-form section.hidden {
+  display: none;
+}
+#shop-modal .shop-win-form h4 {
+  margin: 0;
+  padding-bottom: 8px;
+  color: #171717;
+  font: 600 14px Inter, sans-serif;
+}
+/* Money first: five amounts beside each other */
+#shop-modal .shop-win-form .shop-win-money {
+  order: -1;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(5, auto);
+  justify-content: space-between;
+  gap: 0 14px;
+  margin-bottom: 20px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: #f5f5f6;
+}
+#shop-modal .shop-win-money h4 {
+  display: none;
+}
+#shop-modal .shop-win-money .shop-win-field {
+  color: #6b6b6b;
+  font: 400 13px Inter, sans-serif;
+}
+#shop-modal .shop-win .shop-win-money .shop-win-field input {
+  display: block;
+  width: 100%;
+  height: 28px;
+  margin: 2px 0 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: #171717;
+  font: 600 18px Inter, sans-serif;
+}
+.shop-win[data-mode="view"] .shop-win-field small {
+  display: none;
+}
+.shop-win-field small {
+  font-size: inherit;
+}
+/* One line for each detail: the name at the left, the value at the right */
+#shop-modal .shop-win section:not(.shop-win-money) .shop-win-field {
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr);
+  align-items: center;
+  gap: 0 12px;
+  min-height: 42px;
+  border-top: 1px solid #ededee;
+  color: #6b6b6b;
+  font: 400 14px Inter, sans-serif;
+}
+#shop-modal .shop-win .shop-win-field > label {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+}
+#shop-modal .shop-win section:not(.shop-win-money) .shop-win-field :is(input, select) {
+  height: 30px;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: #171717;
+  font: 500 14px Inter, sans-serif;
+  text-align: right;
+}
+#shop-modal .shop-win[data-mode="view"] :is([data-shop-field="shop_numbers"], [data-shop-field="shop_name"]) {
+  display: none;
+}
+#shop-modal .shop-win[data-mode="view"] [data-shop-field="shop_name"] + .shop-win-field {
+  border-top: 1px solid #ededee;
+}
+#shop-modal .shop-win .shop-win-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+  min-height: 0;
+  margin: 0;
+  padding: 5px 0;
+  background: none;
+  box-shadow: none;
+}
+#shop-modal .shop-win-chips > span {
+  padding: 4px 11px;
+  background: #f0f0f1;
+  color: #171717;
+  font: 500 13px Inter, sans-serif;
+}
+#shop-modal .shop-win-chips button {
+  color: #6b6b6b;
+}
+/* While editing the values stand in boxes */
+#shop-modal .shop-win:not([data-mode="view"]) section:not(.shop-win-money) .shop-win-field {
+  min-height: 45px;
+}
+#shop-modal .shop-win:not([data-mode="view"]) section .shop-win-field.shop-win-field :is(input:not([readonly]), select),
+#shop-modal .shop-win:not([data-mode="view"]) .shop-win-chips {
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid #d9d9dc;
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: none;
+  text-align: left;
+}
+#shop-modal .shop-win:not([data-mode="view"]) .shop-win-chips {
+  justify-content: flex-start;
+  height: auto;
+  min-height: 34px;
+  padding: 3px 4px;
+}
+#shop-modal .shop-win:not([data-mode="view"]) .shop-win-chips input {
+  height: 26px !important;
+  border: 0 !important;
+}
+#shop-modal .shop-win:not([data-mode="view"]) .shop-win-money {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: 0;
+  background: none;
+}
+#shop-modal .shop-win:not([data-mode="view"]) .shop-win-money input {
+  margin-top: 5px;
+  font: 600 15px Inter, sans-serif;
+}
+#shop-modal .shop-win:not([data-mode="view"]) .shop-win-field input[readonly] {
+  background: none;
+  box-shadow: none;
+  text-align: left;
+  padding: 0 12px;
+}
+#shop-modal .shop-win .shop-win-field :is(input:not([readonly]), select):focus {
+  border-color: #171717 !important;
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.08) !important;
+}
+#shop-modal .shop-win-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+#shop-modal .shop-win-actions p:empty {
+  display: none;
+}
+#shop-modal .shop-win-actions button {
+  height: 44px;
+  border-radius: 12px;
+  background: #fafafb;
+  color: #171717;
+  font: 500 14px Inter, sans-serif;
+}
+#shop-modal .shop-win-actions button[type="submit"] {
+  flex: 1;
+  background: #171717;
+  color: #ffffff;
+}
+#shop-modal .sdb-dock-btn {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: #ffffff;
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.45);
+  color: #171717;
+}
+#shop-modal .sdb-dock-btn--danger {
+  color: #b3261e;
+}
+#shop-modal .sdb-dock-btn--save-active {
+  background: #161616;
+  color: #ffffff;
+}
+
+/* Coming shops */
+#coming-win.modal-card {
+  width: 880px;
+  max-width: calc(100vw - 32px);
+  padding: 24px 28px 28px;
+  border-radius: 16px;
+  box-shadow: 0 24px 60px -12px rgba(10, 15, 25, 0.5);
+  color: #171717;
+  font-family: Inter, sans-serif;
+}
+#coming-win > h3 {
+  font: 600 21px/1.25 Inter, sans-serif;
+  letter-spacing: 0;
+}
+#coming-win > p {
+  color: #6b6b6b;
+  font: 400 14px Inter, sans-serif;
+}
+#coming-win .eb-win-close {
+  width: 36px;
+  height: 36px;
+  color: #171717;
+}
+#coming-months {
+  gap: 4px;
+  padding: 5px;
+  border-radius: 14px;
+  background: #ececee;
+}
+#coming-months button {
+  padding: 7px 0;
+  border-radius: 11px;
+  font: 500 14px Inter, sans-serif;
+}
+#coming-months small,
+#coming-win .coming-name small {
+  color: #6b6b6b;
+  font-weight: 400;
+}
+#coming-months [aria-pressed="true"] {
+  background: linear-gradient(180deg, #ffffff, #f4f4f5 50%, #ffffff);
+  box-shadow: var(--glass-rim), 0 7px 11px -6px rgba(0, 0, 0, 0.38);
+  font-weight: 600;
+}
+#coming-months .coming-step {
+  background: none;
+  color: #171717;
+}
+#coming-list {
+  grid-auto-rows: auto;
+  align-content: start;
+}
+#coming-list button,
+#coming-list .coming-nobody {
+  border: 1px solid #ededed;
+  border-radius: 14px;
+  background: #ffffff;
+  color: #171717;
+}
+#coming-list .coming-nobody {
+  min-height: 246px;
+  box-sizing: border-box;
+}
+#coming-list button:hover {
+  border-color: #c7c7c7;
+  background: #ffffff;
+}
+#coming-list .coming-day {
+  background: #f3f3f4;
+  color: #171717;
+}
+#coming-list .coming-day i {
+  color: #6b6b6b;
+}
+#coming-list strong {
+  color: #171717;
+  font-weight: 500;
+}
+#coming-list em {
+  background: none;
+  color: #171717;
+  font-weight: 500;
+}
+#coming-list em.is-late {
+  color: #b3261e;
+}
+#coming-list .coming-menu span {
+  background: #f0f0f1;
+  color: #171717;
+  font-weight: 500;
+}
+.sw-long,
+#shop-modal .shop-win[data-mode="view"] #shop-address {
+  display: none !important;
+}
+#shop-modal .shop-win[data-mode="view"] .sw-long {
+  display: block !important;
+  padding: 10px 0;
+  color: #171717;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+#shop-modal .shop-win[data-mode="view"] :is(.shop-win-actions, [data-shop-field="shop_numbers"], [data-shop-field="shop_name"]) {
+  display: none !important;
+}
+#shop-modal .shop-win .shop-name-warning {
+  grid-column: 2;
+}
+#shop-modal .shop-win-field input::placeholder,
+#coming-list .coming-nobody span,
+#coming-nav {
+  color: #6b6b6b !important;
+  font-weight: 400;
+}
+.eb-win-close[data-close-modal="coming-modal"].eb-win-close,
+#import-data-modal .modal-close {
+  background: #fafafb;
+  box-shadow: 0 6px 12px -6px rgba(0, 0, 0, 0.4);
+  color: #171717;
+}
+.eb-win-close[data-close-modal="coming-modal"].eb-win-close::after {
+  background: var(--glass-button) !important;
+  box-shadow: var(--glass-rim) !important;
+}
+#shops-pager {
+  margin-top: 14px;
+}
+
+/* Import window */
+#import-data-modal .modal-backdrop {
+  background: rgba(20, 28, 40, 0.42);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+#import-data-modal .modal-card.import-centered-modal {
+  width: 880px;
+  max-width: calc(100vw - 32px);
+  padding: 24px 28px 28px;
+  border: 0;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 24px 60px -12px rgba(10, 15, 25, 0.5);
+  color: #171717;
+  font: 400 14px/1.45 Inter, sans-serif;
+  animation: none;
+}
+#import-data-modal .modal-header {
+  padding: 0 0 18px;
+  border: 0;
+  background: none;
+}
+#import-data-modal .modal-header h3 {
+  color: #171717;
+  font: 600 21px/1.25 Inter, sans-serif;
+  letter-spacing: 0;
+}
+#import-data-modal :is(.muted, th, .empty-cell) {
+  color: #6b6b6b !important;
+  font-family: Inter, sans-serif;
+  font-size: 13px !important;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}
+#import-data-modal .muted strong {
+  color: inherit;
+  font-weight: 500;
+}
+#import-data-modal .modal-close {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  font-size: 20px;
+}
+#import-data-modal .modal-body {
+  padding: 0;
+}
+#import-data-modal .card {
+  padding: 16px 18px;
+  border: 1px solid #ededed;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: none;
+}
+#import-data-modal h2 {
+  color: #171717;
+  font: 600 14px Inter, sans-serif;
+}
+#import-data-modal .drop-zone {
+  border: 1px dashed #c4c4c8;
+  border-radius: 12px;
+  background: #fafafa;
+}
+#import-data-modal .drop-zone:is(:hover, .dragover, .drag-over) {
+  border-color: #171717;
+}
+#import-data-modal .drop-icon {
+  background: none;
+  color: #171717;
+}
+#import-data-modal .drop-icon svg {
+  width: 22px;
+  height: 22px;
+}
+#import-data-modal .drop-title,
+#import-data-modal .drop-title code {
+  background: none;
+  color: #171717;
+  font: 400 13.5px/1.5 Inter, sans-serif;
+}
+#import-data-modal .link-btn {
+  color: #171717;
+  font: 600 13.5px Inter, sans-serif;
+  text-decoration: underline;
+}
+#import-data-modal .btn {
+  height: 38px;
+  border: 0;
+  border-radius: 999px;
+  background: #fafafb;
+  box-shadow: 0 8px 12px -7px rgba(0, 0, 0, 0.34);
+  color: #171717;
+  font: 600 13px Inter, sans-serif;
+}
+#import-data-modal .btn::after {
+  background: var(--glass-button) !important;
+  box-shadow: var(--glass-rim) !important;
+}
+#import-data-modal :is(.chip, summary) {
+  background: none;
+  border: 0;
+  color: #171717;
+  font: 500 14px Inter, sans-serif;
+}
+#import-data-modal .chip {
+  color: #6b6b6b;
+  font-weight: 400;
+}
+#import-data-modal :is(.table-wrap, table, thead, th, td) {
+  border-color: #ededee;
+  background: none;
+  box-shadow: none;
+}
+
+#shop-modal .shop-win:not([data-mode="view"]) #shop-menu-field {
+  padding: 5px 0;
+}
+#shop-modal .shop-win .shop-win-chips.shop-win-chips input {
+  flex: 1 1 60px;
+  min-width: 60px;
+}
+.sw-head .shop-win-term.is-empty {
+  visibility: hidden;
+}
+@media (max-width: 768px) {
+  #shop-modal .shop-win.shop-win {
+    width: calc(100vw - 24px);
+    max-width: none;
+    padding: 20px 16px;
+  }
+  .sw-head {
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .sw-head .shop-win-term {
+    width: 100%;
+  }
+  .sw-head .shop-win-term.is-empty {
+    display: none;
+  }
+  #shop-modal .shop-win-form.shop-win-form {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px 0;
+  }
+  #shop-modal .shop-win-form .shop-win-money.shop-win-money.shop-win-money {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+    margin: 0;
+  }
+}
+
+/* The two small questions: leave the selection, delete */
+.apple-mail-exit-card.apple-mail-exit-card,
+#delete-confirm-modal .modal-card {
+  border: 0;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 24px 60px -12px rgba(10, 15, 25, 0.5);
+  color: #171717;
+  font-family: Inter, sans-serif;
+}
+.apple-mail-exit-card :is(h3, h2),
+#delete-confirm-modal h3 {
+  color: #171717 !important;
+  font: 600 18px/1.3 Inter, sans-serif !important;
+  letter-spacing: 0;
+}
+.apple-mail-exit-card p,
+#delete-confirm-modal .modal-body {
+  color: #6b6b6b;
+  font: 400 14px/1.5 Inter, sans-serif;
+}
+.apple-mail-exit-card [class*="icon"] {
+  background: #f0f0f1;
+  color: #171717;
+}
+.apple-mail-exit-card button,
+#delete-confirm-modal .modal-footer button {
+  height: 42px;
+  border: 0;
+  border-radius: 12px;
+  background: #fafafb;
+  box-shadow: none;
+  color: #171717;
+  font: 500 14px Inter, sans-serif;
+}
+.apple-mail-exit-card .apple-mail-exit-btn--dark {
+  background: #171717;
+  color: #ffffff;
+}
+#delete-confirm-modal .modal-header {
+  border: 0;
+  background: none;
+}
+#delete-confirm-modal .modal-footer {
+  border: 0;
+  background: none;
+}
+#delete-confirm-modal .btn-danger {
+  background: #b3261e;
+  color: #ffffff;
+}
+#shops-pager:not(.hidden) {
+  justify-content: space-between;
+}
+@media (min-width: 769px) {
+  #shops-pager nav {
+    margin-right: 76px;
+  }
+}
+#coming-list button {
+  padding: 14px 16px;
+}
+#coming-win .eb-win-close.eb-win-close {
+  background: #fafafb !important;
+}
+#btn-coming-shops {
+  gap: 8px;
+}
+#btn-coming-shops .shops-tool-count {
+  margin-left: 7px;
+}
+#delete-confirm-modal .modal-footer .btn-danger.btn-danger {
+  background: #b3261e;
+  color: #ffffff;
+}
+#delete-confirm-modal .modal-close {
+  color: #171717;
+}
+/* Marks and warnings in the shop window */
+.shop-tile-new {
+  margin-left: 8px;
+  background: #171717;
+  color: #ffffff;
+  font-weight: 500;
+}
+#shop-modal .shop-win .shop-win-field.is-new::after {
+  grid-column: 2;
+  justify-self: end;
+  float: none;
+  margin: 0 0 7px;
+  padding: 1px 9px;
+  background: #171717;
+  color: #ffffff;
+  font: 500 12px/1.5 Inter, sans-serif;
+}
+#shop-modal .shop-win:not([data-mode="view"]) section .shop-win-field.shop-win-field:is(.is-missing, .is-taken) :is(input:not(.shop-win-food-input):not([readonly]), select, .shop-win-chips) {
+  border-color: #b3261e;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px #b3261e;
+}
+#shop-modal .shop-win .shop-name-warning {
+  margin: 0 0 8px;
+  color: #b3261e;
+  font: 500 12.5px/1.35 Inter, sans-serif;
+}
+#shop-modal .shop-win .shop-win-form:has(.shop-name-warning:not(.hidden)) {
+  padding-block: 0;
+}
+#shop-modal .shop-win-actions p {
+  margin: 0;
+  color: #b3261e;
+  font: 500 13px/1.4 Inter, sans-serif;
+}
+/* Columns that came only from an Excel file */
+#shop-modal .shop-win-form #shop-other-details:not(.hidden) {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 40px;
+  margin-top: 18px;
+}
+#shop-modal #shop-other-details h4 {
+  grid-column: 1 / -1;
+}
+/* Unsaved changes, asked from the shop window */
+.modal.modal--unsaved .modal-card.apple-unsaved-card {
+  border: 0;
+  border-radius: 16px;
+  box-shadow: 0 24px 60px -12px rgba(10, 15, 25, 0.5);
+  color: #171717;
+  font-family: Inter, sans-serif;
+}
+.apple-unsaved-card .apple-unsaved-icon {
+  background: #f0f0f1;
+  color: #171717;
+}
+.apple-unsaved-card .apple-unsaved-title {
+  color: #171717;
+  font: 600 18px/1.3 Inter, sans-serif;
+  letter-spacing: 0;
+}
+.apple-unsaved-card .apple-unsaved-message {
+  color: #6b6b6b;
+  font: 400 14px/1.5 Inter, sans-serif;
+}
+.apple-unsaved-card :is(.apple-unsaved-primary, .apple-unsaved-btn) {
+  height: 42px;
+  border-radius: 12px;
+  box-shadow: none;
+  font: 500 14px Inter, sans-serif;
+}
+.apple-unsaved-card .apple-unsaved-primary,
+.apple-unsaved-card .apple-unsaved-primary:hover {
+  background: #171717;
+  color: #ffffff;
+}
+.apple-unsaved-card .apple-unsaved-btn {
+  background: #f3f3f4;
+  color: #171717;
+}
+.apple-unsaved-card .apple-unsaved-btn--discard {
+  color: #b3261e;
+}
+@media (max-width: 768px) {
+  #shop-modal .shop-modal-shell {
+    margin: 0 auto;
+  }
+  #shop-modal .shop-win.shop-win {
+    max-height: calc(100dvh - 116px);
+    margin-bottom: 84px;
+  }
+  #shop-modal .sdb-floating-dock {
+    z-index: 1002;
+  }
+  #shop-modal .shop-win-form #shop-other-details:not(.hidden) {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 0;
+  }
+}
+#shop-modal .shop-win .shop-name-warning {
+  margin-top: 5px;
+}
+@media (max-width: 768px) {
+  #btn-coming-shops.btn-coming-shops,
+  #tab-shops #btn-coming-shops {
+    flex: 1 0 auto;
+    padding-inline: 12px;
+    white-space: nowrap;
+  }
+}
+/* The list of foods opens upwards, there it is never cut off */
+#shop-modal .food-panel {
+  top: auto;
+  bottom: calc(100% + 6px);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.16), 0 -14px 34px -10px rgba(10, 15, 25, 0.35);
+}
+#shop-modal .food-panel,
+#shop-modal .food-panel.food-list :is(button, h5, h4, p, span, small, i, b, em) {
+  color: #171717;
+  font-family: Inter, sans-serif;
+}
+#shop-modal .food-panel.food-list button:is(:hover, [aria-selected="true"]) {
+  background: #f0f0f1;
+}
+@media (max-width: 768px) {
+  #tab-shops .bill-tools :is(.view-menu, #shops-status-filter) {
+    flex: 1 1 0;
+  }
+  #tab-shops .bill-actions .open-btn {
+    flex: 0 0 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  #tab-shops .bill-actions .open-btn span {
+    display: none;
+  }
+}
+#shop-modal .food-new :is(p, label, input, button, h5) {
+  font-family: Inter, sans-serif;
+}
+#shop-modal .food-new :is(button, p, input) {
+  color: #171717;
+}
+#shop-modal .food-new-categories button {
+  background: #f0f0f1;
+}
+#shop-modal .food-new-categories button:is([aria-pressed="true"], [aria-checked="true"], .is-on, .is-picked),
+#shop-modal .food-new .food-new-save:not(:disabled) {
+  background: #171717;
+  color: #ffffff;
+}
+#shop-modal .food-new-name input {
+  margin-top: 5px !important;
+}
+/* ---------- Settlement: the page and the shop window as paper slips ---------- */
+#app-main-shell.is-settlement .exec-main,
+#app-main-shell.is-settlement ~ #vacate-notice-drawer,
+#settlement-modal {
+  --cft-ink: #171717;
+  --cft-label: #6b6b6b;
+  --cft-accent: #171717;
+  --dash-accent: #171717;
+  --settle-soft: #f5f5f6;
+}
+#tab-settlement.active {
+  display: block;
+}
+#app-main-shell.is-settlement .exec-top-right .vacate-notice-wrap:not(.hidden) {
+  display: block;
+}
+#app-main-shell.is-settlement .exec-top-header .vacate-notice-btn {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: #fafafb;
+  box-shadow: var(--glass-lift);
+  color: #171717;
+}
+#app-main-shell.is-settlement .exec-top-header .vacate-notice-count {
+  background: #171717;
+  box-shadow: none;
+}
+#app-main-shell.is-settlement .exec-top-header .exec-top-right {
+  gap: 10px;
+}
+#app-main-shell.is-settlement .settle-pill {
+  gap: 8px;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: #fafafb;
+  box-shadow: var(--glass-lift);
+  color: #171717;
+  font: 500 13px Inter, sans-serif;
+}
+#app-main-shell.is-settlement .settle-calendar {
+  width: 14px;
+  height: 14px;
+  color: #171717;
+}
+#app-main-shell.is-settlement .settle-pill b {
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  background: rgba(0, 0, 0, 0.08);
+  box-shadow: none;
+  color: #171717;
+  font: 500 12px/19px Inter, sans-serif;
+}
+#app-main-shell.is-settlement .settle-pill.is-on {
+  background: #171717;
+  color: #ffffff;
+}
+#app-main-shell.is-settlement .settle-pill.is-on b {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+#app-main-shell.is-settlement .settle-pill.is-on::after {
+  opacity: 0.12;
+}
+#app-main-shell.is-settlement .settle-drop .drop-menu {
+  padding: 5px;
+  border-radius: 12px;
+  box-shadow: 0 0 1px rgba(0, 0, 0, 0.35), 0 12px 32px -6px rgba(0, 0, 0, 0.2);
+}
+#app-main-shell.is-settlement .drop-menu button {
+  border-radius: 8px;
+  color: #171717;
+  font: 400 13px Inter, sans-serif;
+}
+#app-main-shell.is-settlement .drop-menu button:is(:hover, [aria-pressed="true"]) {
+  background: #f3f3f3;
+}
+#app-main-shell.is-settlement .drop-menu button[aria-pressed="true"] {
+  font-weight: 600;
+}
+#app-main-shell.is-settlement .drop-menu small {
+  color: #6b6b6b;
+  font-weight: 400;
+}
+#app-main-shell.is-settlement #settle-list .settle-search {
+  order: 0;
+  margin: 0;
+  box-shadow: none;
+}
+#settle-list .settle-search svg {
+  color: #6b6b6b;
+}
+/* Not settled, View and Filter stand at the right, also when Not settled is not there */
+#settle-list .settle-search {
+  margin-right: auto !important;
+}
+#settle-list .view-menu {
+  margin-left: 0;
+}
+@media (max-width: 560px) {
+  #settle-list .shop-overview-header > :is(.settle-drop, .shop-filter) {
+    flex: 1 1 auto;
+  }
+  #settle-list :is(.settle-pill, .shop-filter-toggle) {
+    justify-content: center;
+    width: 100%;
+    padding-inline: 10px;
+  }
+  #settlement-unsettled .drop-menu {
+    right: auto;
+    left: 0;
+  }
+}
+#settlement-unsettled .drop-menu {
+  right: 0;
+  left: auto;
+}
+
+#settlement-rows .settle-row {
+  color: #171717;
+  font-family: Inter, sans-serif;
+}
+#settlement-rows .settle-row strong {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#settlement-rows .settle-row small {
+  color: #6b6b6b;
+  font-size: 13px;
+  font-weight: 400;
+}
+#settlement-rows .settle-date {
+  color: #6b6b6b;
+  font-size: 13px;
+  font-weight: 400;
+}
+#settlement-rows .settle-amount b {
+  color: #171717;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+#settlement-rows .settle-amount small svg {
+  color: #171717;
+}
+#settlement-rows .settle-line {
+  height: 4px;
+  background: #ececee;
+}
+#settlement-rows .settle-line i {
+  min-width: 4px;
+  background: #171717;
+}
+#settlement-rows .is-shop-pays .settle-line i {
+  background: repeating-linear-gradient(90deg, #171717 0 5px, transparent 5px 9px);
+}
+#settlement-rows .is-settled .settle-line i {
+  background: #bdbdc1;
+}
+#settlement-rows .is-settled .settle-amount b {
+  color: #7a7a7a;
+}
+/* The shops as a list */
+#settlement-rows .is-settle,
+#settlement-rows[data-shop-view="list"] .settle-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.3fr) 90px minmax(120px, 1.6fr) 150px 15px;
+  gap: 20px;
+  align-items: center;
+  width: 100%;
+  margin: 0;
+  padding: 0 4px;
+}
+#settlement-rows .is-settle {
+  height: 32px;
+  color: #6b6b6b;
+  font: 400 12px Inter, sans-serif;
+}
+#settlement-rows .is-settle .is-money {
+  text-align: right;
+}
+#settlement-rows[data-shop-view="list"] .settle-row {
+  min-height: 50px;
+  padding-block: 5px;
+  border-top: 1px solid #ededed;
+  border-radius: 0;
+}
+#settlement-rows[data-shop-view="list"] .settle-row:hover {
+  background: #f7f7f7;
+}
+#settlement-rows[data-shop-view="list"] .settle-amount b {
+  font-size: 14px;
+}
+#settlement-rows[data-shop-view="list"] .settle-row small {
+  font-size: 12px;
+}
+/* The shop window */
+#settlement-modal .modal-backdrop {
+  background: rgba(20, 28, 40, 0.42);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+#settlement-modal .eb-win-close {
+  width: 36px;
+  height: 36px;
+  background: #fafafb;
+  box-shadow: 0 6px 12px -6px rgba(0, 0, 0, 0.4);
+  color: #171717;
+}
+#settlement-modal .eb-win-close::after {
+  background: var(--glass-button) !important;
+  box-shadow: var(--glass-rim) !important;
+}
+#settlement-modal #btn-settlement-paid {
+  height: 42px;
+  border-radius: 12px;
+  background: #171717;
+  font: 500 14px Inter, sans-serif;
+}
+#settlement-modal #btn-settlement-paid:disabled {
+  background: #e4e4e6;
+  color: #5c5c60;
+}
+#settlement-modal #btn-settlement-paid:disabled::after {
+  opacity: 0;
+}
+#settlement-modal .settle-repair,
+#settlement-modal .settle-repair label {
+  color: #171717;
+  font: 500 14px Inter, sans-serif;
+}
+#settlement-modal .settle-input {
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid #d9d9dc;
+  border-radius: 10px;
+  background: #ffffff;
+  font: 500 14px Inter, sans-serif;
+}
+#settlement-modal .settle-input input {
+  border: 0;
+  color: #171717;
+  font: 500 14px Inter, sans-serif;
+}
+#settlement-modal .settle-input:focus-within {
+  border-color: #171717;
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.08);
+}
+#app-main-shell.is-settlement .exec-top-right {
+  flex: none;
+  margin-left: auto;
+}
+#app-main-shell.is-settlement :is(.settle-pill:not(.is-on), .vacate-notice-btn)::after {
+  background: var(--glass-button) !important;
+  box-shadow: var(--glass-rim) !important;
+}
+
+/* The month in one big amount and one line */
+.slip-sum {
+  padding-top: 4px;
+  color: #171717;
+  font-family: Inter, sans-serif;
+}
+.slip-sum > p {
+  margin: 0;
+  color: #6b6b6b;
+  font-size: 14px;
+}
+.slip-sum > b {
+  display: block;
+  font-size: 44px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.18;
+}
+.slip-flow {
+  display: flex;
+  gap: 5px;
+  margin-top: 10px;
+}
+.slip-flow > div {
+  flex: 1 1 0;
+  min-width: 118px;
+}
+.slip-flow i {
+  display: block;
+  height: 32px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #5a5a5f, #1b1b1d 48%, #050505);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 8px 12px -8px rgba(0, 0, 0, 0.6);
+}
+.slip-flow .is-done i {
+  background: linear-gradient(180deg, #f7f7f8, #cfcfd3 55%, #bdbdc2);
+  box-shadow: inset 0 1px 0 #ffffff, 0 6px 10px -8px rgba(0, 0, 0, 0.5);
+}
+.slip-flow .is-in i {
+  background: repeating-linear-gradient(115deg, #171717 0 2px, #ffffff 2px 8px);
+  box-shadow: inset 0 0 0 1.5px #171717;
+}
+.slip-flow .is-in.is-done i {
+  background: repeating-linear-gradient(115deg, #b9b9be 0 2px, #ffffff 2px 8px);
+  box-shadow: inset 0 0 0 1.5px #b9b9be;
+}
+.slip-flow .is-empty i {
+  background: #ececee;
+  box-shadow: none;
+}
+.slip-flow span {
+  display: block;
+  min-height: 38px;
+  margin-top: 7px;
+  color: #6b6b6b;
+  font-size: 13px;
+}
+.slip-flow span b {
+  display: block;
+  color: #171717;
+  font-size: 15px;
+  font-weight: 600;
+}
+#settle-list {
+  margin-top: 12px;
+}
+
+/* Each shop is a slip; the lower part is torn off when it is paid */
+#settlement-rows[data-shop-view="cards"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 25px 18px;
+  padding: 4px 0 8px;
+}
+#settlement-rows .settle-row.slip {
+  position: relative;
+  display: block;
+  height: 176px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  box-shadow: none;
+  filter: drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.5)) drop-shadow(0 9px 9px rgba(0, 0, 0, 0.13));
+  transition: transform 0.25s, filter 0.25s;
+}
+#settlement-rows .settle-row.slip:hover {
+  background: none;
+  filter: drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.6)) drop-shadow(0 14px 13px rgba(0, 0, 0, 0.18));
+  transform: translateY(-2px);
+}
+#settlement-rows .slip:focus-visible {
+  outline: 2px solid #7c7c7c;
+  outline-offset: 3px;
+}
+.slip-up,
+.slip-down {
+  position: relative;
+  box-sizing: border-box;
+  height: 88px;
+  background: #ffffff;
+}
+.slip-up {
+  display: flex;
+  gap: 13px;
+  padding: 14px 16px 0;
+  border-radius: 14px 14px 0 0;
+  -webkit-mask: radial-gradient(circle 9px at 0 100%, transparent 97%, #000) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle 9px at 100% 100%, transparent 97%, #000) 100% 0 / 51% 100% no-repeat;
+  mask: radial-gradient(circle 9px at 0 100%, transparent 97%, #000) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle 9px at 100% 100%, transparent 97%, #000) 100% 0 / 51% 100% no-repeat;
+}
+.slip-down {
+  display: block;
+  padding: 13px 16px 0;
+  border-radius: 0 0 14px 14px;
+  background: linear-gradient(180deg, #ffffff, #f4f4f5);
+  -webkit-mask: radial-gradient(circle 9px at 0 0, transparent 97%, #000) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle 9px at 100% 0, transparent 97%, #000) 100% 0 / 51% 100% no-repeat;
+  mask: radial-gradient(circle 9px at 0 0, transparent 97%, #000) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle 9px at 100% 0, transparent 97%, #000) 100% 0 / 51% 100% no-repeat;
+}
+.slip-down::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 14px;
+  left: 14px;
+  border-top: 2px dotted #c4c4c8;
+}
+.slip-day {
+  flex: none;
+  width: 50px;
+  height: 58px;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px #dedee1;
+  overflow: hidden;
+  text-align: center;
+}
+#settlement-rows .slip .slip-day small {
+  background: #171717;
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.slip-day b {
+  font-size: 23px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 39px;
+}
+.slip-name {
+  min-width: 0;
+  padding-top: 8px;
+}
+#settlement-rows .slip .slip-name strong {
+  font-size: 15px;
+}
+.slip-down .dash-money {
+  display: block;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.35;
+}
+#settlement-rows .is-settled :is(strong, b) {
+  color: #74747a;
+}
+#settlement-rows .slip.is-settled .slip-day small {
+  background: #8d8d92;
+}
+#settlement-rows .is-settled .slip-up {
+  background: #fbfbfb;
+}
+#settlement-rows .is-settled .slip-down {
+  transform: translate(5px, 8px) rotate(2deg);
+  transform-origin: 0 0;
+}
+.slip-stamp {
+  position: absolute;
+  top: 17px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 54px;
+  height: 54px;
+  border: 2px solid #16a34a;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 3px #f8f8f9, inset 0 0 0 4px #6cc78d;
+  color: #16a34a;
+  transform: rotate(-14deg);
+}
+#settlement-rows .is-settled .settle-amount small svg {
+  color: #16a34a;
+}
+.slip-stamp.hidden {
+  display: none;
+}
+.slip-stamp svg {
+  width: 25px;
+  height: 25px;
+}
+/* Right after "Mark as paid back": the slip tears and gets its stamp */
+@keyframes slip-tear {
+  from {
+    transform: none;
+  }
+  45% {
+    transform: translate(9px, 15px) rotate(4.5deg);
+  }
+}
+@keyframes slip-stamp {
+  from {
+    opacity: 0;
+    transform: rotate(-30deg) scale(2);
+  }
+}
+#settlement-rows .is-tearing .slip-down {
+  animation: slip-tear 0.6s 0.35s cubic-bezier(0.3, 0.7, 0.3, 1) backwards;
+}
+#settlement-rows .is-tearing .slip-stamp {
+  animation: slip-stamp 0.28s 0.95s ease-in backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  #settlement-rows .is-tearing :is(.slip-down, .slip-stamp) {
+    animation: none;
+  }
+}
+/* The black light under the mouse follows the shape of the slip */
+.slip > .spot-edge {
+  display: none;
+}
+.slip > .spot {
+  -webkit-mask: radial-gradient(circle 9px at 0 50%, transparent 97%, #000) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle 9px at 100% 50%, transparent 97%, #000) 100% 0 / 51% 100% no-repeat;
+  mask: radial-gradient(circle 9px at 0 50%, transparent 97%, #000) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle 9px at 100% 50%, transparent 97%, #000) 100% 0 / 51% 100% no-repeat;
+}
+.slip.is-settled > .spot {
+  bottom: auto;
+  height: 88px;
+}
+
+/* The opened slip */
+#settlement-modal .settle-win {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 470px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border-radius: 18px;
+  background: none;
+  box-shadow: none;
+  color: #171717;
+  font: 400 14px/1.45 Inter, sans-serif;
+  filter: drop-shadow(0 26px 34px rgba(10, 15, 25, 0.42));
+  overflow: visible;
+  animation: none;
+}
+#settlement-modal .settle-win .eb-win-close {
+  z-index: 2;
+  top: 22px;
+  right: 24px;
+}
+.slip-win-up {
+  flex: 0 1 auto;
+  min-height: 0;
+  padding: 24px 30px 20px;
+  border-radius: 18px 18px 0 0;
+  background: #ffffff;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  -webkit-mask: radial-gradient(circle 13px at 0 100%, transparent 97%, #000) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle 13px at 100% 100%, transparent 97%, #000) 100% 0 / 51% 100% no-repeat;
+  mask: radial-gradient(circle 13px at 0 100%, transparent 97%, #000) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle 13px at 100% 100%, transparent 97%, #000) 100% 0 / 51% 100% no-repeat;
+}
+.slip-win-down {
+  position: relative;
+  flex: none;
+  margin-top: -1px;
+  padding: 18px 30px 30px;
+  background: linear-gradient(180deg, #ffffff, #f3f3f4);
+  -webkit-mask: radial-gradient(circle 13px at 0 0, transparent 97%, #000) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle 13px at 100% 0, transparent 97%, #000) 100% 0 / 51% 100% no-repeat;
+  mask: radial-gradient(circle 13px at 0 0, transparent 97%, #000) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle 13px at 100% 0, transparent 97%, #000) 100% 0 / 51% 100% no-repeat;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 96.15% calc(100% - 9px), 92.31% 100%, 88.46% calc(100% - 9px), 84.62% 100%, 80.77% calc(100% - 9px), 76.92% 100%, 73.08% calc(100% - 9px), 69.23% 100%, 65.38% calc(100% - 9px), 61.54% 100%, 57.69% calc(100% - 9px), 53.85% 100%, 50% calc(100% - 9px), 46.15% 100%, 42.31% calc(100% - 9px), 38.46% 100%, 34.62% calc(100% - 9px), 30.77% 100%, 26.92% calc(100% - 9px), 23.08% 100%, 19.23% calc(100% - 9px), 15.38% 100%, 11.54% calc(100% - 9px), 7.69% 100%, 3.85% calc(100% - 9px), 0% 100%);
+}
+.slip-win-down::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 22px;
+  left: 22px;
+  border-top: 2.5px dotted #bdbdc2;
+}
+#settlement-modal .settle-win h3 {
+  padding-right: 48px;
+  color: #171717;
+  font: 600 22px/1.25 Inter, sans-serif;
+  letter-spacing: 0;
+}
+#settlement-modal .settle-win p {
+  margin: 3px 0 0;
+  color: #6b6b6b;
+  font: 400 14px/1.45 Inter, sans-serif;
+}
+#settlement-modal .slip-win-up > p {
+  padding-right: 48px;
+}
+.slip-win-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 14px;
+  font-size: 15px;
+}
+.slip-win-line small {
+  margin-left: 8px;
+  color: #6b6b6b;
+  font-size: 13px;
+}
+.slip-win-line b {
+  font-size: 20px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#settlement-lines {
+  margin: 5px 0 0;
+}
+#settlement-lines div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 3px 0;
+  font-size: 13.5px;
+}
+#settlement-lines dt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #6b6b6b;
+}
+#settlement-lines dt svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: #171717;
+}
+#settlement-lines dd {
+  margin: 0;
+  font-weight: 500;
+  text-align: right;
+}
+#settlement-modal .settle-repair small {
+  display: block;
+  color: #6b6b6b;
+  font: 400 13px/1.4 Inter, sans-serif;
+}
+#settlement-modal .settle-repair b {
+  font-size: 20px;
+  font-weight: 600;
+}
+.slip-win-down span {
+  font-size: 14px;
+}
+.slip-win-down .dash-money {
+  display: block;
+  font-size: 40px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.25;
+}
+#settlement-modal #btn-settlement-paid {
+  display: block;
+  width: 100%;
+  height: 46px;
+  margin-top: 10px;
+}
+#settlement-modal #btn-settlement-paid.hidden {
+  display: none;
+}
+#settlement-modal .slip-win-down p {
+  margin-top: 8px;
+  font-size: 13px;
+  text-align: center;
+}
+#settlement-modal .slip-win-down .hidden + p {
+  text-align: left;
+}
+.slip-win-down .slip-stamp {
+  top: 26px;
+  right: 30px;
+  width: 64px;
+  height: 64px;
+}
+@media (max-width: 1180px) {
+  #settlement-rows[data-shop-view="cards"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 900px) {
+  #settlement-rows[data-shop-view="cards"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  #settlement-rows[data-shop-view="cards"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .slip-sum > b {
+    font-size: 36px;
+  }
+  .slip-flow > div {
+    min-width: 84px;
+  }
+  .slip-win-up,
+  .slip-win-down {
+    padding-inline: 22px;
+  }
+}
+@media (max-width: 768px) {
+  #settlement-rows .is-settle {
+    display: none;
+  }
+  #settlement-rows[data-shop-view="list"] .settle-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 12px;
+  }
+  #settlement-rows[data-shop-view="list"] :is(.settle-line, .settle-row > svg) {
+    display: none;
+  }
+}
+#settlement-stay {
+  display: block;
+  margin: 1px 0 0;
+}
+#settlement-stay:empty {
+  display: none;
+}
+#settlement-modal #btn-settlement-paid:not(:disabled) {
+  background: linear-gradient(170deg, #55555a, #171717 45%, #0c0c0c);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+@media (max-width: 560px) {
+  #settlement-modal .settle-win {
+    max-width: calc(100vw - 32px);
+  }
+}
+/* The bell: the shops that leave this month, in the same black and white */
+#app-main-shell.is-settlement ~ #vacate-notice-drawer .notice-drawer-backdrop {
+  background: rgba(20, 28, 40, 0.42);
+}
+#app-main-shell.is-settlement ~ #vacate-notice-drawer .notice-drawer-panel {
+  background: #f5f5f6;
+}
+#app-main-shell.is-settlement ~ #vacate-notice-drawer .notice-shop {
+  box-shadow: 0 0 0 1px #ededed;
+}
+#app-main-shell.is-settlement ~ #vacate-notice-drawer .notice-shop:hover {
+  background: #fafafa;
+}
+#app-main-shell.is-settlement ~ #vacate-notice-drawer .notice-shop > b {
+  background: #171717;
+  box-shadow: none;
+  color: #ffffff;
 }

@@ -323,7 +323,7 @@ window.cftMotion = (() => {
   // --- Spotlight: a soft light follows the mouse on the card under it ---
   const LIT_CARDS =
     ".dash-box, .dash-shop-card, .shop-card-plain, .dash-row, .shop-tile, .eb-dial-card, .collect-card, .bill-card, .settle-row, .shop-line, " +
-    "#history-rows tr[data-card], #enquiry-rows > button, #approval-list button, .money-row:not(.money-row-head), .access-user:not(.is-head), [data-spotlight]";
+    "#history-rows tr[data-card], #enquiry-rows > button, #approval-list button, #enquiry-shops .eq-slot, .eq-pick > button, .money-row:not(.money-row-head), .access-user:not(.is-head), [data-spotlight]";
   let litCard = null;
 
   // A table row can only hold cells, so there the light lies in the first cell and still covers the whole row.
@@ -360,11 +360,10 @@ window.cftMotion = (() => {
   });
   document.documentElement.addEventListener("pointerleave", dimCard);
 
-  // --- Expanding card: the clicked card grows into its window, and goes back when the window closes ---
+  // --- Expanding card: the clicked card grows into its window ---
   const GROWING =
-    ".shop-tile, .eb-dial-card, .collect-card, .bill-card, .dash-shop-card, .dash-row, .settle-row, .shop-line, #tab-enquiries tbody tr, .money-row, [data-open-enquiry], .plus-action";
+    ".shop-tile, .eb-dial-card, .collect-card, .bill-card, .dash-shop-card, .dash-row, .settle-row, .shop-line, #tab-enquiries tbody tr, .money-row, [data-open-enquiry], #enquiry-shops .eq-slot, .plus-action";
   const GROW_MS = 480;
-  const SHRINK_MS = 380;
   let clicked = null;
   const openWindows = new Map();
 
@@ -437,7 +436,12 @@ window.cftMotion = (() => {
     const radius = getComputedStyle(panel).borderRadius;
     const cardRadius = source.tagName === "TR" ? "8px" : getComputedStyle(source).borderRadius;
     const isCard = !source.matches(".plus-action, tr");
-    const entry = { source, isCard, radius, cardRadius, animations: [], display: getComputedStyle(win).display };
+    const entry = { animations: [], display: getComputedStyle(win).display };
+    entry.stop = () => {
+      stopWindow(entry);
+      lowerHolder(entry);
+      source.style.visibility = "";
+    };
     const { sheet, copy, backdrop } = makeSheet(win, source, card);
     entry.sheet = sheet;
     liftHolder(entry, holderOf(win, panel), Number(sheet.style.zIndex) + 1);
@@ -468,77 +472,58 @@ window.cftMotion = (() => {
     openWindows.set(win, entry);
   }
 
-  // The list may have been drawn again while the window was open: find the same card in the new list.
-  function findSource({ source }) {
-    if (source.isConnected) return source;
-    const key = ["data-shop-id", "data-quick-shop-id", "data-collect-shop", "data-settlement", "data-money-row", "data-open-enquiry"].find((name) =>
-      source.hasAttribute(name)
-    );
-    if (!key) return null;
-    const kind = source.classList[0] ? `.${source.classList[0]}` : "";
-    return document.querySelector(`${kind}[${key}="${CSS.escape(source.getAttribute(key))}"]`);
-  }
-
-  function shrinkWindow(win, entry) {
-    const { isCard, radius, cardRadius, display } = entry;
-    stopWindow(entry);
-    lowerHolder(entry);
-    entry.source.style.visibility = "";
-    openWindows.delete(win);
-    const source = findSource(entry);
-    const panel = getPanel(win);
-    const card = source?.getBoundingClientRect();
-    const isOnScreen = card?.width && card.bottom > 0 && card.top < innerHeight;
-    if (!isCard || !isOnScreen || entry.isGone) return;
-
-    // The window is already closed for the app; it only stays visible until it has shrunk.
-    win.style.setProperty("display", display, "important");
-    win.style.pointerEvents = "none";
-    const box = panel.getBoundingClientRect();
-    const { sheet, copy, backdrop } = makeSheet(win, source, card);
-    entry.sheet = sheet;
-    liftHolder(entry, holderOf(win, panel), Number(sheet.style.zIndex) + 1);
-    source.style.visibility = "hidden";
-    const timing = { duration: SHRINK_MS, easing: GLIDE, fill: "both" };
-    const play = (el, frames, options = timing) => entry.animations.push(el.animate(frames, options));
-    play(sheet, [
-      { ...boxOf(box), borderRadius: radius },
-      { ...boxOf(card), borderRadius: cardRadius },
-    ]);
-    if (copy) play(copy, [{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1, offset: 0.75 }, { opacity: 1 }], { duration: SHRINK_MS, fill: "both" });
-    play(panel, [{ clipPath: `inset(0px 0px 0px 0px round ${radius})` }, { clipPath: insetOf(card, box, cardRadius) }]);
-    play(panel, [{ opacity: 1 }, { opacity: 0, offset: 0.45 }, { opacity: 0 }], { duration: SHRINK_MS, fill: "both" });
-    [...entry.holder.children]
-      .filter((el) => el !== panel && entry.holder !== panel)
-      .forEach((el) => play(el, [{ opacity: 1 }, { opacity: 0 }], { duration: 110, fill: "both" }));
-    if (backdrop) play(backdrop, [{ opacity: 1 }, { opacity: 0 }], { duration: SHRINK_MS, fill: "both" });
-
-    entry.finish = () => {
-      stopWindow(entry);
-      lowerHolder(entry);
-      win.style.removeProperty("display");
-      win.style.pointerEvents = "";
-      source.style.visibility = "";
-      closingWindows.delete(win);
-    };
-    closingWindows.set(win, entry);
-    entry.timer = setTimeout(entry.finish, SHRINK_MS + 10);
-  }
+  // --- Closing: every window goes straight down and out of the screen, like the Undo bar ---
+  const DROP = { duration: 300, easing: "cubic-bezier(0.45, 0, 0.75, 0.5)", fill: "both" };
+  // Short questions on top of a window just disappear.
+  const QUESTIONS = '[class*="modal--"], .bill-save-modal, #bill-delete-modal';
   const closingWindows = new Map();
 
-  // --- Zoom: a window marked with data-open="zoom" moves as one finished picture out of the clicked card and back into it.
-  // Only transform and opacity change, so the browser does not have to draw the window again for every frame.
-  const ZOOM_IN = { duration: 440, easing: "cubic-bezier(0.3, 0.1, 0.1, 1)", fill: "both" };
-  const ZOOM_OUT = { duration: 340, easing: "cubic-bezier(0.4, 0, 0.15, 1)", fill: "both" };
-  const isZoom = (win) => win.dataset.open === "zoom";
-
-  function zoomWindow(win, source, isOpening) {
+  // On a phone the buttons are fixed to the screen, so there they do not travel with the window.
+  function getMover(win) {
     const panel = getPanel(win);
     const holder = holderOf(win, panel);
-    // On a phone the buttons are fixed to the screen, so there they do not travel with the window.
     const beside = holder === panel ? [] : [...holder.children].filter((el) => el !== panel);
     const isApart = beside.some((el) => getComputedStyle(el).position === "fixed");
-    const mover = isApart ? panel : holder;
+    return { panel, mover: isApart ? panel : holder, beside: isApart ? beside : [] };
+  }
+
+  function dropWindow(win, entry) {
+    entry.stop();
+    openWindows.delete(win);
+    if (entry.isGone) return;
+    // The window is already closed for the app; it only stays visible until it has left the screen.
+    win.style.setProperty("display", entry.display, "important");
+    win.style.overflow = "hidden";
+    win.style.pointerEvents = "none";
+    const { panel, mover, beside } = getMover(win);
+    panel.style.animation = "none";
+    const { top } = mover.getBoundingClientRect();
+    const fade = (el, duration) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration, easing: "ease-in-out", fill: "both" });
+    const animations = [
+      mover.animate([{ translate: "0px 0px", scale: 1 }, { translate: `0px ${Math.ceil(innerHeight - top + 40)}px`, scale: 0.92 }], DROP),
+      ...beside.map((el) => fade(el, 110)),
+    ];
+    const backdrop = win.querySelector(".modal-backdrop");
+    if (backdrop) animations.push(fade(backdrop, 280));
+    const finish = () => {
+      clearTimeout(timer);
+      // Hidden first, so that nothing flashes when the animations end.
+      ["display", "overflow", "pointer-events"].forEach((name) => win.style.removeProperty(name));
+      animations.forEach((animation) => animation.cancel());
+      panel.style.animation = "";
+      closingWindows.delete(win);
+    };
+    const timer = setTimeout(finish, DROP.duration);
+    closingWindows.set(win, { finish });
+  }
+
+  // --- Zoom: a window marked with data-open="zoom" moves as one finished picture out of the clicked card.
+  // Only transform and opacity change, so the browser does not have to draw the window again for every frame.
+  const ZOOM_IN = { duration: 440, easing: "cubic-bezier(0.3, 0.1, 0.1, 1)", fill: "both" };
+  const isZoom = (win) => win.dataset.open === "zoom";
+
+  function zoomIn(win, source) {
+    const { panel, mover, beside } = getMover(win);
     const box = panel.getBoundingClientRect();
     const whole = mover.getBoundingClientRect();
     const card = source?.getBoundingClientRect();
@@ -548,50 +533,25 @@ window.cftMotion = (() => {
     const [cardX, cardY] = isOnScreen ? middle(card) : [x, y];
     const small = isOnScreen ? Math.min(0.9, card.width / box.width) : 0.94;
     mover.style.transformOrigin = `${x - whole.left}px ${y - whole.top}px`;
-    const away = { transform: `translate(${cardX - x}px, ${cardY - y}px) scale(${small})` };
-    const home = { transform: "translate(0px, 0px) scale(1)" };
-    const timing = isOpening ? ZOOM_IN : ZOOM_OUT;
     const fade = (el, duration, delay = 0) =>
-      el.animate([{ opacity: isOpening ? 0 : 1 }, { opacity: isOpening ? 1 : 0 }], { duration, delay, easing: "ease-in-out", fill: "both" });
+      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration, delay, easing: "ease-in-out", fill: "both" });
     const backdrop = win.querySelector(".modal-backdrop");
     const animations = [
-      mover.animate(isOpening ? [away, home] : [home, away], timing),
-      isOpening ? fade(mover, 120) : fade(mover, 130, 150),
+      mover.animate(
+        [{ transform: `translate(${cardX - x}px, ${cardY - y}px) scale(${small})` }, { transform: "translate(0px, 0px) scale(1)" }],
+        ZOOM_IN
+      ),
+      fade(mover, 120),
+      ...beside.map((el) => fade(el, 180, 220)),
     ];
-    if (backdrop) animations.push(fade(backdrop, isOpening ? 300 : 280));
-    if (isApart) beside.forEach((el) => animations.push(isOpening ? fade(el, 180, 220) : fade(el, 110)));
-    return { animations, mover, duration: timing.duration };
-  }
-
-  function stopZoom(entry) {
-    clearTimeout(entry.timer);
-    entry.animations.forEach((animation) => animation.cancel());
-    entry.mover.style.transformOrigin = "";
-  }
-
-  function zoomIn(win, source) {
-    const entry = { source, ...zoomWindow(win, source, true) };
-    entry.timer = setTimeout(() => stopZoom(entry), entry.duration + 40);
-    openWindows.set(win, entry);
-  }
-
-  function zoomOut(win, entry) {
-    stopZoom(entry);
-    openWindows.delete(win);
-    if (entry.isGone) return;
-    // The window is already closed for the app; it only stays visible until it is back in its card.
-    win.style.setProperty("display", "grid", "important");
-    win.style.pointerEvents = "none";
-    const closing = zoomWindow(win, entry.source && findSource(entry), false);
-    closing.finish = () => {
-      // Hidden first, so that nothing flashes when the animations end.
-      win.style.removeProperty("display");
-      win.style.pointerEvents = "";
-      stopZoom(closing);
-      closingWindows.delete(win);
+    if (backdrop) animations.push(fade(backdrop, 300));
+    const stop = () => {
+      clearTimeout(timer);
+      animations.forEach((animation) => animation.cancel());
+      mover.style.transformOrigin = "";
     };
-    closing.timer = setTimeout(closing.finish, closing.duration);
-    closingWindows.set(win, closing);
+    const timer = setTimeout(stop, ZOOM_IN.duration + 40);
+    openWindows.set(win, { stop, display: getComputedStyle(win).display });
   }
 
   // Called by openModal and closeModal. The work waits until the click is done, when the window has its content.
@@ -599,24 +559,20 @@ window.cftMotion = (() => {
     closingWindows.get(win)?.finish();
     const from = clicked && Date.now() - clicked.at < 5000 && clicked.el.isConnected ? clicked.el : null;
     clicked = null;
-    if (isZoom(win)) {
-      queueMicrotask(() => {
-        if (!win.classList.contains("hidden") && !openWindows.has(win)) zoomIn(win, from);
-      });
-      return;
-    }
-    if (!from) return;
     queueMicrotask(() => {
-      if (!win.classList.contains("hidden") && !openWindows.has(win)) growWindow(win, from);
+      if (win.classList.contains("hidden") || openWindows.has(win)) return;
+      if (isZoom(win)) zoomIn(win, from);
+      else if (from) growWindow(win, from);
+      if (!openWindows.has(win) && !win.matches(QUESTIONS)) openWindows.set(win, { stop() {}, display: getComputedStyle(win).display });
     });
   }
   function windowClosed(win) {
     const entry = openWindows.get(win);
     if (!entry) return;
-    // A window that fell into the dustbin has nothing left to shrink.
+    // A window that fell into the dustbin has nothing left to move.
     entry.isGone = getPanel(win).style.visibility === "hidden";
     queueMicrotask(() => {
-      if (openWindows.get(win) === entry && win.classList.contains("hidden")) (isZoom(win) ? zoomOut : shrinkWindow)(win, entry);
+      if (openWindows.get(win) === entry && win.classList.contains("hidden")) dropWindow(win, entry);
     });
   }
 

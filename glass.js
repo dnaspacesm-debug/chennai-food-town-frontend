@@ -225,7 +225,7 @@
       place(true);
       changes.takeRecords();
     });
-    changes.observe(group, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "aria-pressed"] });
+    changes.observe(group, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "aria-pressed", "aria-selected"] });
     // Shown for the first time, or another size.
     new ResizeObserver(() => {
       place(false);
@@ -238,5 +238,8 @@
   );
   document.querySelectorAll(".desk-seg").forEach((group) =>
     glassDrop(group, '[aria-pressed="true"]', { room: 1, least: 24, lens: { radius: 12, bezel: 9, strength: 12 } })
+  );
+  document.querySelectorAll(".eq-seg").forEach((group) =>
+    glassDrop(group, '[aria-pressed="true"], [aria-selected="true"]', { room: 1, least: 28, lens: { radius: 15, bezel: 11, strength: 14 } })
   );
 })();

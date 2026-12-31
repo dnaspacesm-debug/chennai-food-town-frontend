@@ -849,7 +849,8 @@
     if (pendingDelete) e.preventDefault();
   });
 
-  function confirmAction(message, title = "Confirm Action", confirmText = "Confirm") {
+  // `art` is a drawing in the place of the tick.
+  function confirmAction(message, title = "Confirm Action", confirmText = "Confirm", art = "") {
     if (_pendingGlobalConfirmResolve) {
       _pendingGlobalConfirmResolve(false);
       _pendingGlobalConfirmResolve = null;
@@ -860,6 +861,9 @@
     if (titleEl) titleEl.textContent = title;
     if (msgEl) msgEl.textContent = message;
     if (okBtn) okBtn.textContent = confirmText;
+    const artEl = document.getElementById("global-confirm-art");
+    artEl.innerHTML = art;
+    artEl.closest(".modal").classList.toggle("has-art", Boolean(art));
 
     openModal("global-confirm-modal");
     return new Promise((resolve) => {
@@ -1042,10 +1046,10 @@
         if (mainShell) {
           mainShell.classList.remove("sidebar-mobile-open");
           // Monthly Bills has the look of the Dashboard.
-          mainShell.classList.toggle("is-dashboard", ["overview", "billing", "eb", "collections"].includes(target));
-          mainShell.classList.toggle("is-billing", ["billing", "eb", "collections"].includes(target));
-          mainShell.classList.toggle("is-shops", target === "shops");
-          mainShell.classList.toggle("is-enquiries", ["enquiries", "shop-history"].includes(target));
+          mainShell.classList.toggle("is-dashboard", ["overview", "billing", "eb", "collections", "shops", "settlement", "enquiries"].includes(target));
+          mainShell.classList.toggle("is-billing", ["billing", "eb", "collections", "shops", "settlement", "enquiries"].includes(target));
+          mainShell.classList.toggle("is-enquiries", target === "shop-history");
+          mainShell.classList.toggle("is-enquiry-page", target === "enquiries");
           mainShell.classList.toggle("is-access", target === "access");
           mainShell.classList.toggle("is-settlement", target === "settlement");
           renderBranch();
@@ -2128,19 +2132,23 @@
           "Confirm"
         );
         if (!ok) return;
+        const missingBill = missingBills.find((bill) => bill.id === billId);
+        showMaintenanceSaving(missingBill, val);
         try {
           await apiRequest(`${API_BASE}/bills/${encodeURIComponent(billId)}`, {
             method: "PATCH",
-            branch: missingBills.find((bill) => bill.id === billId)?.branch?.id,
+            showLoader: false,
+            branch: missingBill.branch?.id,
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ maintenance: val }),
           });
-          showToast("Maintenance updated and bill recalculated.");
-          await loadBills();
+          window.cftSaving.done();
+          await loadBills({ showLoader: false });
           renderOverview();
           maybeOpenMaintenanceModal();
           loadAuditLogs("overview", 1);
         } catch (err) {
+          window.cftSaving.fail();
           showToast(err.message, "error");
         }
       });
@@ -2701,8 +2709,9 @@
     eb: { start: "cards", render: () => renderAllEbSummaryTable() },
     collections: { start: "cards", render: () => renderCollectShops() },
     shops: { start: "cards", render: () => renderShopsCards() },
-    settlement: { start: "list", render: () => renderSettlements() },
+    settlement: { start: "cards", render: () => renderSettlements() },
     "shop-history": { start: "list", render: () => renderShopHistory() },
+    enquiries: { start: "cards", render: () => showEnquiryView() },
   };
   const getViewKey = (page) => SHOP_VIEWS[page].key || `cft_view_${page}`;
 
@@ -3709,6 +3718,7 @@
     const vacatedCount = state.shops.filter(isShopVacated).length;
     document.getElementById("shops-active-count").textContent = state.shops.length - vacatedCount;
     document.getElementById("shops-vacated-count").textContent = vacatedCount;
+    document.getElementById("shops-active-text").textContent = `of ${state.shops.length} shops`;
 
     clearTimeout(newDataExpiryTimer);
     newDataExpiryTimer = null;
@@ -3717,7 +3727,7 @@
     const pageCount = Math.max(1, Math.ceil(matching.length / SHOPS_PER_PAGE));
     state.shopPage = Math.max(1, Math.min(state.shopPage || 1, pageCount));
     const pageStart = (state.shopPage - 1) * SHOPS_PER_PAGE;
-    renderShopPager("shops-pager", state.shopPage, matching.length, state.shopStatusFilters);
+    renderRoundPager("shops-pager", state.shopPage, SHOPS_PER_PAGE, matching.length);
     syncShopSelectionUI();
 
     const grid = document.getElementById("shops-card-grid");
@@ -3749,14 +3759,13 @@
         const shopNums = (shop.shop_numbers || []).join(", ") || shop.shop_numbers_raw || "-";
         const marks = `${isVacated ? " is-vacated" : ""}${isSelected ? " is-selected" : ""}`;
         const attrs = `data-shop-id="${escapeHtml(shop.id)}" data-card="${escapeHtml(shop.id)}" tabindex="0" role="button" aria-label="${selecting ? `Select ${name}` : name}, ${isVacated ? "vacated" : "active"}"${selecting ? ` aria-pressed="${isSelected}"` : ""}`;
-        const picture = `<span class="shop-tile-picture" aria-hidden="true"><svg><use href="#shop-picture-${isVacated ? "closed" : "open"}"/></svg></span>`;
-        const status = `<span class="shop-tile-status"><i></i>${isVacated ? "Vacated" : "Active"}</span>${isNew ? '<span class="shop-tile-new">New</span>' : ""}`;
-        const check = selecting ? `<span class="shop-tile-check" aria-hidden="true">${ICON_CHECK_SVG}</span>` : "";
+        const status = `<span class="dash-status">${STATUS_SIGNS[isVacated ? "pending" : "paid"]}${isVacated ? "Vacated" : "Active"}</span>${isNew ? '<span class="shop-tile-new">New</span>' : ""}`;
+        const check = selecting ? `<span class="bill-tick" aria-hidden="true">${ICON_CHECK_SVG}</span>` : "";
         if (isList) {
           const rent = Number(shop.fixed_rs_licensing_fee || 0);
           return `
         <article class="shop-line is-shops${marks}" ${attrs}>
-          <span class="is-name">${picture}<span><strong title="${name}">${name}</strong><small>${escapeHtml(shopNums)}</small></span></span>
+          <span class="is-name"><span><strong class="bill-name" title="${name}">${name}</strong><small>${escapeHtml(shopNums)}</small></span></span>
           <span class="is-side is-text">${escapeHtml(shop.owner_name || "Not given")}</span>
           <span class="is-side is-text">${escapeHtml(shop.contact_number || "Not given")}</span>
           <span class="is-side is-money dash-money"${rent ? ` data-count="shop-${escapeHtml(shop.id)}-rent"` : ""}>${rent ? plainMoney(rent) : "-"}</span>
@@ -3765,14 +3774,9 @@
         </article>`;
         }
         return `
-        <article class="shop-tile${marks}" ${attrs}>
-          ${picture}
-          <div class="shop-tile-text">
-            <h3 title="${name}">${name}</h3>
-            <p>${escapeHtml(shopNums)}</p>
-            ${status}
-          </div>
-          ${check}
+        <article class="bill-card is-shop${marks}" ${attrs}>
+          <div class="is-name"><strong class="bill-name" title="${name}">${name}</strong><small>${escapeHtml(shopNums)}</small></div>
+          ${selecting ? check : status}
         </article>`;
       })
       .join("");
@@ -3918,7 +3922,7 @@
       const isNumber = el.dataset.type === "number";
       let value = shop?.[key] ?? (isNumber && key !== "default_maintenance" ? 0 : "");
       if (isView && value !== "") {
-        if (isNumber) value = Number(value).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+        if (isNumber) value = key === "revenue_share_percent" ? `${Number(value)}%` : `₹${Number(value).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
         else if (el.dataset.type === "date") value = graphDateLabel(value);
         else if (key === "owner_id_proof") value = hideIdProof(value);
       }
@@ -3953,6 +3957,7 @@
       )
       .join("")}`;
 
+    document.getElementById("shop-address-text").textContent = shop?.address || "Not given";
     shopMenu.reset(shop?.menu_highlights ?? "");
     renderShopNameWarning();
     renderAadhaarWarning(document.getElementById("shop-owner-id-proof"), shop?.owner_id_proof);
@@ -4397,9 +4402,13 @@
     document.getElementById("shop-preview-join").textContent = vacate ? graphDateLabel(joining) : "-";
     document.getElementById("shop-preview-vacate").textContent = vacate ? graphDateLabel(vacate) : "-";
     const daysLeft = shop && vacate ? getDaysUntil(vacate) : null;
+    const length = (new Date(vacate) - new Date(joining)) / 86400000;
+    document.getElementById("shop-preview-term").style.setProperty("--done", daysLeft === null ? "0%" : `${Math.min(100, Math.max(0, 100 - (100 * daysLeft) / length))}%`);
     document.getElementById("shop-preview-left").textContent =
-      daysLeft === null || daysLeft < 0
+      daysLeft === null
         ? `${SHOP_AGREEMENT_MONTHS} months`
+        : daysLeft < 0
+        ? "Vacated"
         : `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`;
   }
 
@@ -4804,7 +4813,7 @@
         .value.trim();
     }
 
-    showShopSavedPopup("saving", payload.shop_name);
+    showShopSaving(shopId, payload);
     try {
       let savedShop;
       let enquiryClosed = null;
@@ -4842,10 +4851,10 @@
           state.shops.find((s) => s.id === savedShop.id) || savedShop;
         openShopViewModal(refreshed);
       }
-      showShopSavedPopup("saved", payload.shop_name);
+      window.cftSaving.done(shopSavingRow(savedShop));
       return true;
     } catch (err) {
-      hideShopSavedPopup();
+      window.cftSaving.fail();
       showToast(err.message, "error");
       return false;
     }
@@ -5091,9 +5100,12 @@
 
   // --- The Enquiries page: Approval (who waits) and Enquiry (everything that came in, and the links) ---
   const APPROVAL_PEOPLE_PER_PAGE = 7;
-  const APPROVAL_SHOPS_PER_PAGE = 5;
+  const APPROVAL_SHOPS_PER_PAGE = 4;
+  // The last place in the street is "Any shop".
+  const STREET_SHOPS_PER_PAGE = 5;
+  const STREET_PEOPLE = 2;
   const APPROVAL_FOODS_SHOWN = 14;
-  const ENQUIRY_ROWS_PER_PAGE = 9;
+  const ENQUIRY_ROWS_PER_PAGE = 8;
   // The person who is open by itself counts as opened after this time on the screen.
   const SEEN_AFTER_MS = 2500;
   const ENQUIRY_SOURCES = [
@@ -5127,12 +5139,17 @@
       from: "all",
       status: "all",
       view: "waiting",
-      // From the bell: only the people who asked for this shop.
-      shop: "",
+      // The shop whose line is shown in the Approval tab. "" is "Any shop", null: the first shop somebody asked for.
+      shop: null,
       peoplePage: 0,
       rowPage: 1,
-      stripPage: 0,
+      streetPage: 0,
+      streetShop: null,
       tilePage: 0,
+      // "From the link" shows when each link was sent, opened and filled, until a view is chosen.
+      isLinkLog: false,
+      // A new enquiry is kept back until the saving pop-up is gone. Then its card drops in.
+      heldId: "",
       personId: "",
       // Phones show the list first, and one person after a tap.
       isPersonOpen: false,
@@ -5148,13 +5165,14 @@
   const drawn = new WeakMap();
   function draw(id, html) {
     const box = document.getElementById(id);
-    if (drawn.get(box) === html && (box.firstChild || !html)) return;
+    if (drawn.get(box) === html && (box.firstChild || !html)) return false;
     drawn.set(box, html);
     const active = box.contains(document.activeElement) ? document.activeElement : null;
     const [key, value] = Object.entries(active?.dataset || {})[0] || [];
     box.innerHTML = html;
     const attribute = key && `data-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
     if (attribute) box.querySelector(`[${attribute}="${CSS.escape(value)}"]:not(:disabled)`)?.focus({ preventScroll: true });
+    return true;
   }
 
   // Only who can approve has the Approval tab.
@@ -5191,7 +5209,7 @@
       `<fieldset><legend>${title}</legend>${options
         .map(
           ([value, label]) =>
-            `<label><input type="radio" name="${name}" value="${value}" data-${name}="${value}"${desk[name.slice(5)] === value ? " checked" : ""} /><span>${label}</span><small>${entries.filter((entry) => matches(entry, value)).length}</small></label>`
+            `<label><input type="radio" name="${name}" value="${value}" data-${name}="${value}"${desk[name.slice(5)] === value ? " checked" : ""} /><span>${label}</span><small>${entries.filter((entry) => matches(entry, value)).length}</small>${enquiryIcon('<path d="m5 12.5 4.5 4.5L19 7.5"/>')}</label>`
         )
         .join("")}</fieldset>`;
     const ofStatus = (entry, status) => !hasStatuses || hasStatus(entry, status);
@@ -5211,7 +5229,7 @@
     draw(
       id,
       chosen
-        ? `<p class="desk-chosen"><strong>${escapeHtml(chosen)}</strong><span>${count} ${count === 1 ? noun : nouns}</span><button type="button" data-desk-show-all="1">Show all</button></p>`
+        ? `<p class="eq-chosen"><strong>${escapeHtml(chosen)}</strong><span>${count} ${count === 1 ? noun : nouns}</span><button type="button" data-desk-show-all="1">Show all</button></p>`
         : ""
     );
   }
@@ -5237,22 +5255,96 @@
     renderEnquiryDetails();
   }
 
+  const isShownEnquiry = (entry) => entry.id !== desk.heldId;
+  const getWaiting = () => (state.enquiries || []).filter((e) => e.status === "waiting" && isShownEnquiry(e));
+
   function renderEnquiriesPage() {
     const tab = getDeskTab();
-    const waiting = (state.enquiries || []).filter((e) => e.status === "waiting");
+    const waiting = getWaiting();
     document.getElementById("enquiry-tabs").classList.toggle("hidden", !canApproveEnquiries());
     document.querySelectorAll("[data-desk-tab]").forEach((button) => {
       button.setAttribute("aria-selected", String(button.dataset.deskTab === tab));
       button.tabIndex = button.dataset.deskTab === tab ? 0 : -1;
     });
-    document.getElementById("desk-approval").classList.toggle("hidden", tab !== "approval");
-    document.getElementById("desk-enquiry").classList.toggle("hidden", tab !== "enquiry");
+    const show = (id, isShown) => document.getElementById(id).classList.toggle("hidden", !isShown);
+    show("desk-approval", tab === "approval");
+    show("desk-enquiry", tab === "enquiry");
+    show("approval-views", tab === "approval");
+    document.querySelector('#tab-enquiries [data-view-page="enquiries"]').classList.toggle("hidden", tab !== "enquiry");
     document.getElementById("approval-count").textContent = waiting.length;
-    document.getElementById("enquiry-count").textContent = desk.log?.length ?? "";
-    document.getElementById("btn-new-enquiry").classList.toggle("hidden", !canWriteEnquiries() || tab !== "enquiry");
-    document.getElementById("btn-enquiry-link").classList.toggle("hidden", !canSendLinks() || tab !== "enquiry");
+    document.getElementById("enquiry-count").textContent = desk.log ? desk.log.filter(isShownEnquiry).length : "";
+    show("btn-new-enquiry", canWriteEnquiries() && tab === "enquiry");
+    show("btn-enquiry-link", canSendLinks() && tab === "enquiry");
     if (tab === "approval") renderApprovalTab(waiting);
-    else renderEnquiryTab();
+    else renderEnquiryTab(waiting);
+  }
+
+  // The "View" button: cards or lines. It also ends the list of the links.
+  function showEnquiryView() {
+    Object.assign(desk, { isLinkLog: false, rowPage: 1 });
+    renderEnquiriesPage();
+  }
+
+  // --- The street: the shops that can be given, and the people who asked for them standing in line ---
+  const placeInLine = (index) => `${index + 1}${["st", "nd", "rd"][index] || "th"}`;
+
+
+  // The people of a shop. "" are the ones who take any shop.
+  const getLine = (groups, shop) => groups.find((one) => (shop ? one.shop && isSameShopNumber(one.shop, shop) : !one.shop))?.people || [];
+
+  function renderStreetPlace({ shop, slot, people }, chosen, openId) {
+    const isApproval = chosen !== undefined;
+    const isChosen = isApproval && chosen === shop;
+    const count = people.length;
+    // A long line shows one letter: the open person, else the first one.
+    const shown = count > STREET_PEOPLE ? [people.find((one) => isApproval && one.id === openId) || people[0]] : people;
+    const line = shown.map((one) => `<i${isApproval && one.id === openId ? ' class="is-now"' : ""} data-in-line="${escapeHtml(one.id)}">${escapeHtml([...one.name.trim()][0]?.toUpperCase() || "")}</i>`).join("");
+    const more = count > shown.length ? `<i>+${count - shown.length}</i>` : "";
+    const isOpen = !slot || slot.state !== "free";
+    const status = !shop ? "No wish" : !slot || slot.booked_by || !["free", "vacating"].includes(slot.state) ? "Not free now" : slot.free_from ? `From ${shortDate(slot.free_from).replace(/ \d{4}$/, "")}` : "Empty now";
+    const note = count ? `${countPeople(count)} asked` : "Nobody asked yet";
+    const inner = `${window.enquiryArt.mark(shop, isOpen)}<span class="eq-slot-name"><strong>${escapeHtml(shop || "Any shop")}</strong><small>${escapeHtml(status)}</small></span>${count ? `<span class="eq-line">${line}${more}</span>` : ""}`;
+    const look = `eq-slot${isChosen ? " is-on" : ""}`;
+    const name = escapeHtml(`${shop || "Any shop"}, ${status}, ${note}`);
+    if (isApproval) return `<button type="button" class="${look}" data-line-shop="${escapeHtml(shop)}" aria-pressed="${isChosen}" aria-label="${name}">${inner}</button>`;
+    return canWriteEnquiries()
+      ? `<button type="button" class="${look}" data-ask-shop="${escapeHtml(shop)}" title="New enquiry for ${escapeHtml(shop || "any shop")}" aria-label="New enquiry. ${name}">${inner}</button>`
+      : `<div class="${look}">${inner}</div>`;
+  }
+
+  // In the Approval tab `chosen` is the shop whose line is shown.
+  function renderStreet(waiting, chosen, openId) {
+    const groups = getShopGroups(waiting);
+    const shops = getAvailableShops().map((slot) => ({ shop: slot.shop_number, slot, people: getLine(groups, slot.shop_number) }));
+    const count = shops.length;
+    const anyone = getLine(groups, "");
+    // People can also wait for a shop that cannot be given now. The approver must see them too.
+    if (chosen !== undefined) {
+      groups
+        .filter(({ shop }) => shop && !shops.some((one) => isSameShopNumber(one.shop, shop)))
+        .forEach(({ shop, people }) => shops.push({ shop, slot: getShopSlot(shop), people }));
+    }
+    // "Any shop" stands there only when somebody takes any shop.
+    if (anyone.length) shops.push({ shop: "", slot: null, people: anyone });
+    if (chosen !== undefined) {
+      const at = shops.findIndex(({ shop }) => shop === chosen);
+      if (desk.streetShop !== chosen && at >= 0) desk.streetPage = Math.floor(at / STREET_SHOPS_PER_PAGE);
+      desk.streetShop = chosen;
+    }
+    // On a phone the row moves under the finger, so all shops stand in it.
+    const page = getPage(shops, desk.streetPage, isPhoneView() ? Math.max(1, shops.length) : STREET_SHOPS_PER_PAGE);
+    desk.streetPage = page.at;
+    const title =
+      chosen !== undefined && waiting.length
+        ? "Choose a shop to see who asked"
+        : count
+          ? `${count} ${count === 1 ? "shop" : "shops"} available`
+          : "No shop is empty or vacates in the next 30 days";
+    const header = `<header><h3>${title}</h3>${page.pageCount > 1 ? `<nav class="eq-arrows" aria-label="More shops">${lineArrows("street-page", page.at, page.pageCount, "shops")}</nav>` : ""}</header>`;
+    if (draw("enquiry-shops", header + `<div>${page.shown.map((place) => renderStreetPlace(place, chosen, openId)).join("")}</div>`) && isPhoneView()) {
+      const on = document.querySelector("#enquiry-shops .is-on");
+      if (on) on.parentElement.scrollLeft = on.offsetLeft - 16;
+    }
   }
 
   // --- The Approval tab ---
@@ -5269,12 +5361,12 @@
     return groups.sort((a, b) => !a.shop - !b.shop || a.shop.localeCompare(b.shop, undefined, { numeric: true }));
   }
 
-  const describePlace = (index) => (index ? `${index + 1}${["nd", "rd"][index - 1] || "th"}` : "Asked first");
   const getDecisionTime = (entry) => String(entry.decided_at || entry.approved_at || entry.created_at);
 
   function renderApprovalTab(waiting) {
+    const groups = getShopGroups(waiting);
     const lists = {
-      waiting: getShopGroups(waiting).flatMap(({ people }) => people),
+      waiting: groups.flatMap(({ people }) => people),
       ...Object.fromEntries(
         ["approved", "rejected"].map((view) => [
           view,
@@ -5283,39 +5375,54 @@
       ),
     };
     const isWaitingView = desk.view === "waiting";
-    draw(
-      "approval-views",
-      APPROVAL_VIEWS.map(
-        (view) =>
-          `<button type="button" data-desk-view="${view}" aria-pressed="${view === desk.view}">${getChosenLabel(ENQUIRY_STATUSES, view)}<span>${view === "waiting" || desk.log ? lists[view].length : ""}</span></button>`
-      ).join("")
-    );
-    const people = lists[desk.view].filter((e) => matchesDesk(e) && (!desk.shop || isSameShopNumber(e.shop_number, desk.shop)));
+    // The buttons stay, so that the glass can slide from one to the next.
+    document.querySelectorAll("#approval-views [data-desk-view]").forEach((button) => {
+      const { deskView: view } = button.dataset;
+      button.setAttribute("aria-pressed", String(view === desk.view));
+      button.querySelector("small").textContent = view === "waiting" || desk.log ? lists[view].length : "";
+    });
+    const people = lists[desk.view].filter(matchesDesk);
     renderDeskFilter(people, false);
-    const shown = people.filter(isFromChosenSource);
-    renderChosen("approval-chosen", [desk.shop && `Asked for ${desk.shop}`, getChosenLabel(ENQUIRY_SOURCES, desk.from)], shown.length, "person", "people");
+    // One shop has one line. A search or the filter looks at every shop.
+    const isEverywhere = !isWaitingView || Boolean(desk.search) || desk.from !== "all";
+    const isKnown = desk.shop !== null && (desk.shop === "" || getShopSlot(desk.shop) || getLine(groups, desk.shop).length);
+    if (isWaitingView && !isEverywhere && !isKnown) {
+      const first = getAvailableShops().find((slot) => getLine(groups, slot.shop_number).length)?.shop_number;
+      desk.shop = first ?? groups[0]?.shop ?? null;
+    }
+    const shown = people.filter(
+      (e) => isFromChosenSource(e) && (isEverywhere || (desk.shop ? Boolean(e.shop_number) && isSameShopNumber(e.shop_number, desk.shop) : !e.shop_number))
+    );
+    renderChosen("approval-chosen", [getChosenLabel(ENQUIRY_SOURCES, desk.from)], shown.length, "person", "people");
     let at = shown.findIndex((e) => e.id === desk.personId);
     if (at < 0) {
       at = 0;
       Object.assign(desk, { personId: shown[0]?.id || "", isPersonOpen: false, tilePage: 0, showsAllFoods: false });
     }
+    const enquiry = shown[at];
     const page = getPage(shown, desk.peoplePage, APPROVAL_PEOPLE_PER_PAGE);
     desk.peoplePage = page.at;
-    draw("approval-list", isWaitingView ? renderWaitingRows(page.shown, waiting) : page.shown.map(renderDecidedRow).join(""));
+    const street = document.getElementById("enquiry-shops");
+    street.classList.toggle("hidden", !isWaitingView);
+    if (isWaitingView) {
+      const asked = isEverywhere ? enquiry?.shop_number || "" : desk.shop;
+      const slot = getAvailableShops().find((one) => asked && isSameShopNumber(one.shop_number, asked));
+      const group = groups.find((one) => one.shop && asked && isSameShopNumber(one.shop, asked));
+      renderStreet(waiting, asked === null || (isEverywhere && !enquiry) ? null : slot?.shop_number || group?.shop || asked, enquiry?.id);
+    }
+    const title = `${countPeople(shown.length)} ${desk.view}`;
+    draw("approval-list", isWaitingView ? renderWaitingRows(page.shown, groups) : `${shown.length ? `<h3 class="eq-line-title">${title}</h3>` : ""}<div class="eq-queue is-decided">${page.shown.map(renderDecidedRow).join("")}</div>`);
     draw("approval-list-nav", page.pageCount > 1 ? `<span>${page.at + 1} of ${page.pageCount}</span>${lineArrows("people-page", page.at, page.pageCount, "people")}` : "");
     const split = document.getElementById("desk-approval");
-    split.classList.toggle("is-person-open", desk.isPersonOpen);
     split.classList.toggle("is-empty", !shown.length);
-    split.classList.toggle("is-decided", !isWaitingView);
-    split.inert = Boolean(decisionRun);
-    document.getElementById("approval-empty").textContent = getNobodyText(lists[desk.view].length > 0);
-    const enquiry = shown[at];
+    document.getElementById("tab-enquiries").classList.toggle("is-person-open", desk.isPersonOpen);
+    document.getElementById("approval-empty").textContent = getNobodyText(lists[desk.view].length > 0, isEverywhere);
     draw("approval-person", !enquiry ? "" : isWaitingView ? renderApprovalPerson(enquiry, waiting) : renderDecidedPerson(enquiry));
     watchOpenPerson(enquiry);
   }
 
-  function getNobodyText(hasPeople) {
-    if (hasPeople) return "Nobody matches this.";
+  function getNobodyText(hasPeople, isEverywhere) {
+    if (hasPeople) return isEverywhere ? "Nobody matches this." : desk.shop ? `Nobody asked for ${desk.shop} yet.` : "Nobody takes any shop.";
     if (desk.view === "waiting") {
       return state.isEnquiryLoadFailed
         ? "The enquiries could not be loaded. They are asked again by themselves."
@@ -5335,38 +5442,38 @@
     }, SEEN_AFTER_MS);
   }
 
-  function renderPersonRow(enquiry, note, side) {
+  // One person in the line. `mark` is the place in the line, or the first letter of the name.
+  function renderPersonRow(enquiry, mark, note, side) {
     return `
       <button type="button" data-ask-person="${escapeHtml(enquiry.id)}" aria-pressed="${enquiry.id === desk.personId}">
-        <b aria-hidden="true">${enquiryInitial(enquiry.name)}</b>
+        <b>${mark}</b>
         <span><strong>${escapeHtml(enquiry.name)}</strong><small>${escapeHtml(note)}</small></span>
-        ${side}
+        <span class="eq-side">${side}</span>
       </button>`;
   }
 
   // A heading for each shop, and the people who asked for it. The numbers count everybody, also when a filter hides some.
-  function renderWaitingRows(shown, waiting) {
-    return getShopGroups(waiting)
+  // A heading for each shop, and the people who asked for it. The numbers count everybody, also when a filter hides some.
+  function renderWaitingRows(shown, groups) {
+    return groups
       .map(({ shop, people }) => {
         const rows = shown
           .filter((enquiry) => people.some(({ id }) => id === enquiry.id))
           .map((enquiry) => {
-            const from = isFromLink(enquiry) ? "From the link" : `By staff, ${describeSource(enquiry)}`;
-            const place = shop ? describePlace(people.findIndex(({ id }) => id === enquiry.id)) : "";
-            const side = `<span class="desk-place">${isNewEnquiry(enquiry) ? '<em class="desk-new">New</em>' : ""}${place}</span>`;
-            return renderPersonRow(enquiry, `${from}, ${agoTime(enquiry.created_at).replace(/^[JY]/, (letter) => letter.toLowerCase())}`, side);
+            const mark = shop ? placeInLine(people.findIndex(({ id }) => id === enquiry.id)) : enquiryInitial(enquiry.name);
+            const start = enquiry.joining_date ? `Start ${shortDate(enquiry.joining_date).replace(/ \d{4}$/, "")}` : "No start date";
+            const side = `${isNewEnquiry(enquiry) ? '<em class="eq-new">New</em>' : `<small>${escapeHtml(agoTime(enquiry.line_since || enquiry.created_at))}</small>`}<small>${escapeHtml(start)}</small>`;
+            return renderPersonRow(enquiry, mark, enquiry.foods.join(", ") || "No foods", side);
           });
-        const count = `${people.length} ${people.length === 1 ? "person" : "people"}${shop ? " asked" : ""}`;
-        return rows.length
-          ? `<h3 class="desk-shop">${escapeHtml(shop || "Any shop")}<span${shop && people.length > 1 ? ' class="is-many"' : ""}>${count}</span></h3>${rows.join("")}`
-          : "";
+        const title = shop ? `${countPeople(people.length)} asked for ${escapeHtml(shop)}` : `${countPeople(people.length)} ${people.length === 1 ? "takes" : "take"} any shop`;
+        return rows.length ? `<h3 class="eq-line-title">${title}</h3><div class="eq-queue${shop ? "" : " is-decided"}">${rows.join("")}</div>` : "";
       })
       .join("");
   }
 
   function renderDecidedRow(entry) {
     const note = entry.status === "rejected" ? describeRejection(entry).replace(/^Reasons?: /, "") : `${entry.shop_number || "No shop yet"}${entry.status === "joined" ? ", joined" : ""}`;
-    return renderPersonRow(entry, note, `<time>${agoTime(getDecisionTime(entry))}</time>`);
+    return renderPersonRow(entry, enquiryInitial(entry.name), note, `<small>${escapeHtml(agoTime(getDecisionTime(entry)))}</small>`);
   }
 
   // The chosen shop, the day on which this person can start there, and the foods that are sold on that day.
@@ -5413,7 +5520,7 @@
       chips.push(`<li class="is-more"><button type="button" data-all-foods="1">${more ? `Show ${more} more` : "Show fewer"}</button></li>`);
     }
     const removeAll = sold.length > 1 ? `<button type="button" data-remove-sold="1">Remove all ${sold.length} sold foods</button>` : "";
-    return `<h4>Foods${removeAll}</h4><ul class="desk-foods">${chips.join("")}</ul>`;
+    return `<h4>Foods${removeAll}</h4><ul class="eq-foods">${chips.join("")}</ul>`;
   }
 
   function renderApprovalShops(enquiry, { shops, asked, slot }) {
@@ -5431,12 +5538,13 @@
     const tiles = page.shown.map(
       (one) => `
         <button type="button" role="radio" aria-checked="${one === slot}" data-give-shop="${escapeHtml(one.shop_number)}">
-          <strong>${escapeHtml(one.shop_number)}</strong><small class="${one.free_from ? "is-later" : "is-empty"}">${escapeHtml(describeSlot(one))}</small>
-          ${one === asked ? `<small class="is-wish">${isFromLink(enquiry) ? "Customer chose this" : "Asked for this"}</small>` : ""}
+          ${window.enquiryArt.mark(one.shop_number, one.state !== "free")}
+          <strong>${escapeHtml(one.shop_number)}</strong><small>${escapeHtml(describeSlot(one))}</small>
+          ${one === asked ? `<small>${isFromLink(enquiry) ? "Customer chose this" : "Asked for this"}</small>` : ""}
         </button>`
     );
-    const nav = page.pageCount > 1 ? `<span class="line-nav">${lineArrows("tile-page", page.at, page.pageCount, "shops")}</span>` : "";
-    return `<h4>Shop<small>${escapeHtml(hint)}</small>${nav}</h4><div class="desk-tiles" role="radiogroup" aria-label="Shop">${tiles.join("")}</div>`;
+    const nav = page.pageCount > 1 ? `<span class="eq-arrows">${lineArrows("tile-page", page.at, page.pageCount, "shops")}</span>` : "";
+    return `<h4>Shop<small>${escapeHtml(hint)}</small>${nav}</h4><div class="eq-pick" role="radiogroup" aria-label="Shop">${tiles.join("")}</div>`;
   }
 
   function renderFacts(facts) {
@@ -5451,12 +5559,13 @@
   const phoneLink = (phone) => `tel:${String(phone || "").replace(/[^\d+]/g, "")}`;
   const PHOTO_ICON = '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m4 17 5-5 4 4 3-3 4 4"/>';
 
-  const BACK_TO_PEOPLE = () => `<button type="button" class="desk-back" data-desk-back="1">${enquiryIcon('<path d="m15 6-6 6 6 6"/>')}All people</button>`;
+  const BACK_TO_PEOPLE = () => `<button type="button" class="eq-btn eq-back" data-desk-back="1">${enquiryIcon('<path d="m15 6-6 6 6 6"/>')}All people</button>`;
 
   // Everybody who asked for the shop that is chosen now, to compare them.
   function renderSameShop(enquiry, slot, waiting) {
     const people = slot ? getShopGroups(waiting).find(({ shop }) => shop && isSameShopNumber(shop, slot.shop_number))?.people || [] : [];
-    if (!people.some(({ id }) => id !== enquiry.id)) return "";
+    // The line of the asked shop already stands at the left.
+    if (!people.some(({ id }) => id !== enquiry.id) || (enquiry.shop_number && isSameShopNumber(enquiry.shop_number, slot.shop_number))) return "";
     const rows = people.map((person, index) => {
       const isOpen = person.id === enquiry.id;
       return `
@@ -5468,7 +5577,7 @@
         </button></li>`;
     });
     const count = `${people.length} ${people.length === 1 ? "person" : "people"} asked for ${escapeHtml(slot.shop_number)}`;
-    return `<h4>${count}<small>Press a name to open that person</small></h4><ol class="desk-same">${rows.join("")}</ol>`;
+    return `<h4>${count}<small>Press a name to open that person</small></h4><ol class="eq-same">${rows.join("")}</ol>`;
   }
 
   // An approved or rejected person: what was decided, and what happened.
@@ -5477,33 +5586,32 @@
     const from = isFromLink(entry) ? "from the enquiry link" : `added by ${staffName(entry.created_by?.name)}`;
     const about = [entry.shop_name, from].filter(Boolean).join(", ");
     const foods = renderDetailFoods(entry);
-    const steps = getTimeline(entry).map(
-      ([title, text]) => `<li>${escapeHtml(title)}${text ? `<span>${escapeHtml(text)}</span>` : ""}</li>`
-    );
     return `
       ${BACK_TO_PEOPLE()}
-      <header>
-        <b aria-hidden="true">${enquiryInitial(entry.name)}</b>
-        <div><h3>${escapeHtml(entry.name)}</h3><p>${escapeHtml(about[0].toUpperCase() + about.slice(1))}</p></div>
-        ${renderStatus(entry)}
-      </header>
-      <dl>${renderFacts([
-        ["Phone", entry.phone, phoneLink(entry.phone)],
-        ["Email", entry.email, `mailto:${entry.email}`],
-        isRejected ? ["Shop asked", getAskedShop(entry)] : ["Shop given", entry.shop_number],
-        [isRejected ? "Wanted to start" : "Joining date", entry.joining_date && shortDate(entry.joining_date)],
-      ])}</dl>
-      ${foods ? `<h4>Foods</h4><ul class="desk-foods">${foods}</ul>` : ""}
-      <h4>What happened</h4>
-      <ol class="desk-steps">${steps.join("")}</ol>
-      <footer>${getDetailButtons(entry).join("")}</footer>`;
+      <div class="eq-big">
+        ${window.enquiryArt.clip}
+        <header>
+          <div><h3>${escapeHtml(entry.name)}</h3><p>${escapeHtml(about[0].toUpperCase() + about.slice(1))}</p></div>
+          <span class="sr-only">${escapeHtml(describeStatus(entry)[0])}</span>${window.enquiryArt.stamp(!isRejected)}
+        </header>
+        <dl>${renderFacts([
+          ["Phone", entry.phone, phoneLink(entry.phone)],
+          ["Email", entry.email, `mailto:${entry.email}`],
+          isRejected ? ["Shop asked", getAskedShop(entry)] : ["Shop given", entry.shop_number],
+          [isRejected ? "Wanted to start" : "Joining date", entry.joining_date && shortDate(entry.joining_date)],
+        ])}</dl>
+        <div class="eq-halves">
+          <div>${foods ? `<h4>Foods</h4><ul class="eq-foods">${foods}</ul>` : ""}</div>
+          <div><h4>What happened</h4><ol class="eq-steps-done">${renderTimeline(entry)}</ol></div>
+        </div>
+        <footer class="line-buttons">${getDetailButtons(entry).join("")}</footer>
+      </div>`;
   }
 
   function renderApprovalPerson(enquiry, waiting) {
     const approval = getApproval(enquiry);
     const { slot, sold, problem } = approval;
     const soldText = problem ? "" : describeSold(sold);
-    const isRunning = decisionRun?.id === enquiry.id;
     const others = slot
       ? (state.enquiries || []).filter((e) => e.status === "waiting" && e.id !== enquiry.id && isSameShopNumber(e.shop_number, slot.shop_number)).length
       : 0;
@@ -5516,30 +5624,28 @@
     const place = getBranches().find(({ id }) => id === state.branch)?.name || "";
     return `
       ${BACK_TO_PEOPLE()}
-      <header>
-        <b aria-hidden="true">${enquiryInitial(enquiry.name)}</b>
-        <div><h3>${escapeHtml(enquiry.name)}</h3><p>${escapeHtml(about[0].toUpperCase() + about.slice(1))}</p></div>
-        ${enquiry.menu_photo_id ? `<button type="button" data-line-action="photo" data-id="${escapeHtml(enquiry.id)}">${enquiryIcon(PHOTO_ICON)}Menu photo</button>` : ""}
-        ${canWriteEnquiries() ? `<button type="button" data-line-action="edit" data-id="${escapeHtml(enquiry.id)}">Change</button>` : ""}
-      </header>
-      <dl>${renderFacts([
-        ["Phone", enquiry.phone, phoneLink(enquiry.phone)],
-        ["Email", enquiry.email, `mailto:${enquiry.email}`],
-        ["Wants to start", enquiry.joining_date && shortDate(enquiry.joining_date)],
-        ["Place", place],
-      ])}</dl>
-      ${renderApprovalFoods(enquiry, approval)}
-      ${renderApprovalShops(enquiry, approval)}
-      ${renderSameShop(enquiry, slot, waiting)}
-      <footer>
-        <p${problem || soldText ? ' class="is-problem"' : ""}>${escapeHtml(note)}</p>
-        ${
-          isRunning
-            ? renderDecisionRun()
-            : `<button type="button" data-line-action="reject" data-id="${escapeHtml(enquiry.id)}">Reject</button>
-               <button type="button" class="is-main" data-line-action="approve" data-id="${escapeHtml(enquiry.id)}"${problem ? " disabled" : ""}>Approve</button>`
-        }
-      </footer>`;
+      <div class="eq-big">
+        ${window.enquiryArt.clip}
+        <header>
+          <div><h3>${escapeHtml(enquiry.name)}</h3><p>${escapeHtml(about[0].toUpperCase() + about.slice(1))}</p></div>
+          ${enquiry.menu_photo_id ? `<button type="button" class="eq-btn" data-line-action="photo" data-id="${escapeHtml(enquiry.id)}">${enquiryIcon(PHOTO_ICON)}Menu photo</button>` : ""}
+          ${canWriteEnquiries() ? `<button type="button" class="eq-btn" data-line-action="edit" data-id="${escapeHtml(enquiry.id)}">Change</button>` : ""}
+        </header>
+        <dl>${renderFacts([
+          ["Phone", enquiry.phone, phoneLink(enquiry.phone)],
+          ["Email", enquiry.email, `mailto:${enquiry.email}`],
+          ["Wants to start", enquiry.joining_date && shortDate(enquiry.joining_date)],
+          ["Place", place],
+        ])}</dl>
+        ${renderApprovalFoods(enquiry, approval)}
+        ${renderApprovalShops(enquiry, approval)}
+        ${renderSameShop(enquiry, slot, waiting)}
+        <footer>
+          <p${problem || soldText ? ' class="is-problem"' : ""}>${escapeHtml(note)}</p>
+          <button type="button" class="eq-btn" data-line-action="reject" data-id="${escapeHtml(enquiry.id)}">Reject</button>
+          <button type="button" class="eq-main" data-line-action="approve" data-id="${escapeHtml(enquiry.id)}"${problem ? " disabled" : ""}>Approve</button>
+        </footer>
+      </div>`;
   }
 
   // --- The Enquiry tab ---
@@ -5568,9 +5674,10 @@
   }
 
   // A small dot and plain text.
+  // A round mark and plain text.
   function renderStatus(entry) {
-    const [status, colour, note] = describeStatus(entry);
-    return `<span class="desk-status ${colour}"><b>${escapeHtml(status)}</b>${note ? `<small>${escapeHtml(note)}</small>` : ""}</span>`;
+    const [status, , note] = describeStatus(entry);
+    return `<span class="eq-status is-${entry.status}"><b>${escapeHtml(status)}</b>${note ? `<small>, ${escapeHtml(note)}</small>` : ""}</span>`;
   }
 
   // What the person wished for. Older approvals did not keep it.
@@ -5579,30 +5686,62 @@
     return (entry.asked_shop_number ?? entry.shop_number) || "Any shop";
   }
 
-  function renderShopStrip() {
-    const shops = getAvailableShops();
-    const page = getPage(shops, desk.stripPage, APPROVAL_SHOPS_PER_PAGE);
-    desk.stripPage = page.at;
-    const place = getBranches().find(({ id }) => id === state.branch)?.name;
-    const canAdd = canWriteEnquiries();
-    const cards = page.shown.map((slot) => {
-      const asked = slot.enquiry_count ? `<em>${slot.enquiry_count} asked</em>` : "";
-      const inner = `<b>${escapeHtml(slot.shop_number)}${asked}</b><small class="${slot.free_from ? "is-later" : "is-empty"}">${escapeHtml(describeSlot(slot))}</small>`;
-      return canAdd
-        ? `<button type="button" data-ask-shop="${escapeHtml(slot.shop_number)}" title="New enquiry for ${escapeHtml(slot.shop_number)}">${inner}</button>`
-        : `<div>${inner}</div>`;
-    });
-    draw(
-      "enquiry-shops",
-      `<strong>Available shops<small>${shops.length}${place ? ` in ${escapeHtml(place)}` : ""}</small></strong>
-      ${cards.join("") || "<p>No shop is empty or vacates in the next 30 days.</p>"}
-      ${page.pageCount > 1 ? `<span class="line-nav">${lineArrows("strip-page", page.at, page.pageCount, "shops")}</span>` : ""}`
-    );
+  const lowerFirst = (text) => text.replace(/^[JTY]/, (letter) => letter.toLowerCase());
+
+  // The two lines at the bottom of a menu card: the shop, and the place in the line or what was decided.
+  function describeCard(entry, groups) {
+    const { link } = entry;
+    const noMail = entry.mail_error ? ", mail not sent" : "";
+    if (entry.status === "not_filled") {
+      const [status] = describeStatus(entry);
+      return [status, link.sent_at ? `Link ${link.is_expired ? "worked" : "works"} until ${shortDate(link.last_day).replace(/ \d{4}$/, "")}` : "Send the link again"];
+    }
+    if (entry.status === "waiting") {
+      const line = entry.shop_number ? getLine(groups, entry.shop_number) : [];
+      const at = line.findIndex(({ id }) => id === entry.id);
+      return [getAskedShop(entry), `${at < 0 ? "Waiting" : `${placeInLine(at)} in line`}, ${lowerFirst(agoTime(entry.line_since || entry.created_at))}`];
+    }
+    const text = { approved: `Approved${noMail}`, joined: "Joined", rejected: `Rejected${noMail}`, not_interested: "Booking removed" }[entry.status];
+    return [(entry.status === "rejected" ? getAskedShop(entry) : entry.shop_number) || "No shop number", text];
   }
 
-  function renderEnquiryTab() {
-    renderShopStrip();
-    const found = (desk.log || []).filter(matchesDesk);
+  // The menu card on its clip. The same card stands in the windows.
+  function menuCardHtml({ name, place, foods, shop, note, end = "", extra = "" }) {
+    const bar = (width) => `<i style="width:${width}%"></i>`;
+    return `${window.enquiryArt.clip}
+      <strong class="eq-card-name"><span>${name ? escapeHtml(name) : bar(62)}</span>${extra}</strong>
+      <span class="eq-card-place">${place === null ? bar(44) : escapeHtml(place || "No shop name yet")}</span>
+      <span class="eq-card-foods">${foods.length ? foods : bar(78) + bar(56)}</span>
+      <span class="eq-card-end"><span><b>${shop ? escapeHtml(shop) : bar(100)}</b><small>${escapeHtml(note || "")}</small></span>${end}</span>`;
+  }
+
+  function renderEnquiryCard(entry, groups) {
+    const isLink = entry.status === "not_filled";
+    const isOff = ["rejected", "not_interested"].includes(entry.status);
+    const [shop, note] = describeCard(entry, groups);
+    const { link } = entry;
+    const reached = isLink && (link.opened_at ? `Opened ${lowerFirst(recentTime(link.opened_at))}` : link.sent_at ? `Sent ${lowerFirst(recentTime(link.sent_at))}` : "Link not sent");
+    const foods = [...entry.foods, ...(entry.removed_foods || [])].join(", ");
+    return `
+      <button type="button" class="eq-card${isLink ? " is-link" : ""}${isOff ? " is-off" : ""}" data-open-enquiry="${escapeHtml(entry.id)}" data-card="${escapeHtml(entry.id)}" aria-haspopup="dialog">
+        ${menuCardHtml({
+          name: entry.name,
+          place: isLink ? reached : entry.shop_name,
+          foods: isLink ? "" : escapeHtml(foods || "No foods"),
+          shop,
+          note,
+          extra: isNewEnquiry(entry) ? '<em class="eq-new">New</em>' : "",
+          end: ["waiting", "not_filled"].includes(entry.status) ? "" : window.enquiryArt.stamp(!isOff),
+        })}
+      </button>`;
+  }
+
+  function renderEnquiryTab(waiting) {
+    document.getElementById("tab-enquiries").classList.remove("is-person-open");
+    document.getElementById("enquiry-shops").classList.remove("hidden");
+    renderStreet(waiting);
+    const log = (desk.log || []).filter(isShownEnquiry);
+    const found = log.filter(matchesDesk);
     renderDeskFilter(found, true);
     const shown = found.filter((entry) => hasStatus(entry, desk.status) && isFromChosenSource(entry));
     const chosen = [getChosenLabel(ENQUIRY_STATUSES, desk.status), getChosenLabel(ENQUIRY_SOURCES, desk.from)];
@@ -5610,30 +5749,68 @@
     const pageCount = Math.max(1, Math.ceil(shown.length / ENQUIRY_ROWS_PER_PAGE));
     desk.rowPage = Math.min(desk.rowPage, pageCount);
     const from = (desk.rowPage - 1) * ENQUIRY_ROWS_PER_PAGE;
-    const isLog = desk.from === "link";
+    const rows = shown.slice(from, from + ENQUIRY_ROWS_PER_PAGE);
+    const isLog = desk.from === "link" && desk.isLinkLog;
+    const look = isLog ? "log" : getShopView("enquiries");
     const heads = isLog
-      ? ["Customer", "Link sent to", "Shop asked", "Sent", "Opened", "Filled", "Status"]
+      ? ["Customer", "Link sent to", "Shop asked", "What happened", "Status"]
       : ["Customer", "Foods", "Shop asked", "Enquired by", "Received", "Status"];
-    document.getElementById("enquiry-table").classList.toggle("is-log", isLog);
-    draw("enquiry-heads", `${heads.map((head) => `<span>${head}</span>`).join("")}<span></span>`);
-    const empty = desk.logError
+    const head = `<div class="eq-row is-head${isLog ? " is-log" : ""}" aria-hidden="true">${heads.map((text) => `<span>${text}</span>`).join("")}<span></span></div>`;
+    const groups = getShopGroups(waiting);
+    const box = document.getElementById("enquiry-rows");
+    const isFresh = box.dataset.shopView !== look;
+    box.dataset.shopView = look;
+    const html = !shown.length
+      ? renderNoEnquiry()
+      : look === "cards"
+        ? rows.map((entry) => renderEnquiryCard(entry, groups)).join("")
+        : head + rows.map((entry) => renderEnquiryRow(entry, isLog)).join("");
+    box.classList.toggle("is-nothing", !shown.length);
+    if (draw("enquiry-rows", html) && isEnquiriesPageOpen()) window.cftMotion.playCards(box, { isFresh });
+    renderEnquiryPager(shown.length, pageCount);
+  }
+
+  function renderNoEnquiry() {
+    const isFirst = desk.log && !desk.log.length && !desk.logError;
+    const text = desk.logError
       ? `The enquiries could not be loaded. ${desk.logError}`
       : !desk.log
         ? "Loading the enquiries"
-        : desk.log.length
-          ? "Nothing matches this."
-          : "Nobody has enquired yet. Press New enquiry, or generate an enquiry link.";
-    draw(
-      "enquiry-rows",
-      shown.length
-        ? shown.slice(from, from + ENQUIRY_ROWS_PER_PAGE).map((entry) => renderEnquiryRow(entry, isLog)).join("")
-        : `<p>${escapeHtml(empty)}</p>`
-    );
-    renderShopPager("enquiry-pager", desk.rowPage, shown.length, [], {
-      perPage: ENQUIRY_ROWS_PER_PAGE,
-      noun: "enquiry",
-      nouns: "enquiries",
-    });
+        : isFirst
+          ? "Nobody has enquired yet"
+          : "Nothing matches this.";
+    const hint = [canWriteEnquiries() && "press New enquiry", canSendLinks() && "send an enquiry link to a customer"].filter(Boolean).join(", or ");
+    const card = `<div class="eq-card is-link" aria-hidden="true">${window.enquiryArt.clip}<span class="eq-card-foods"><i style="width:80%"></i><i style="width:55%"></i><i style="width:68%"></i></span></div>`;
+    return `<div class="eq-nothing">${isFirst ? card : ""}<strong>${escapeHtml(text)}</strong>${isFirst && hint ? `<p>${hint[0].toUpperCase()}${hint.slice(1)}.</p>` : ""}</div>`;
+  }
+
+  // "1 to 8 of 14 enquiries" and the round page buttons.
+  function renderEnquiryPager(total, pageCount) {
+    const page = desk.rowPage;
+    document.getElementById("enquiry-pager").classList.toggle("hidden", !total);
+    const first = (page - 1) * ENQUIRY_ROWS_PER_PAGE + 1;
+    const last = Math.min(total, page * ENQUIRY_ROWS_PER_PAGE);
+    const range = pageCount < 2 ? "" : `${first === last ? last : `${first} to ${last}`} of `;
+    document.getElementById("enquiry-pager-text").textContent = `${range}${total} ${total === 1 ? "enquiry" : "enquiries"}`;
+    const arrow = (target, label, path) =>
+      `<button type="button" data-shop-page="${target}" aria-label="${label}"${target < 1 || target > pageCount ? " disabled" : ""}>${enquiryIcon(`<path d="${path}"/>`)}</button>`;
+    const start = Math.max(1, Math.min(page - 1, pageCount - 2));
+    const numbers = Array.from({ length: Math.min(3, pageCount) }, (_, i) => start + i)
+      .map((target) => `<button type="button" data-shop-page="${target}" aria-label="Page ${target}"${target === page ? ' aria-current="page"' : ""}>${target}</button>`)
+      .join("");
+    draw("enquiry-pager-nav", pageCount < 2 ? "" : arrow(page - 1, "Previous page", "m14.5 6-6 6 6 6") + numbers + arrow(page + 1, "Next page", "m9.5 6 6 6-6 6"));
+  }
+
+  // The way of a link: sent, opened, filled.
+  function renderLinkTrack(link) {
+    const steps = [
+      ["Sent", "Not sent", link.sent_at],
+      ["Opened", "Not opened yet", link.opened_at],
+      ["Filled", "Not filled yet", link.used_at],
+    ];
+    return `<span class="eq-track">${steps
+      .map(([done, open, time], i) => `<span class="${time ? "" : "is-open"}${steps[i + 1]?.[2] ? "" : " is-last"}">${time ? `${done}<br>${escapeHtml(recentTime(time))}` : open}</span>`)
+      .join("")}</span>`;
   }
 
   function renderEnquiryRow(entry, isLog) {
@@ -5641,13 +5818,7 @@
       `<span data-label="${label}"${text ? "" : ' class="is-none"'}>${escapeHtml(text || none)}</span>`;
     const link = entry.link || {};
     const cells = isLog
-      ? [
-          cell("Sent to", link.sent_at && getLinkTarget(link), "Not sent"),
-          cell("Shop asked", getAskedShop(entry)),
-          cell("Sent", recentTime(link.sent_at)),
-          cell("Opened", recentTime(link.opened_at)),
-          cell("Filled", recentTime(link.used_at)),
-        ]
+      ? [cell("Sent to", link.sent_at && getLinkTarget(link), "Not sent"), cell("Shop asked", getAskedShop(entry)), renderLinkTrack(link)]
       : [
           cell("Foods", [...entry.foods, ...(entry.removed_foods || [])].join(", ")),
           cell("Shop asked", getAskedShop(entry)),
@@ -5655,8 +5826,8 @@
           cell("Received", entry.status === "not_filled" ? "" : recentTime(entry.created_at)),
         ];
     return `
-      <button type="button" data-open-enquiry="${escapeHtml(entry.id)}" aria-haspopup="dialog">
-        <strong><span>${escapeHtml(entry.name)}</span>${isNewEnquiry(entry) ? '<em class="desk-new">New</em>' : ""}</strong>
+      <button type="button" class="eq-row${isLog ? " is-log" : ""}" data-open-enquiry="${escapeHtml(entry.id)}" data-card="${escapeHtml(entry.id)}" aria-haspopup="dialog">
+        <strong><span>${escapeHtml(entry.name)}</span>${isNewEnquiry(entry) ? '<em class="eq-new">New</em>' : ""}</strong>
         ${cells.join("")}
         ${renderStatus(entry)}
         ${enquiryIcon('<path d="m9 6 6 6-6 6"/>')}
@@ -5665,7 +5836,7 @@
 
   // --- Going from one place to the other ---
   function showApprovalTab(changes) {
-    const filters = { view: "waiting", search: "", from: "all", shop: "", peoplePage: 0, tilePage: 0, showsAllFoods: false };
+    const filters = { view: "waiting", search: "", from: "all", shop: null, peoplePage: 0, tilePage: 0, showsAllFoods: false };
     Object.assign(desk, { ...filters, tab: "approval", ...changes });
     document.getElementById("enquiry-search").value = "";
     if (!isEnquiriesPageOpen()) document.querySelector('.nav-tab[data-tab="enquiries"]').click();
@@ -5673,9 +5844,9 @@
   }
 
   function showInApproval(enquiry) {
-    const people = getShopGroups((state.enquiries || []).filter((e) => e.status === "waiting")).flatMap((group) => group.people);
+    const people = getLine(getShopGroups(getWaiting()), enquiry.shop_number || "");
     const at = Math.max(0, people.findIndex(({ id }) => id === enquiry.id));
-    showApprovalTab({ personId: enquiry.id, isPersonOpen: true, peoplePage: Math.floor(at / APPROVAL_PEOPLE_PER_PAGE) });
+    showApprovalTab({ shop: enquiry.shop_number || "", personId: enquiry.id, isPersonOpen: true, peoplePage: Math.floor(at / APPROVAL_PEOPLE_PER_PAGE) });
   }
 
   // From the bell: the people who asked for one shop, or the person who has it.
@@ -5683,7 +5854,7 @@
     const people = getShopPeople(shopNumber);
     const booked = people.find((e) => e.status === "approved");
     const isAsked = people.some((e) => e.status === "waiting");
-    showApprovalTab({ shop: isAsked && !booked ? shopNumber : "", personId: "", isPersonOpen: false });
+    showApprovalTab({ shop: isAsked && !booked ? shopNumber || "" : null, personId: "", isPersonOpen: false });
     if (booked) openEnquiryDetails(booked.id);
   }
 
@@ -5706,7 +5877,9 @@
     const filterButton = document.getElementById("btn-enquiry-filter");
     filterButton.addEventListener("click", () => setDeskFilterOpen(filterButton.getAttribute("aria-expanded") !== "true"));
     filter.addEventListener("change", ({ target }) => {
-      Object.assign(desk, { [target.name === "desk-from" ? "from" : "status"]: target.value, peoplePage: 0, rowPage: 1 });
+      const isFrom = target.name === "desk-from";
+      Object.assign(desk, { [isFrom ? "from" : "status"]: target.value, peoplePage: 0, rowPage: 1 });
+      if (isFrom) desk.isLinkLog = target.value === "link";
       renderEnquiriesPage();
     });
     filter.addEventListener("keydown", (e) => {
@@ -5728,19 +5901,20 @@
       desk.rowPage = rowPage;
       renderEnquiriesPage();
     });
-    page.addEventListener("click", (e) => {
+    const onClick = (e) => {
       if (onAction(e)) return;
       const button = e.target.closest("button");
       if (!button) return;
-      const { deskTab, deskView, deskShowAll, askPerson, comparePerson, openEnquiry, askShop, giveShop, foodToggle } = button.dataset;
+      const { deskTab, deskView, deskShowAll, askPerson, comparePerson, openEnquiry, askShop, lineShop, giveShop, foodToggle } = button.dataset;
       if (openEnquiry) return void openEnquiryDetails(openEnquiry);
       if (askPerson) return void openAskedPerson(askPerson);
       if (comparePerson) return void showInApproval(findEnquiry(comparePerson));
-      if (askShop) return void openEnquiryWindow(null, askShop);
+      if (askShop !== undefined) return void openEnquiryWindow(null, askShop || null);
       const enquiry = (state.enquiries || []).find((p) => p.id === desk.personId);
       if (deskTab) Object.assign(desk, { tab: deskTab, isPersonOpen: false });
-      else if (deskView) Object.assign(desk, { view: deskView, shop: "", personId: "", peoplePage: 0, isPersonOpen: false });
-      else if (deskShowAll) Object.assign(desk, { from: "all", status: "all", shop: "", peoplePage: 0, rowPage: 1 });
+      else if (lineShop !== undefined) Object.assign(desk, { shop: lineShop, streetShop: lineShop, search: "", from: "all", personId: "", peoplePage: 0, isPersonOpen: false });
+      else if (deskView) Object.assign(desk, { view: deskView, shop: null, personId: "", peoplePage: 0, isPersonOpen: false });
+      else if (deskShowAll) Object.assign(desk, { from: "all", status: "all", isLinkLog: false, peoplePage: 0, rowPage: 1 });
       else if (button.dataset.deskBack) desk.isPersonOpen = false;
       else if (button.dataset.allFoods) desk.showsAllFoods = !desk.showsAllFoods;
       else if (giveShop) chosenShops.set(desk.personId, giveShop);
@@ -5748,15 +5922,20 @@
       else if (button.dataset.removeSold && enquiry) getApproval(enquiry).sold.forEach((food) => toggleFood(enquiry, food));
       desk.peoplePage += step(e, "people-page");
       desk.tilePage += step(e, "tile-page");
-      desk.stripPage += step(e, "strip-page");
+      desk.streetPage += step(e, "street-page");
+      if (lineShop !== undefined) search.value = "";
       renderEnquiriesPage();
-    });
-    window.addEventListener("resize", () => isEnquiriesPageOpen() && getDeskTab() === "approval" && renderEnquiriesPage());
+    };
+    page.addEventListener("click", onClick);
+    // The two tabs stand in the top bar, outside the page.
+    document.getElementById("enquiry-tabs").addEventListener("click", onClick);
+    window.addEventListener("resize", () => isEnquiriesPageOpen() && renderEnquiriesPage());
   }
 
   // --- The New enquiry window: menu, then the shop and the details ---
-  // With "Any shop" these are two rows.
-  const BOOKING_SHOPS_PER_PAGE = 9;
+  // With "Any shop" this is one row.
+  const BOOKING_SHOPS_PER_PAGE = 4;
+  const CARD_FOODS = 6;
   const MENU_FOODS_PER_PAGE = 2;
   // Only these have to be filled in. The approver adds everything for the agreement.
   const BOOKING_FIELDS = [
@@ -5885,7 +6064,7 @@
     if (enquiry?.menu_photo_id) showSavedPhoto(enquiry);
     showNewType(false);
     openModal("enquiry-modal");
-    loadFoods();
+    loadFoods().then(() => booking && renderMenuTypes());
     loadEnquiries();
     showBookingStep(enquiry ? 1 : 0);
   }
@@ -5927,11 +6106,12 @@
       item.classList.toggle("is-now", i === step);
       item.classList.toggle("is-done", i < step);
       item.toggleAttribute("aria-current", i === step);
-      item.querySelector("i").innerHTML = i < step ? enquiryIcon('<path d="m5 13 4.5 4.5L19 7"/>') : i + 1;
     });
 
+    renderBookingCard();
     const answer = getMenuAnswer();
     if (step === 0) {
+      renderMenuTypes();
       renderMenuAnswer(answer);
       renderBookingPhoto();
     }
@@ -5939,11 +6119,36 @@
 
     const show = (id, isShown) => document.getElementById(id).classList.toggle("hidden", !isShown);
     const canGoOn = step === 0 && isPhotoList() && !booking.isReadingPhoto;
-    document.querySelector("#enquiry-form .shop-win-actions").classList.toggle("is-empty", step === 0 && !canGoOn);
+    document.querySelector("#enquiry-form .eq-actions").classList.toggle("is-empty", step === 0 && !canGoOn);
     show("btn-booking-back", step > 0);
     show("btn-booking-next", canGoOn);
     show("btn-booking-send", step === 1);
     document.getElementById("btn-booking-send").textContent = booking.id ? "Save changes" : "Save enquiry";
+  }
+
+  // One food on each line of the large menu card.
+  function cardFoods(foods) {
+    const shown = foods.slice(0, foods.length > CARD_FOODS ? CARD_FOODS - 1 : CARD_FOODS).map((food) => `<span>${escapeHtml(food)}</span>`);
+    if (foods.length > CARD_FOODS) shown.push(`<span>and ${foods.length - CARD_FOODS + 1} more</span>`);
+    return shown.join("");
+  }
+
+  // The card at the left of the window fills while the form is filled in.
+  function renderBookingCard() {
+    if (!booking) return;
+    const value = (part) => bookingField(part).value.trim();
+    const joining = value("joining-date");
+    const hasShop = booking.step === 1 || Boolean(booking.shop);
+    draw(
+      "enquiry-card",
+      menuCardHtml({
+        name: value("name"),
+        place: value("shop-name") || null,
+        foods: cardFoods(enquiryMenu.getFoods()),
+        shop: hasShop ? booking.shop || "Any shop" : "",
+        note: joining ? `Starts ${shortDate(joining)}` : "",
+      })
+    );
   }
 
   // The types of menu above the food list. One row; the arrows move it.
@@ -6267,14 +6472,8 @@
   }
 
   // --- Generate enquiry link: the customer fills in the form themselves. One link takes one enquiry. ---
-  const LINKS_PER_PAGE = 3;
-  const LINK_STATES = {
-    filled: ["Filled", "is-green"],
-    opened: ["Opened", "is-violet"],
-    sent: ["Sent", "is-orange"],
-    not_sent: ["Not sent", "is-orange"],
-    expired: ["Expired", "is-red"],
-  };
+  const LINKS_PER_PAGE = 4;
+  const LINK_STATES = { filled: "Filled", opened: "Opened", sent: "Sent", not_sent: "Not sent", expired: "Expired" };
   const sentLinks = { list: null, page: 0, error: "" };
   const linkMessage = (text) => {
     document.getElementById("link-message").textContent = text;
@@ -6317,11 +6516,13 @@
       ? `<li><p>The sent links could not be loaded. ${escapeHtml(sentLinks.error)}</p></li>`
       : page.shown
           .map((link) => {
-            const [label, colour] = LINK_STATES[link.state];
-            const day = ["sent", "opened"].includes(link.state)
-              ? `Works until ${shortDate(link.last_day)}`
-              : link.sent_at ? `Sent on ${shortDate(link.sent_at)}` : `Made on ${shortDate(link.created_at)}`;
-            return `<li><div><strong>${escapeHtml(link.name)}</strong><small>${link.mail_error ? "The mail was not sent" : day}</small></div>${again(link)}<em class="enquiry-tag ${colour}">${label}</em></li>`;
+            const problem = link.mail_error ? "The mail was not sent" : link.state === "expired" ? `Expired on ${shortDate(link.last_day)}` : link.state === "not_sent" ? "Not sent" : "";
+            const where = problem || (link.state === "filled" ? getLinkTarget(link) : `Works until ${shortDate(link.last_day)}`);
+            const times = { sent_at: link.sent_at, opened_at: link.opened_at, used_at: link.used_at };
+            // The list may say only how far a link has come.
+            const hasTimes = link.sent_at !== undefined && (link.opened_at || !["opened", "filled"].includes(link.state));
+            const track = hasTimes && (link.used_at || link.state !== "filled") ? renderLinkTrack(times) : `<small>${LINK_STATES[link.state]}</small>`;
+            return `<li><div><strong>${escapeHtml(link.name)}</strong><small>${escapeHtml(where)}</small>${again(link)}</div>${track}</li>`;
           })
           .join("");
     document.getElementById("sent-links-nav").innerHTML = lineNav("links-page", page, "links");
@@ -6528,13 +6729,13 @@
     if (chosen && !shops.some((slot) => slot.shop_number === chosen.shop_number)) shops.unshift(chosen);
     const page = getPage(shops, booking.page, BOOKING_SHOPS_PER_PAGE);
     booking.page = page.at;
-    const tile = (value, name, text, look, isChosen) =>
-      `<button type="button" role="radio" aria-checked="${isChosen}" data-booking-shop="${escapeHtml(value)}"><strong>${escapeHtml(name)}</strong><small class="${look}">${escapeHtml(text)}</small></button>`;
+    const tile = (value, name, text, art, isChosen) =>
+      `<button type="button" role="radio" aria-checked="${isChosen}" data-booking-shop="${escapeHtml(value)}">${art}<strong>${escapeHtml(name)}</strong><small>${escapeHtml(text)}</small></button>`;
+    const { mark } = window.enquiryArt;
     draw(
       "booking-shops",
-      page.shown
-        .map((slot) => tile(slot.shop_number, slot.shop_number, describeSlot(slot), slot.free_from ? "is-later" : "is-empty", slot === chosen))
-        .join("") + tile("", "Any shop", shops.length ? "Chosen at the approval" : "No shop is free now", "", !chosen)
+      tile("", "Any shop", shops.length ? "No wish" : "No shop is free now", mark("", true), !chosen) +
+        page.shown.map((slot) => tile(slot.shop_number, slot.shop_number, describeSlot(slot), mark(slot.shop_number, slot.state !== "free"), slot === chosen)).join("")
     );
     document.getElementById("booking-shops-nav").innerHTML =
       page.pageCount > 1 ? lineArrows("booking-page", page.at, page.pageCount, "shops") : "";
@@ -6661,19 +6862,70 @@
       // A photo that is already saved with the enquiry stays without being sent again.
       menu_photo_id: booking.photo?.isSaved ? null : booking.photo?.id || null,
     };
-    showShopSavedPopup("saving", body.name, "Saving the enquiry");
+    const isNew = !booking.id;
+    window.cftSaving.show("enquiry", {
+      name: body.name,
+      label: "Shop asked",
+      value: body.shop_number || "Any shop",
+      art: { name: body.name, foods: body.foods },
+    });
+    let saved;
     try {
-      await (booking.id ? sendEnquiry("PUT", `/${booking.id}`, body) : postEnquiry("", body));
+      saved = await (isNew ? postEnquiry("", body) : sendEnquiry("PUT", `/${booking.id}`, body));
     } catch (err) {
-      hideShopSavedPopup();
+      window.cftSaving.fail();
       setEnquiryMessage(err.message);
       loadEnquiries();
       return;
     }
     booking = null;
     closeModal("enquiry-modal");
-    showShopSavedPopup("saved", body.name, "Enquiry saved");
-    await loadEnquiries();
+    // The new card waits until the pop-up is gone, and then drops in before their eyes.
+    if (isNew && saved?.id && isEnquiriesPageOpen()) desk.heldId = saved.id;
+    const loaded = loadEnquiries().then(loadEnquiryLog);
+    await window.cftSaving.done();
+    await loaded;
+    showArrival();
+  }
+
+  // The cards make room, the new one drops into its place, and the person walks into the line of the shop.
+  function showArrival() {
+    const id = desk.heldId;
+    if (!id) return;
+    const cards = () => [...document.querySelectorAll("#enquiry-rows [data-card]")];
+    const places = new Map(cards().map((card) => [card.dataset.card, card.getBoundingClientRect()]));
+    desk.heldId = "";
+    const box = document.getElementById("enquiry-rows");
+    (box.playedCards ||= new Set()).add(id);
+    renderEnquiriesPage();
+    if (!isEnquiriesPageOpen()) return;
+    const easing = "cubic-bezier(0.3, 0.1, 0.1, 1)";
+    cards().forEach((card) => {
+      if (card.dataset.card === id) {
+        const isCard = card.classList.contains("eq-card");
+        card.animate(
+          [
+            { opacity: 0, transform: isCard ? "translateY(-46px) rotate(-3deg)" : "translateY(-20px)" },
+            { opacity: 1, transform: isCard ? "translateY(4px) rotate(0.6deg)" : "none", offset: 0.7 },
+            { opacity: 1, transform: "none" },
+          ],
+          { duration: 620, delay: 240, easing, fill: "backwards" }
+        );
+        return;
+      }
+      const before = places.get(card.dataset.card);
+      if (!before) return;
+      const now = card.getBoundingClientRect();
+      const [x, y] = [before.left - now.left, before.top - now.top];
+      if (x || y) card.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }], { duration: 460, easing });
+    });
+    const walker = document.querySelector(`#enquiry-shops [data-in-line="${CSS.escape(id)}"]`);
+    if (!walker) return;
+    const steps = Array.from({ length: 9 }, (_, i) => ({
+      opacity: Math.min(1, i / 2),
+      transform: `translate(${64 * (1 - i / 8)}px, ${i % 2 ? -4 : 0}px)`,
+    }));
+    walker.animate(steps, { duration: 900, delay: 420, fill: "backwards" });
   }
 
   function sendEnquiry(method, path, body = {}) {
@@ -6699,48 +6951,27 @@
     renderShopPreview();
   }
 
-  // --- Approving and rejecting: the mail icon moves through the button and becomes a tick or a cross ---
-  const DECISION_WAIT_MS = 500;
-  const DECISION_TEXTS = { approve: ["Approving", "Approved"], reject: ["Rejecting", "Rejected"] };
-  // The person whose button shows the animation: { id, action, isDone }.
-  let decisionRun = null;
-
-  function showDecisionRun(run) {
-    decisionRun = run;
-    renderEnquiriesPage();
-    resumeMailButtons(document.getElementById("tab-enquiries"));
-  }
-
-  // One button in the place of Reject and Approve.
-  function renderDecisionRun() {
-    const { action, isDone } = decisionRun;
+  // --- Approving and rejecting ---
+  // The pop-up shows the saving. The window with the form stays open behind it when it did not work.
+  async function runDecision(enquiry, action, saving, windowId, request, onError) {
     const isReject = action === "reject";
-    const icon = isReject ? MAIL_BTN_ICON.replace(MAIL_TICK_PATH, "M7 7l10 10M17 7 7 17") : MAIL_BTN_ICON;
-    return `
-      <div class="mail-btn mail-btn--decision ${isReject ? "mail-btn--reject" : "mail-btn--main"}" data-mail-status="${isDone ? "sent" : "sending"}" role="status">
-        ${icon}<span class="mail-btn-label">${DECISION_TEXTS[action][isDone ? 1 : 0]}</span>
-      </div>`;
-  }
-
-  async function runDecision(enquiry, action, request, onError = (message) => showToast(message, "error")) {
-    const isReject = action === "reject";
-    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-    showDecisionRun({ id: enquiry.id, action, isDone: false });
-    let decided = null;
+    window.cftSaving.show(isReject ? "rejection" : "approval", { name: enquiry.name, ...saving });
+    let decided;
     try {
-      [decided] = await Promise.all([request(), wait(DECISION_WAIT_MS)]);
-      const { name, mail_error: mailError } = decided;
-      if (mailError) showToast(`${name} is ${isReject ? "rejected" : "approved"}, but the mail was not sent. ${mailError}`, "error");
-      showDecisionRun({ ...decisionRun, isDone: true });
-      await wait(MAIL_SENT_MS);
+      decided = await request();
     } catch (err) {
-      showDecisionRun(null);
+      window.cftSaving.fail();
       onError(err.message);
+      loadEnquiries();
+      return null;
     }
+    closeModal(windowId);
     // A person who joins today has a shop now.
-    if (decided?.status === "joined") await loadShops().catch(() => {});
-    decisionRun = null;
-    await loadEnquiries();
+    const loaded = Promise.all([decided.status === "joined" ? loadShops().catch(() => {}) : null, loadEnquiries()]);
+    await window.cftSaving.done();
+    const { name, mail_error: mailError } = decided;
+    if (mailError) showToast(`${name} is ${isReject ? "rejected" : "approved"}, but the mail was not sent. ${mailError}`, "error");
+    await loaded;
     return decided;
   }
 
@@ -6786,7 +7017,13 @@
     form.querySelectorAll(".is-missing").forEach((box) => box.classList.remove("is-missing"));
     renderAadhaarWarning(field.owner_id_proof, enquiry.owner_id_proof || "");
     setTermsMessage("");
-    document.getElementById("terms-title").textContent = `Approve ${enquiry.name} for ${slot.shop_number}`;
+    document.getElementById("terms-title").textContent = `Approve ${enquiry.name}`;
+    document.getElementById("terms-for").textContent = `${slot.shop_number} for ${enquiry.name}`;
+    renderTermsShop();
+    const others = getLine(getShopGroups(getWaiting()), slot.shop_number).filter(({ id }) => id !== enquiry.id).length;
+    document.getElementById("terms-others").textContent = others
+      ? `${others} more ${others === 1 ? "person" : "people"} asked for ${slot.shop_number} and ${others === 1 ? "keeps" : "keep"} waiting.`
+      : "";
     document.getElementById("terms-menu").textContent = getKeptFoods(enquiry).join(", ");
     const { sold } = getApproval(enquiry);
     const soldText = describeSold(sold);
@@ -6797,6 +7034,14 @@
       : "Without a mail ID no mail is sent. You can send the details on WhatsApp after the approval.";
     openModal("terms-modal");
     if (window.innerWidth > 860) (["shop_name", "title", "advance"].map((name) => field[name]).find((box) => !box.value) || field.advance).focus();
+  }
+
+  // The shop at the left gets its name board while the name is typed.
+  function renderTermsShop() {
+    const enquiry = getTermsEnquiry();
+    if (!enquiry) return;
+    const name = document.getElementById("terms-form").elements.shop_name.value.trim();
+    draw("terms-shop", window.enquiryArt.stall(name || getApproval(enquiry).slot?.shop_number, true));
   }
 
   function setTermsMessage(text) {
@@ -6837,16 +7082,17 @@
   }
 
   async function approveEnquiry(enquiry, terms) {
-    // The details are still in the form when the approval did not work.
-    const approved = await runDecision(enquiry, "approve", async () => {
-      const approved = await postEnquiry(`/${enquiry.id}/approve`, terms);
-      resetTerms();
-      return approved;
-    }, (message) => {
-      openModal("terms-modal");
-      setTermsMessage(message);
-    });
-    if (approved) await offerRentalDetails(approved);
+    const approved = await runDecision(
+      enquiry,
+      "approve",
+      { label: "Shop given", value: terms.shop_number, art: { sign: terms.shop_number } },
+      "terms-modal",
+      () => postEnquiry(`/${enquiry.id}/approve`, terms),
+      setTermsMessage
+    );
+    if (!approved) return;
+    resetTerms();
+    await offerRentalDetails(approved);
   }
 
   function initTerms() {
@@ -6855,6 +7101,7 @@
       const { target } = e;
       target.closest(".shop-win-field").classList.remove("is-missing");
       setTermsMessage("");
+      if (target.name === "shop_name") renderTermsShop();
       if (target.name === "owner_id_proof") {
         groupAadhaarDigits(target);
         renderAadhaarWarning(target, getTermsEnquiry()?.owner_id_proof || "");
@@ -6872,7 +7119,6 @@
       const enquiry = getTermsEnquiry();
       const terms = enquiry && readTerms(enquiry);
       if (!terms) return;
-      closeModal("terms-modal");
       approveEnquiry(enquiry, terms);
     });
     document.getElementById("btn-terms-agreement").addEventListener("click", () => {
@@ -6963,15 +7209,9 @@
     rejectEnquiryId = enquiry.id;
     form.reset();
     showRejectNote();
-    document.getElementById("reject-number").textContent = [...enquiry.name.trim()][0]?.toUpperCase() || "?";
-    document.getElementById("reject-name").textContent = enquiry.name;
-    document.getElementById("reject-shop").textContent = [
-      enquiry.shop_name,
-      enquiry.joining_date && `wants to join on ${shortDate(enquiry.joining_date)}`,
-    ]
-      .filter(Boolean)
-      .join(", ");
-    document.getElementById("reject-menu").textContent = `Menu: ${enquiry.foods.join(", ")}`;
+    const [shop, note] = describeCard(enquiry, getShopGroups(getWaiting()));
+    draw("reject-card", menuCardHtml({ name: enquiry.name, place: enquiry.shop_name, foods: cardFoods(enquiry.foods), shop, note: enquiry.joining_date ? `Wants to start on ${shortDate(enquiry.joining_date)}` : note }));
+    document.getElementById("reject-title").textContent = `Reject ${enquiry.name}`;
     openModal("reject-modal");
     form.elements.reason[0].focus();
   }
@@ -7010,8 +7250,17 @@
         form.elements.note.focus();
       }
       if (message || !enquiry) return;
-      closeModal("reject-modal");
-      runDecision(enquiry, "reject", () => postEnquiry(`/${enquiry.id}/reject`, { reasons, note: isOther ? note : null }));
+      const names = { date: "Joining date", menu: "Menu taken", other: "Other reason" };
+      runDecision(
+        enquiry,
+        "reject",
+        { label: "Reason", value: reasons.length > 1 ? `${reasons.length} reasons` : names[reasons[0]], art: { name: enquiry.name, foods: enquiry.foods } },
+        "reject-modal",
+        () => postEnquiry(`/${enquiry.id}/reject`, { reasons, note: isOther ? note : null }),
+        (text) => {
+          document.getElementById("reject-message").textContent = text;
+        }
+      );
     });
   }
 
@@ -7151,6 +7400,16 @@
     return steps;
   }
 
+  function renderTimeline(entry) {
+    const steps = getTimeline(entry);
+    return steps
+      .map(([title, text, isOpen], i) => {
+        const look = [isOpen && "is-open", steps[i + 1]?.[2] && "is-before-open"].filter(Boolean).join(" ");
+        return `<li${look ? ` class="${look}"` : ""}>${escapeHtml(title)}${text ? `<small>${escapeHtml(text)}</small>` : ""}</li>`;
+      })
+      .join("");
+  }
+
   function renderDetailFoods(entry) {
     const taken = entry.status === "waiting" ? getApproval(entry).taken : new Map((entry.reject_foods || []).map((food) => [food, null]));
     const chip = (food) => {
@@ -7200,11 +7459,21 @@
       : isFromLink(entry)
         ? "Enquiry from the link"
         : "Enquiry by staff";
+    draw("person-timeline", renderTimeline(entry));
+    const [shop, note] = describeCard(entry, getShopGroups(getWaiting()));
+    const isOff = ["rejected", "not_interested"].includes(entry.status);
+    const card = document.getElementById("person-card");
+    card.className = `eq-card is-large${isLink ? " is-link" : ""}${isOff ? " is-off" : ""}`;
     draw(
-      "person-timeline",
-      getTimeline(entry)
-        .map(([title, text, isOpen]) => `<li${isOpen ? ' class="is-open"' : ""}>${escapeHtml(title)}${text ? `<small>${escapeHtml(text)}</small>` : ""}</li>`)
-        .join("")
+      "person-card",
+      menuCardHtml({
+        name: entry.name,
+        place: isLink ? "Enquiry link" : entry.shop_name,
+        foods: isLink ? "" : cardFoods([...entry.foods, ...(entry.removed_foods || [])]),
+        shop,
+        note,
+        end: ["waiting", "not_filled"].includes(entry.status) ? "" : window.enquiryArt.stamp(!isOff),
+      })
     );
     const count = entry.foods.length + (entry.removed_foods || []).length;
     draw(
@@ -7224,9 +7493,14 @@
             ["Foods", `${count}${entry.menu_photo_id ? ", with a menu photo" : ""}`],
           ])
     );
-    document.getElementById("person-foods-title").classList.toggle("hidden", isLink);
+    // The card at the left shows a short menu already. A phone has no room for the card.
+    const isOnCard = count <= CARD_FOODS && !(entry.removed_foods || []).length && !(entry.reject_foods || []).length;
+    for (const id of ["person-foods-title", "person-foods"]) {
+      document.getElementById(id).classList.toggle("hidden", isLink);
+      document.getElementById(id).classList.toggle("is-on-card", isOnCard);
+    }
     draw("person-foods", isLink ? "" : renderDetailFoods(entry));
-    draw("person-actions", `${getDetailButtons(entry).join("")}<button type="button" data-close-details="1">Close</button>`);
+    draw("person-actions", getDetailButtons(entry).join(""));
   }
 
   // The same link once more. It stays one enquiry for each link.
@@ -7443,23 +7717,25 @@
     if (action === "photo") await openPersonPhoto(enquiry).catch((err) => showToast(err.message, "error"));
     if (action === "drop") {
       const where = enquiry.shop_number ? ` ${enquiry.shop_number} is open for the next person.` : "";
-      if (!(await confirmAction(`${enquiry.name} is not joining any more.${where} No mail is sent.`, "Remove the booking?", "Remove booking"))) return;
-      await runEnquiryStep(enquiry.name, "Saving", "Booking removed", () =>
-        postEnquiry(`/${enquiry.id}/close`, { result: "not_interested" })
-      );
+      if (!(await confirmAction(`${enquiry.name} is not joining any more.${where} No mail is sent.`, "Remove the booking?", "Remove booking", window.enquiryArt.stall(enquiry.shop_number || "Shop", false)))) return;
+      await removeBooking(enquiry);
     }
   }
 
-  async function runEnquiryStep(name, savingText, savedText, request) {
-    showShopSavedPopup("saving", name, savingText);
+  async function removeBooking(enquiry) {
+    const shop = enquiry.shop_number || "No shop number";
+    window.cftSaving.show("booking", { name: enquiry.name, label: "Free again", value: shop, art: { sign: shop, name: enquiry.shop_name || enquiry.name } });
     try {
-      await request();
-      showShopSavedPopup("saved", name, savedText);
+      await postEnquiry(`/${enquiry.id}/close`, { result: "not_interested" });
     } catch (err) {
-      hideShopSavedPopup();
+      window.cftSaving.fail();
       showToast(err.message, "error");
+      loadEnquiries();
+      return;
     }
-    await loadEnquiries();
+    const loaded = loadEnquiries();
+    await window.cftSaving.done();
+    await loaded;
   }
 
   function initBooking() {
@@ -7515,6 +7791,7 @@
     form.addEventListener("input", (e) => {
       if (e.target.closest("#enquiry-menu-field")) return;
       booking.isChanged = true;
+      renderBookingCard();
       e.target.closest(".shop-win-field")?.classList.remove("is-missing");
       setEnquiryMessage("");
     });
@@ -7576,6 +7853,7 @@
       if (!day) return;
       setJoiningDate(day.dataset.joiningDay);
       booking.isChanged = true;
+      renderBookingCard();
       dateButton.closest(".shop-win-field").classList.remove("is-missing");
       setEnquiryMessage("");
       closeJoiningCalendar();
@@ -7612,7 +7890,7 @@
     };
 
     document.getElementById("person-actions").addEventListener("click", (e) => {
-      if (!onAction(e) && e.target.closest("[data-close-details]")) closeModal("person-modal");
+      onAction(e);
     });
 
     initEnquiryDesk(onAction, step);
@@ -7669,9 +7947,9 @@
   }
 
   // --- Settlement: what a shop gets back from its advance when its 11 months are over ---
-  const SETTLEMENTS_PER_PAGE = { list: 5, cards: 6 };
+  const SETTLEMENTS_PER_PAGE = { list: 9, cards: 8 };
   const SETTLEMENT_MONTHS = 12;
-  const settlementPage = { month: "", data: null, error: "", onlyUnsettled: false, at: 1, opened: null, repair: 0, isSaving: false };
+  const settlementPage = { month: "", data: null, error: "", onlyUnsettled: false, filters: [], sort: "", at: 1, opened: null, repair: 0, isSaving: false };
 
   // The MD chooses on the Access page which roles can do this.
   function canOpenSettlements() {
@@ -7740,18 +8018,39 @@
   async function openSettlementMonth(month, onlyUnsettled = false) {
     Object.assign(settlementPage, { onlyUnsettled, at: 1 });
     document.getElementById("settlement-search-input").value = "";
+    // "Paid" would hide every shop that is not settled.
+    if (onlyUnsettled) settlementPage.setFilters([]);
     await loadSettlements(month);
   }
 
   // All shops of the month, or only the unpaid ones after a click in "Not settled".
   function getMonthSettlements() {
     const all = settlementPage.data?.settlements || [];
-    return settlementPage.onlyUnsettled ? all.filter((s) => !isSettled(s)) : all;
+    const shown = settlementPage.onlyUnsettled ? all.filter((s) => !isSettled(s)) : all;
+    return [...shown].sort((a, b) => a.leaving_date.localeCompare(b.leaving_date));
+  }
+
+  // Paid or not paid, and who pays. "You need to pay" alone means the shops that still wait for their money.
+  function matchesSettlementFilter(s) {
+    const { filters } = settlementPage;
+    const isPicked = (...names) => names.some((name) => filters.includes(name));
+    if (isPicked("paid", "unpaid") && !isPicked(isSettled(s) ? "paid" : "unpaid")) return false;
+    if (!isPicked("you", "they")) return true;
+    if (!isPicked("paid") && isSettled(s)) return false;
+    return s.amount !== 0 && isPicked(s.amount > 0 ? "you" : "they");
+  }
+
+  // The highest amounts that are still to pay in the chosen direction, then the other shops by their leaving date.
+  function sortSettlements(list) {
+    const sign = { you: 1, they: -1 }[settlementPage.sort];
+    if (!sign) return list;
+    const open = (s) => (isSettled(s) ? 0 : Math.max(0, s.amount * sign));
+    return [...list].sort((a, b) => open(b) - open(a));
   }
 
   function getShownSettlements() {
     const query = document.getElementById("settlement-search-input").value.trim().toLowerCase();
-    return getMonthSettlements().filter((s) => {
+    return sortSettlements(getMonthSettlements().filter(matchesSettlementFilter)).filter((s) => {
       if (!query) return true;
       if (/^\d+[a-z]?$/.test(query)) return s.shop_numbers.some((n) => n.toLowerCase().split(" ").pop() === query);
       return [s.shop_name, s.owner_name, ...s.shop_numbers].some((text) => String(text || "").toLowerCase().includes(query));
@@ -7765,27 +8064,32 @@
     const month = data?.month || settlementPage.month || getTodayLocalDateStr().slice(0, 7);
     const isPresent = !data || data.month === data.current_month;
     const [labelMonth, labelYear] = formatMonthFull(month).split(" ");
-    document.getElementById("settlement-month-label").innerHTML = `${labelMonth} <small>${labelYear}</small>`;
+    document.getElementById("settlement-month-label").innerHTML = `${labelMonth} ${labelYear}`;
     renderSettlementMonths(month);
 
     const all = getMonthSettlements();
-    const total = (isPaid, sign) =>
-      all.filter((s) => s.is_paid === isPaid && s.amount * sign > 0).reduce((sum, s) => sum + Math.abs(s.amount), 0);
+    const pick = (isPaid, sign) => all.filter((s) => s.is_paid === isPaid && s.amount * sign > 0);
     const monthName = formatMonthFull(month).split(" ")[0];
-    const toPay = [isPresent ? `To pay back in ${monthName}` : "Still to pay back", total(false, 1)];
-    const paid = [isPresent ? "Already paid back" : `Paid back in ${monthName}`, total(true, 1)];
-    const [main, second] = isPresent || onlyUnsettled ? [toPay, paid] : [paid, toPay];
-    const figures = [
-      second,
-      ["Shops pay you", total(false, -1)],
-      ["Shops paid you", total(true, -1)],
-    ].filter(([, value]) => value > 0);
-    const figureRows = [...figures.map(([label, value]) => [label, plainMoney(value)]), [onlyUnsettled ? "Shops not settled" : isPresent ? "Shops leaving" : "Shops that left", all.length]];
+    const toPay = ["is-open", isPresent ? `To pay back in ${monthName}` : `Still to pay back from ${monthName}`, pick(false, 1)];
+    const paid = ["is-done", isPresent ? "Already paid back" : `Paid back in ${monthName}`, pick(true, 1)];
+    // The first one is the big amount. In an earlier month that is what was paid back.
+    const parts = isPresent || onlyUnsettled ? [toPay, paid] : [paid, toPay];
+    parts.push(["is-in", "Shops pay you", pick(false, -1)], ["is-in is-done", "Shops paid you", pick(true, -1)]);
+    const sumOfShops = (list) => list.reduce((sum, s) => sum + Math.abs(s.amount), 0);
+    const [, mainLabel, mainShops] = parts[0];
+    // One line for the whole month: each part is as long as its share of the money.
+    const line = parts
+      .filter(([, , list]) => list.length > 0)
+      .map(([look, label, list]) => {
+        const text = list === mainShops ? `${list.length} ${list.length === 1 ? "shop" : "shops"}` : `${label}<b class="dash-money">${plainMoney(sumOfShops(list))}</b>`;
+        return `<div class="${look}" style="flex-grow: ${Math.round(sumOfShops(list))}"><i></i><span>${text}</span></div>`;
+      })
+      .join("");
     document.getElementById("settlement-sum").innerHTML = `
-      <p><span>${main[0]}</span><b class="dash-money">${plainMoney(main[1])}</b></p>
-      <dl>${figureRows.map(([label, value]) => `<div><dt>${label}</dt><dd class="dash-money">${value}</dd></div>`).join("")}</dl>`;
+      <p>${mainLabel}</p>
+      <b class="dash-money">${plainMoney(sumOfShops(mainShops))}</b>
+      <div class="slip-flow">${line || '<div class="is-empty"><i></i><span></span></div>'}</div>`;
 
-    document.getElementById("settlement-title").textContent = `${onlyUnsettled ? "Not settled" : isPresent ? "Leaving" : "Left"} in ${monthName}`;
     const shown = getShownSettlements();
     const perPage = SETTLEMENTS_PER_PAGE[getShopView("settlement")];
     settlementPage.at = Math.min(settlementPage.at, Math.max(1, Math.ceil(shown.length / perPage)));
@@ -7796,14 +8100,16 @@
       .slice(first, first + perPage)
       .map((settlement) => renderSettlementRow(settlement, longest))
       .join("");
-    showShops(document.getElementById("settlement-rows"), "settlement", rows, false);
+    const isList = getShopView("settlement") === "list";
+    const head = isList && rows ? `<li class="shop-line-head is-settle" aria-hidden="true"><span>Shop</span><span>Leaves on</span><span></span><span class="is-money">Amount</span><span></span></li>` : "";
+    showShops(document.getElementById("settlement-rows"), "settlement", head + rows, false);
     renderRoundPager("settlement-pager", settlementPage.at, perPage, shown.length);
     let empty = "";
     if (error) empty = error;
     else if (!data) empty = "Loading the settlements";
     else if (!all.length && onlyUnsettled) empty = `All shops of ${formatMonthFull(month)} are settled.`;
     else if (!all.length) empty = isPresent ? "No shop leaves this month." : `No shop left in ${formatMonthFull(month)}.`;
-    else if (!shown.length) empty = "No shop matches.";
+    else if (!shown.length) empty = "No shop matches the filter or the search.";
     const emptyEl = document.getElementById("settlement-empty");
     emptyEl.textContent = empty;
     emptyEl.classList.toggle("hidden", !empty);
@@ -7837,6 +8143,25 @@
   function renderSettlementRow(s, longest) {
     const kind = isSettled(s) ? " is-settled" : s.amount < 0 ? " is-shop-pays" : "";
     const id = `${escapeHtml(s.shop_id)}-${s.leaving_date}`;
+    const [day, monthName] = shortDate(s.leaving_date).split(" ");
+    // A paid amount is final: it stands there at once and does not count up. Without data-card its slip stays still, too.
+    const count = isSettled(s) ? "" : ` data-count="settle-${id}"`;
+    if (getShopView("settlement") === "cards") {
+      return `
+      <li${isSettled(s) ? "" : ` data-card="${id}"`}>
+        <button type="button" class="settle-row slip${kind}${settlementPage.justPaid === id ? " is-tearing" : ""}" data-settlement="${escapeHtml(s.shop_id)}" data-leaving="${s.leaving_date}">
+          <span class="slip-up">
+            <span class="slip-day"><small>${monthName}</small><b>${day}</b></span>
+            <span class="slip-name"><strong title="${escapeHtml(s.shop_name)}">${escapeHtml(s.shop_name)}</strong><small>${escapeHtml(s.shop_numbers.join(", "))}</small></span>
+          </span>
+          <span class="slip-down">
+            <small>${settlementAmountLabel(s)}</small>
+            <b class="dash-money"${count}>${plainMoney(Math.abs(s.amount))}</b>
+            ${isSettled(s) ? `<i class="slip-stamp" aria-hidden="true">${enquiryIcon('<path d="m5 12.5 4.5 4.5L19 7.5"/>')}</i>` : ""}
+          </span>
+        </button>
+      </li>`;
+    }
     const width = (Math.abs(s.amount) / longest) * 100;
     return `
       <li data-card="${id}">
@@ -7844,7 +8169,7 @@
           <span class="settle-name"><strong>${escapeHtml(s.shop_name)}</strong><small>${escapeHtml(s.shop_numbers.join(", "))}</small></span>
           <span class="settle-date">${shortDate(s.leaving_date).split(" ").slice(0, 2).join(" ")}</span>
           <span class="settle-line" aria-hidden="true"><i data-part="line" data-value="${width}" style="width: ${width}%"></i></span>
-          <span class="settle-amount"><small>${isSettled(s) ? enquiryIcon('<path d="m5 12.5 4.5 4.5L19 7.5"/>') : ""}${settlementAmountLabel(s)}</small><b class="dash-money" data-count="settle-${id}">${plainMoney(Math.abs(s.amount))}</b></span>
+          <span class="settle-amount"><small>${isSettled(s) ? enquiryIcon('<path d="m5 12.5 4.5 4.5L19 7.5"/>') : ""}${settlementAmountLabel(s)}</small><b class="dash-money"${count}>${plainMoney(Math.abs(s.amount))}</b></span>
           ${enquiryIcon('<path d="m9 6 6 6-6 6"/>')}
         </button>
       </li>`;
@@ -7914,6 +8239,7 @@
     const btn = document.getElementById("btn-settlement-paid");
     const canPay = getEffectivePermissions().settlement === "write";
     btn.classList.toggle("hidden", s.is_paid || !canPay);
+    document.getElementById("settlement-stamp").classList.toggle("hidden", !s.is_paid);
     btn.disabled = s.days_left > 0 || settlementPage.isSaving;
     btn.dataset.asking = String(isAsking);
     if (settlementPage.isSaving) btn.textContent = "Saving";
@@ -7938,8 +8264,9 @@
     }
     settlementPage.isSaving = true;
     renderSettlementAmount();
+    showSettlementSaving(s, openedSettlementAmount());
     try {
-      const paid = await apiRequest(`${API_BASE}/settlements/pay`, {
+      await apiRequest(`${API_BASE}/settlements/pay`, {
         method: "POST",
         body: JSON.stringify({
           shop_id: s.shop_id,
@@ -7950,14 +8277,18 @@
         showLoader: false,
       });
       closeModal("settlement-modal");
-      showSavedNote(`${paid.shop_name} is marked as ${paid.amount < 0 ? "received" : "paid"}`);
+      settlementPage.justPaid = `${escapeHtml(s.shop_id)}-${s.leaving_date}`;
+      await window.cftSaving.done(); // The slip on the page is torn when it can be seen again.
     } catch (err) {
+      window.cftSaving.fail();
       showToast(`Not marked as paid. ${err.message}`, "error");
     } finally {
       settlementPage.isSaving = false;
       if (settlementPage.opened === s) renderSettlementAmount();
     }
     await loadSettlements(settlementPage.month);
+    // The slip is torn once, not again with the next search or page.
+    settlementPage.justPaid = null;
   }
 
   const isOnSettlementPage = () => document.getElementById("app-main-shell").classList.contains("is-settlement");
@@ -8002,6 +8333,10 @@
     document.getElementById("tab-settlement").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-settlement]");
       if (btn) openSettlement(findSettlement(btn.dataset.settlement, btn.dataset.leaving));
+    });
+    settlementPage.setFilters = initShopFilter("settlement-filter", (filters, sort) => {
+      Object.assign(settlementPage, { filters, sort, at: 1 });
+      renderSettlements();
     });
     initShopPager("settlement-pager", "tab-settlement", (page) => {
       settlementPage.at = page;
@@ -8799,7 +9134,7 @@
         e.target.closest("#shops-card-grid [data-card]") ||
         e.target.closest(".view-menu") ||
         e.target.closest("#shops-pager") ||
-        e.target.closest(".shops-search") ||
+        e.target.closest("#shops-list .bill-search") ||
         e.target.closest("#shops-status-filter") ||
         e.target.closest("#btn-add-shop")
       ) {
@@ -9304,37 +9639,37 @@
     );
     if (!ok) return false;
 
+    const payloads = dirtyRows.map((row) => ({
+      billing_month: state.billingMonth,
+      previous_reading: parseFloat(row.querySelector(".eb-prev-input").value || "0"),
+      current_reading: parseFloat(row.querySelector(".eb-curr-input").value || "0"),
+      unit_rate: parseFloat(
+        row.querySelector(".eb-rate-input")?.value ??
+          row.querySelector(".eb-rate-cell")?.dataset.rate ??
+          "14.5"
+      ),
+    }));
+    showReadingSaving(payloads);
     try {
-      for (const row of dirtyRows) {
-        const meterId = row.dataset.meterId;
-        const payload = {
-          billing_month: state.billingMonth,
-          previous_reading: parseFloat(row.querySelector(".eb-prev-input").value || "0"),
-          current_reading: parseFloat(row.querySelector(".eb-curr-input").value || "0"),
-          unit_rate: parseFloat(
-            row.querySelector(".eb-rate-input")?.value ??
-              row.querySelector(".eb-rate-cell")?.dataset.rate ??
-              "14.5"
-          ),
-        };
+      for (const [i, payload] of payloads.entries()) {
+        const { meterId } = dirtyRows[i].dataset;
         state.ebRecord = await apiRequest(
           `${API_BASE}/eb/${encodeURIComponent(state.selectedEbShopId)}/sub-meters/${encodeURIComponent(meterId)}`,
           {
             method: "PATCH",
+            showLoader: false,
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload),
           }
         );
       }
       setEbModalEditMode(false);
-      showToast("EB meter readings saved and bill synced.");
-      renderEbTable();
-      await Promise.all([loadAllEbSummary(), loadBills()]);
-      renderOverview();
-      loadAuditLogs("eb", 1);
+      window.cftSaving.done();
+      await refreshAfterReading();
       if (closeAfter) closeModal("eb-meter-editor-modal");
       return true;
     } catch (err) {
+      window.cftSaving.fail();
       showToast(err.message, "error");
       return false;
     }
@@ -9835,9 +10170,11 @@
 
         const meterId = dwMeter?.value || "main_1";
         const meterName = dwMeter?.options?.[dwMeter.selectedIndex]?.text || "Main Meter Reading - 1";
+        showReadingSaving([{ previous_reading: prevVal, current_reading: currVal, unit_rate: rateVal }]);
         try {
           const res = await apiRequest(`${API_BASE}/eb/date-wise`, {
             method: "POST",
+            showLoader: false,
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               shop_id: state.selectedEbShopId,
@@ -9855,12 +10192,10 @@
             state.ebRecord = res.record;
           }
           closeModal("date-wise-eb-modal");
-          showToast("Date-wise EB reading saved and bill synced.");
-          renderEbTable();
-          await Promise.all([loadAllEbSummary(), loadBills()]);
-          renderOverview();
-          loadAuditLogs("eb", 1);
+          window.cftSaving.done();
+          await refreshAfterReading();
         } catch (err) {
+          window.cftSaving.fail();
           showToast(err.message, "error");
         }
       });
@@ -9948,6 +10283,7 @@
           "Confirm"
         );
         if (!ok) return;
+        showReadingSaving([payload]);
         try {
           state.ebRecord = await apiRequest(
             `${API_BASE}/eb/${encodeURIComponent(
@@ -9955,18 +10291,17 @@
             )}/sub-meters`,
             {
               method: "POST",
+              showLoader: false,
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(payload),
             }
           );
           state.submeterInitialSnapshot = null;
           closeModal("submeter-modal");
-          showToast("Sub-meter added and bill synced.");
-          renderEbTable();
-          await Promise.all([loadAllEbSummary(), loadBills()]);
-          renderOverview();
-          loadAuditLogs("eb", 1);
+          window.cftSaving.done();
+          await refreshAfterReading();
         } catch (err) {
+          window.cftSaving.fail();
           showToast(err.message, "error");
         }
       });
@@ -10022,6 +10357,7 @@
           "Confirm"
         );
         if (!ok) return;
+        showReadingSaving(payload.meters);
         try {
           state.ebRecord = await apiRequest(
             `${API_BASE}/eb/${encodeURIComponent(
@@ -10029,17 +10365,16 @@
             )}/readings`,
             {
               method: "POST",
+              showLoader: false,
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(payload),
             }
           );
           closeModal("main-eb-modal");
-          showToast("Main meter reading saved and bill synced.");
-          renderEbTable();
-          await Promise.all([loadAllEbSummary(), loadBills()]);
-          renderOverview();
-          loadAuditLogs("eb", 1);
+          window.cftSaving.done();
+          await refreshAfterReading();
         } catch (err) {
+          window.cftSaving.fail();
           showToast(err.message, "error");
         }
       });
@@ -11347,40 +11682,10 @@
     forceCloseBillingModal();
   }
 
-  // One pop-up for the whole save: it asks, shows the saving, then ticks and closes by itself.
-  const BILL_SAVING_MS = 750;
-  const BILL_SAVED_MS = 2200;
+  // The question before a bill is saved. The saving itself is shown by cftSaving, as on every page.
   let billSaveAnswer = null;
-  let billSaveTimer = null;
-
-  function showBillSavePopup(step) {
-    const popup = document.getElementById("bill-save-modal");
-    const okBtn = document.getElementById("btn-bill-save-ok");
-    const wasHidden = popup.classList.contains("hidden");
-    clearTimeout(billSaveTimer);
-    if (wasHidden) {
-      const bill = state.activeShopBill;
-      document.getElementById("bill-save-shop").textContent =
-        `${bill.shop_name || "Shop"}, ${formatMonthFull(bill.billing_month || state.billingMonth)}`;
-      document.getElementById("bill-save-balance-label").textContent =
-        document.getElementById("sdb-balance-label").textContent;
-      document.getElementById("bill-save-balance").textContent =
-        document.getElementById("sdb-f-balance").textContent;
-    }
-    popup.dataset.step = step;
-    document.getElementById("bill-save-title").textContent =
-      { ask: "Save this bill?", saving: "Saving the bill", saved: "Bill saved" }[step];
-    okBtn.textContent = { ask: "Save", saving: "Saving", saved: "Done" }[step];
-    okBtn.disabled = step === "saving";
-    document.getElementById("btn-bill-save-cancel").disabled = step === "saving";
-    popup.classList.remove("hidden");
-    document.body.classList.add("modal-open");
-    if (step !== "saving") okBtn.focus({ preventScroll: true });
-    if (step === "saved") billSaveTimer = setTimeout(hideBillSavePopup, BILL_SAVED_MS);
-  }
 
   function hideBillSavePopup() {
-    clearTimeout(billSaveTimer);
     document.getElementById("bill-save-modal").classList.add("hidden");
     if (!document.querySelector(".modal:not(.hidden)")) {
       document.body.classList.remove("modal-open");
@@ -11388,21 +11693,27 @@
   }
 
   function askToSaveBill() {
-    showBillSavePopup("ask");
+    const bill = state.activeShopBill;
+    document.getElementById("bill-save-shop").textContent = nameAndMonth(bill.shop_name, bill.billing_month);
+    document.getElementById("bill-save-balance-label").textContent =
+      document.getElementById("sdb-balance-label").textContent;
+    document.getElementById("bill-save-balance").textContent =
+      document.getElementById("sdb-f-balance").textContent;
+    document.getElementById("bill-save-modal").classList.remove("hidden");
+    document.body.classList.add("modal-open");
+    document.getElementById("btn-bill-save-ok").focus({ preventScroll: true });
     return new Promise((resolve) => {
       billSaveAnswer = resolve;
     });
   }
 
-  // Done, Keep editing, the backdrop, Esc and the browser's back button all come here.
+  // Keep editing, the backdrop, Esc and the browser's back button all come here.
   function dismissBillSavePopup() {
     const popup = document.getElementById("bill-save-modal");
     if (popup.classList.contains("hidden")) return false;
-    if (popup.dataset.step !== "saving") {
-      hideBillSavePopup();
-      billSaveAnswer?.(false);
-      billSaveAnswer = null;
-    }
+    hideBillSavePopup();
+    billSaveAnswer?.(false);
+    billSaveAnswer = null;
     return true;
   }
 
@@ -11451,8 +11762,7 @@
       );
     }
 
-    showBillSavePopup("saving");
-    const shownLongEnough = new Promise((resolve) => setTimeout(resolve, BILL_SAVING_MS));
+    showBillSaving(bill);
     try {
       const updated = await apiRequest(
         `${API_BASE}/bills/${encodeURIComponent(bill.id)}`,
@@ -11465,18 +11775,17 @@
       );
       state.activeShopBill = updated;
       await loadBills({ showLoader: false });
-      await shownLongEnough;
       renderOverview();
       if (closeAfterSave) {
         forceCloseBillingModal();
       } else {
         setBillingModalEditMode(false);
       }
-      showBillSavePopup("saved");
+      window.cftSaving.done();
       loadAuditLogs("billing", 1);
       return true;
     } catch (err) {
-      hideBillSavePopup();
+      window.cftSaving.fail();
       showToast(err.message, "error");
       return false;
     }
@@ -12041,11 +12350,8 @@
       });
 
     document.getElementById("btn-bill-save-ok").addEventListener("click", () => {
-      if (!billSaveAnswer) {
-        dismissBillSavePopup();
-        return;
-      }
-      billSaveAnswer(true);
+      hideBillSavePopup();
+      billSaveAnswer?.(true);
       billSaveAnswer = null;
     });
     document.getElementById("btn-bill-save-cancel").addEventListener("click", dismissBillSavePopup);
@@ -12748,7 +13054,7 @@
 
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
-      if (dismissBillSavePopup() || dismissShopSavedPopup()) return;
+      if (window.cftSaving.dismiss() || dismissBillSavePopup() || dismissShopSavedPopup()) return;
       if (!document.getElementById("bill-delete-modal").classList.contains("hidden")) {
         closeModal("bill-delete-modal");
         return;
@@ -13006,6 +13312,12 @@
       }
       if (_ignoringShopsPopstate) {
         _ignoringShopsPopstate = false;
+        return;
+      }
+      // The back button must not close the window behind the saving pop-up.
+      const behindSaving = document.querySelector(".modal:not(.hidden, .saving-modal)");
+      if (window.cftSaving.dismiss() && behindSaving) {
+        window.history.pushState({ modalOpen: true, modalId: behindSaving.id }, "");
         return;
       }
 
@@ -13889,6 +14201,113 @@
     });
   }
 
+  // --- The saving pop-up, the same on every page (saving.js). Here: what it shows for each page. ---
+  const PAY_MODE_LABELS = {
+    Cash: "Collected in cash",
+    "UPI / GPay": "Collected by UPI",
+    Card: "Collected by card",
+    Bank: "Collected by bank",
+  };
+
+  const nameAndMonth = (name, month) => `${name || "Shop"}, ${formatMonthFull(month || state.billingMonth)}`;
+
+  function showMaintenanceSaving(bill, maintenance) {
+    window.cftSaving.show("maintenance", {
+      name: nameAndMonth(bill.shop_name, bill.billing_month),
+      label: "Maintenance",
+      value: wholeMoney(maintenance),
+      art: { share: Math.min(0.4, Math.max(0.08, maintenance / (Number(bill.monthly_total || 0) + maintenance))) },
+    });
+  }
+
+  function showBillSaving(bill) {
+    const shown = (id) => document.getElementById(id).textContent.trim();
+    const typed = (id) => Number(document.getElementById(id).value || 0);
+    const cash = shown("sdb-f-cash").replace(/^\u20b9/, "");
+    const rows = [
+      ["Rent", formatEbNumber(typed("sdb-f-rs"))],
+      ["GST", shown("sdb-f-gst18").replace(/^\u20b9/, "")],
+      ["Maintenance", formatEbNumber(typed("sdb-f-maint"))],
+      ["EB", formatEbNumber(typed("sdb-f-eb"))],
+    ];
+    // The paper has room for four lines, so the cash amount stands with the rent.
+    if (parseFloat(cash.replace(/,/g, "")) > 0) {
+      rows[0] = ["Rent and cash", formatEbNumber(typed("sdb-f-rs") + parseFloat(cash.replace(/,/g, "")))];
+    }
+    window.cftSaving.show("bill", {
+      name: nameAndMonth(bill.shop_name, bill.billing_month),
+      label: shown("sdb-balance-label"),
+      value: shown("sdb-f-balance"),
+      art: { rows, total: shown("sdb-f-monthly-total") },
+    });
+  }
+
+  // meters: [{ previous_reading, current_reading, unit_rate }]. The digits show the first one.
+  function showReadingSaving(meters) {
+    const shop = state.shops.find((s) => s.id === state.selectedEbShopId);
+    const unitsOf = (m) => Math.max(0, Number(m.current_reading || 0) - Number(m.previous_reading || 0));
+    const units = meters.reduce((sum, m) => sum + unitsOf(m), 0);
+    const mostUnits = Math.max(1, units, ...state.allEbRecords.map((record) => Number(record.total_units || 0)));
+    const from = Number(meters[0].previous_reading || 0);
+    window.cftSaving.show("reading", {
+      name: nameAndMonth(shop?.shop_name),
+      label: meters.some((m) => Number(m.current_reading) > 0) ? `${formatEbNumber(units)} units` : "Not read yet",
+      value: formatCurrency(meters.reduce((sum, m) => sum + unitsOf(m) * Number(m.unit_rate || 0), 0)),
+      art: { from, to: Math.max(from, Number(meters[0].current_reading || 0)), fill: units / mostUnits },
+    });
+  }
+
+  function refreshAfterReading() {
+    renderEbTable();
+    return quietly(async () => {
+      await Promise.all([loadAllEbSummary(), loadBills({ showLoader: false })]);
+      renderOverview();
+      loadAuditLogs("eb", 1);
+    });
+  }
+
+  function showCollectionSaving(shopId, month, amount, mode) {
+    window.cftSaving.show("collection", {
+      name: nameAndMonth(state.shops.find((s) => s.id === shopId)?.shop_name, month),
+      label: PAY_MODE_LABELS[mode] || "Collected",
+      value: wholeMoney(amount),
+    });
+  }
+
+  function shopSavingRow(shop) {
+    return { label: (shop.shop_numbers || []).join(", "), value: shop.agreement_status || "Active" };
+  }
+
+  function showShopSaving(shopId, payload) {
+    const shop = state.shops.find((s) => s.id === shopId);
+    const typed = payload.shop_numbers_raw || "";
+    const row = shop ? shopSavingRow(shop) : { label: /^\d+$/.test(typed) ? `Shop ${typed}` : typed, value: "Active" };
+    window.cftSaving.show("shop", {
+      name: payload.shop_name,
+      ...row,
+      art: { sign: row.label, isVacated: row.value === "Vacated" },
+    });
+  }
+
+  function showSettlementSaving(settlement, amount) {
+    const [year, month, day] = settlement.leaving_date.split("-").map(Number);
+    const leaving = new Date(year, month - 1, day);
+    const label = amount < 0 ? "They pay you" : "You pay back";
+    window.cftSaving.show("settlement", {
+      name: `${settlement.shop_name}, ${leaving.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}`,
+      label,
+      value: wholeMoney(amount),
+      art: {
+        month: leaving.toLocaleDateString("en-IN", { month: "short" }),
+        day,
+        name: settlement.shop_name,
+        number: (settlement.shop_numbers || []).join(", "),
+        label,
+        amount: wholeMoney(amount),
+      },
+    });
+  }
+
   // --- The small message at the bottom right: it slides in, stays 2.5 seconds and melts away like water ---
   const SAVED_NOTE_SHOWN_MS = 3000; // With the half second it needs to slide in.
   const SAVED_NOTE_MELT_MS = 1500;
@@ -14305,9 +14724,9 @@
       if (box) box.classList.toggle("is-settled", isSettled);
       if (hintEl) {
         const typed = Math.min(h.due, Math.max(0, parseFloat(h.input?.value || "0") || 0));
-        const left = plainMoney(fromPaise(toPaise(h.due) - toPaise(typed)));
-        hintEl.innerHTML = !shopId ? "" : isSettled ? "Nothing pending" : typed > 0 ? `${left} left of ${plainMoney(h.due)}` : `${plainMoney(h.due)} pending`;
+        hintEl.innerHTML = shopId ? plainMoney(h.due) : "";
         box.classList.toggle("has-amount", !isSettled && typed > 0);
+        box.classList.toggle("is-part", !isSettled && typed > 0 && toPaise(typed) < toPaise(h.due));
       }
       if (h.input) {
         if (isSettled) {
@@ -14332,6 +14751,12 @@
     const el = document.getElementById("col-live-total");
     if (el) el.innerHTML = plainMoney(total);
     document.getElementById("col-live-total-pill")?.classList.toggle("has-amount", total > 0);
+    const open = headSpecs.filter((h) => h.due > 0.009);
+    document.getElementById("col-dues-card").classList.toggle("is-empty", Boolean(shopId) && !open.length);
+    const isAll = open.length > 0 && open.every((h) => toPaise(values[h.key]) === toPaise(h.due));
+    const allBtn = document.getElementById("btn-col-pay-everything");
+    allBtn.classList.toggle("is-on", isAll);
+    allBtn.setAttribute("aria-pressed", String(isAll));
 
     if (duesCard) {
       const pendingDue = Math.max(0, dues.prev);
@@ -14469,6 +14894,13 @@
   const MONEY_ROWS_PER_PAGE = 9;
 
   // Whole rupees are shown without .00, so the amounts are easy to read.
+  // The Collections page shows whole rupees. The windows and the Excel file have the exact amount.
+  const wholeRupees = (amount) => {
+    const value = Number(amount || 0);
+    if (Math.abs(value) > 0.004 && Math.abs(value) < 1) return formatCurrency(value);
+    return formatCurrency(Math.round(value)).replace(/\.00$/, "");
+  };
+
   const plainMoney = (amount) => dashMoney(amount).replace('<span class="dash-paise">.00</span>', "");
 
   function getCollectShops() {
@@ -14515,27 +14947,26 @@
             aria-label="${escapeHtml(collects ? `Collect money from ${name}, ${formatCurrency(pending)} pending` : `Open the bill of ${name}`)}"`;
           const number = escapeHtml((shop.shop_numbers || []).join(", ") || "-");
           const status = bill ? shopStatusHtml(bill) : `<span class="dash-status">No bill</span>`;
-          const pendingHtml = `<b class="dash-money" ${count("pending")}>${bill ? dashMoney(Math.abs(pending)) : "-"}</b>`;
+          const pendingHtml = `<b class="dash-money" ${count("pending")}>${bill ? wholeRupees(Math.abs(pending)) : "-"}</b>`;
           const go = collects ? `<span class="collect-go">Collect</span>` : "";
           if (isList) {
             return `
           <button type="button" class="shop-line is-collect" ${attrs}>
             <span class="is-name"><strong class="bill-name">${escapeHtml(name)}</strong><small>${number}</small></span>
             <span class="is-state">${status}</span>
-            <span class="is-money is-side"><span class="dash-money" ${count("paid")}>${bill ? dashMoney(paid) : "-"}</span></span>
+            <span class="is-money is-side"><span class="dash-money" ${count("paid")}>${bill ? wholeRupees(paid) : "-"}</span></span>
             <span class="is-money is-main">${pendingHtml}${pending < -0.01 ? "<small>Credit</small>" : ""}</span>
             <span class="is-act">${go}</span>
           </button>`;
           }
-          const note = !bill ? "No bill this month" : pending < -0.01 ? "credit" : isDue ? `pending of ${plainMoney(round2(pending + paid))}` : `${plainMoney(paid)} collected`;
+          const note = !bill ? "No bill this month" : pending < -0.01 ? "Credit" : isDue ? "" : "Paid";
           return `
           <button type="button" class="bill-card" ${attrs}>
-            <span class="bill-card-head">
-              <span class="is-name"><strong class="bill-name">${escapeHtml(name)}</strong><small>${number}</small></span>
-              ${status}
+            <span class="is-name"><strong class="bill-name">${escapeHtml(name)}</strong><small>${number}</small></span>
+            <span class="collect-card-foot">
+              ${isDue || pending < -0.01 ? `<span>${pendingHtml}${isDue ? "<i>pending</i>" : ""}</span>` : `<span class="is-note">${status}</span>`}
+              ${go || (note === "Credit" ? `<span class="is-note">Credit</span>` : "")}
             </span>
-            ${pendingHtml}
-            <span class="bill-card-foot"><span>${note}</span>${go}</span>
           </button>`;
         })
         .join("") ||
@@ -14597,38 +15028,46 @@
     const sees = seesAllCollections();
     const isLoaded = state.moneyLog?.month === state.billingMonth;
     const totals = sees ? state.moneyLog?.totals : null;
-    const own = sumMoneyDay(state.billingMonth);
-    const { cash, upi, card = 0, bank, other } = totals?.modes || { cash: own.cash, upi: own.digital, bank: 0, other: own.total - own.cash - own.digital };
-    const total = totals ? totals.total : own.total;
     const bills = state.bills || [];
     const pending = bills.reduce((sum, bill) => sum + getBillPendingBalance(bill), 0);
     const due = bills.filter((bill) => getBillPendingBalance(bill) > 0.01).length;
     document.getElementById("collect-month-label").textContent = formatMonthFull(state.billingMonth);
-    document.getElementById("collect-month-count").textContent = !bills.length ? "No bills yet" : `${bills.length - due} of ${bills.length} shops have paid`;
     document.getElementById("money-month").textContent = sees ? "Total collected" : "You collected";
-    document.getElementById("money-total").innerHTML = isLoaded ? dashMoney(total) : "-";
-    document.getElementById("money-modes").innerHTML = isLoaded
-      ? getMoneyModeTexts(cash, upi + card + bank, other, true).join(", ")
-      : state.moneyLogError ? "Could not be loaded" : "Loading...";
-    document.getElementById("collect-pending").innerHTML = dashMoney(pending);
+    const own = sumMoneyDay(state.billingMonth);
+    document.getElementById("money-total").textContent = isLoaded ? wholeRupees(totals ? totals.total : own.total) : "-";
+    document.getElementById("money-modes").textContent = !isLoaded
+      ? state.moneyLogError ? "Could not be loaded" : "Loading..."
+      : !sees ? (own.count ? `${wholeRupees(own.cash)} in cash, ${wholeRupees(own.digital)} online` : "No payment yet")
+      : bills.length ? `${bills.length - due} of ${bills.length} shops have paid` : "No bills yet";
+    document.getElementById("collect-pending").textContent = wholeRupees(pending);
     document.getElementById("collect-pending-shops").textContent = due
-      ? `${due} ${due === 1 ? "shop still has" : "shops still have"} to pay`
+      ? `${due} ${due === 1 ? "shop" : "shops"} left`
       : bills.length ? "All shops have paid" : "";
+  }
 
+  // Who collected and how it was paid, for the period that the money log shows.
+  function renderMoneySums() {
+    const day = state.moneyRange === "day" ? getMoneyDay() : "";
+    const totals = seesAllCollections() ? state.moneyLog?.totals : null;
     document.getElementById("money-top").classList.toggle("hidden", !totals);
-    const people = totals?.people || [];
-    const added = people.reduce((sum, person) => sum + Math.max(0, person.amount), 0);
-    document.getElementById("money-people").innerHTML =
-      people
-        .map(
-          ({ name, amount }) => `
-          <li>
-            <span>${escapeHtml(name || "Not recorded")}</span>
-            <b class="dash-money">${plainMoney(amount)}</b>
-            <i style="--share:${added > 0 ? (Math.max(0, amount) / added) * 100 : 0}%"></i>
-          </li>`
-        )
-        .join("") || `<li>No money collected in this month yet.</li>`;
+    if (!totals) return;
+    let { people } = totals;
+    let modes = { ...totals.modes };
+    if (day) {
+      const byName = new Map();
+      const items = (state.moneyLog.items || []).filter((item) => (item.received_at || "").startsWith(day));
+      items.forEach((item) => byName.set(item.collector, (byName.get(item.collector) || 0) + Number(item.total || 0)));
+      people = [...byName].map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount);
+      const sums = sumMoneyDay(day);
+      modes = { cash: sums.cash, upi: sums.digital, bank: 0, other: sums.total - sums.cash - sums.digital };
+    }
+    const part = ([name, amount]) => `<li><span>${escapeHtml(name || "Not recorded")}</span><b>${wholeRupees(amount)}</b></li>`;
+    document.getElementById("money-people").innerHTML = people.map(({ name, amount }) => part([name, amount])).join("");
+    document.getElementById("money-ways").innerHTML = [
+      ["Cash", modes.cash],
+      ["UPI, card, bank", (modes.upi || 0) + (modes.card || 0) + (modes.bank || 0)],
+      ["Other", modes.other],
+    ].filter(([name, amount]) => name !== "Other" || Math.abs(amount) > 0.004).map(part).join("");
   }
 
   // "Cash 3,000" and so on. Money typed straight into a bill has no payment mode, so it is "Other".
@@ -14679,7 +15118,7 @@
     }
     const day = getMoneyDay();
     const today = getTodayLocalDateStr();
-    document.getElementById("money-day-label").textContent = formatMoneyDay(day, { day: "numeric", month: "short", year: "numeric" });
+    document.getElementById("money-day-label").textContent = formatMoneyDay(day, { day: "numeric", month: "short" });
     document.getElementById("btn-money-day").setAttribute("aria-label", `Choose the day. Now ${formatMoneyDay(day, { dateStyle: "full" })}`);
     document.getElementById("btn-money-day-today").classList.toggle("hidden", day === today);
     document.querySelector('[data-day-step="1"]').disabled = day >= today;
@@ -14709,16 +15148,12 @@
   function renderMoneyToday() {
     const day = getMoneyDay();
     const isLoaded = state.moneyLog?.month === state.billingMonth;
-    const sums = sumMoneyDay(day);
-    const modes = getMoneyModeTexts(sums.cash, sums.digital, sums.total - sums.cash - sums.digital);
+    const { total, count } = sumMoneyDay(day);
     const isToday = day === getTodayLocalDateStr();
-    const when = isToday ? "today" : `on ${formatMoneyDay(day, { weekday: "long", day: "numeric", month: "short" })}`;
-    let note = modes.join(", ") || (isToday ? "No payment yet" : "No payment on this day");
-    if (!isLoaded) note = state.moneyLogError ? "Could not be loaded" : "Loading...";
-    document.getElementById("money-today").innerHTML = `
-      <h3>${seesAllCollections() ? "Collected" : "You collected"} ${when}</h3>
-      <b class="dash-money">${isLoaded ? plainMoney(sums.total) : "-"}</b>
-      <span>${note}</span>`;
+    const when = isToday ? "today" : `on ${formatMoneyDay(day, { weekday: "long" })}`;
+    document.getElementById("money-today-title").textContent = `${seesAllCollections() ? "Collected" : "You collected"} ${when}`;
+    document.getElementById("money-today").textContent = isLoaded ? wholeRupees(total) : "-";
+    document.getElementById("money-today-note").textContent = !isLoaded ? "" : count ? `${count} ${count === 1 ? "payment" : "payments"}` : "No payment";
   }
 
   // The money log stands below the shops, for the roles that the MD chose.
@@ -14748,6 +15183,7 @@
       btn.setAttribute("aria-pressed", String(btn.dataset.moneyRange === state.moneyRange));
     });
 
+    renderMoneySums();
     const rows = getMoneyRows();
     const pageKey = [state.billingMonth, day, state.moneySearch, ...state.moneyModes].join("|");
     if (state.moneyPageKey !== pageKey) {
@@ -14771,19 +15207,24 @@
     }
 
     const start = (state.moneyPage - 1) * MONEY_ROWS_PER_PAGE;
+    const dayTotals = new Map();
+    rows.forEach((row) => dayTotals.set(row.day, (dayTotals.get(row.day) || 0) + Number(row.amount || 0)));
+    let shownDay = null;
     list.innerHTML = rows
       .slice(start, start + MONEY_ROWS_PER_PAGE)
-      .map(
-        (row) => `
+      .map((row) => {
+        const head = row.day === shownDay ? "" : `<h3 class="money-day-line"><span>${escapeHtml(row.day ? getMoneyDayLabel(row.day) : "Date not recorded")}</span><b>${wholeRupees(dayTotals.get(row.day))}</b></h3>`;
+        shownDay = row.day;
+        return `${head}
           <div class="money-row"${row.id ? ` data-money-row="${escapeHtml(row.id)}"` : ""}>
             <span class="is-name"><strong>${escapeHtml(row.shop)}</strong><small>${escapeHtml(row.shopNo)}</small></span>
-            <span class="money-time">${escapeHtml(row.day ? `${getMoneyDayLabel(row.day)}, ${row.time}` : "Not recorded")}</span>
             <span class="money-by">${escapeHtml(row.collector)}</span>
             <span class="money-how">${escapeHtml(row.paidHow || row.paidFor)}</span>
-            <span class="dash-money">${plainMoney(row.amount)}</span>
-            ${row.id ? `<button type="button" class="money-view" data-money-view="${escapeHtml(row.id)}" aria-label="View the payment of ${escapeHtml(row.shop)}">View</button>` : "<span></span>"}
-          </div>`
-      )
+            <span class="money-time">${escapeHtml(row.day ? row.time : "")}</span>
+            <span class="dash-money">${wholeRupees(row.amount)}</span>
+            ${row.id ? `<button type="button" class="money-view" data-money-view="${escapeHtml(row.id)}" aria-label="View the payment of ${escapeHtml(row.shop)}">${enquiryIcon('<path d="m9.5 6 6 6-6 6"/>')}</button>` : "<span></span>"}
+          </div>`;
+      })
       .join("");
   }
 
@@ -14800,7 +15241,6 @@
   function extractGpayMetadata(file) {
     const name = file.name || "";
     const amountMatch = name.match(/(?:rs|inr|amt|amount)[_\-\s]*(\d+(?:\.\d{1,2})?)/i);
-    const utrMatch = name.match(/(\d{12})/);
     const dateMatch = name.match(/(\d{4}-\d{2}-\d{2})/);
 
     if (amountMatch) {
@@ -14809,10 +15249,6 @@
         rsInput.value = amountMatch[1];
         updateCollectionLiveTotal();
       }
-    }
-    if (utrMatch) {
-      const refInput = document.getElementById("col-ref-input");
-      if (refInput) refInput.value = `UTR ${utrMatch[1]}`;
     }
     if (dateMatch) {
       const dtInput = document.getElementById("col-datetime-input");
@@ -14823,6 +15259,14 @@
     document.querySelectorAll("#col-method-toggle .col-method-seg").forEach((b) => {
       b.classList.toggle("active", b.dataset.colPayMethod === "UPI / GPay");
     });
+  }
+
+  // Not a click on the button: the opening animation remembers the last click to find the card it starts from.
+  function clearGpayScreenshot() {
+    document.getElementById("col-gpay-file").value = "";
+    document.getElementById("col-gpay-thumb").src = "";
+    document.getElementById("col-gpay-preview").classList.add("hidden");
+    document.getElementById("col-gpay-empty").classList.remove("hidden");
   }
 
   async function openCollectionRecordModal(preselectedShopId = "") {
@@ -14846,9 +15290,12 @@
     document.querySelectorAll("#col-method-toggle .col-method-seg").forEach((b) => {
       b.classList.toggle("active", b.dataset.colPayMethod === "Cash");
     });
+    const shop = (state.shops || []).find((s) => s.id === preselectedShopId);
+    formEl.classList.toggle("is-one-shop", Boolean(shop));
+    document.getElementById("col-record-modal-title").textContent = shop ? shop.shop_name : "Add collection";
     updateCollectionLiveTotal();
     updateCollectionShopPendingHint();
-    document.getElementById("btn-col-gpay-clear")?.click();
+    clearGpayScreenshot();
     state.isCollectionDirty = false;
     openModal("collection-record-modal");
   }
@@ -14931,10 +15378,6 @@
       state.isCollectionDirty = true;
     });
 
-    document.getElementById("col-ref-input")?.addEventListener("input", () => {
-      state.isCollectionDirty = true;
-    });
-
     // Amount received & Category inputs live waterfall
     document.getElementById("col-amount-received")?.addEventListener("input", () => {
       state.isCollectionDirty = true;
@@ -14947,6 +15390,10 @@
       });
     });
 
+    document.getElementById("btn-col-pay-everything").addEventListener("click", (e) => {
+      const action = e.currentTarget.classList.contains("is-on") ? "[data-col-clear-head]" : "[data-col-pay-due]";
+      document.querySelectorAll(`#col-record-form .cw-line:not(.is-settled) ${action}`).forEach((btn) => btn.click());
+    });
     document.getElementById("col-record-form")?.addEventListener("click", (e) => {
       const payBtn = e.target.closest("[data-col-pay-due]");
       if (payBtn) {
@@ -14958,7 +15405,7 @@
         const inp = document.getElementById(`col-cat-${key}`);
         const dueVal = Math.max(0, Number(map[key] || 0));
         if (inp && dueVal > 0.009) {
-          inp.value = dueVal.toFixed(2);
+          inp.value = dueVal.toFixed(2).replace(/\.00$/, "");
           state.isCollectionDirty = true;
           updateCollectionLiveTotal();
         }
@@ -15030,10 +15477,7 @@
 
     document.getElementById("btn-col-gpay-clear")?.addEventListener("click", (e) => {
       e.stopPropagation();
-      if (fileInput) fileInput.value = "";
-      if (thumbImg) thumbImg.src = "";
-      previewBox?.classList.add("hidden");
-      emptyBox?.classList.remove("hidden");
+      clearGpayScreenshot();
     });
 
     // Record collection submit
@@ -15055,17 +15499,17 @@
       }
       const dtVal = document.getElementById("col-datetime-input")?.value || getCurrentLocalDateTimeStr();
       const ym = state.billingMonth || dtVal.slice(0, 7);
-      const refVal = (document.getElementById("col-ref-input")?.value || "").trim();
 
-      let savedEntry = null;
       let returnedBill = null;
       const clientRef =
         window.crypto && typeof window.crypto.randomUUID === "function"
           ? window.crypto.randomUUID()
           : `cft_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+      showCollectionSaving(shopId, ym, total, state.colPayMethod || "Cash");
       try {
         const res = await apiRequest(`${API_BASE}/payments`, {
           method: "POST",
+          showLoader: false,
           cache: "no-store",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -15074,7 +15518,7 @@
             amount_received: total,
             datetime: dtVal,
             payment_mode: state.colPayMethod || "Cash",
-            reference: refVal,
+            reference: "",
             client_ref: clientRef,
             manual_override: true,
             eb,
@@ -15085,9 +15529,10 @@
             prev,
           }),
         });
-        savedEntry = res?.payment || res;
         returnedBill = res?.bill || null;
+        window.cftSaving.done();
       } catch (apiErr) {
+        window.cftSaving.fail();
         // Never keep a browser-only record: it would show as collected without reducing the balance.
         showToast(`Payment NOT saved: ${apiErr.message || "the server did not accept it."}`, "error");
         return;
@@ -15105,19 +15550,18 @@
       state.isCollectionDirty = false;
 
       // Reset the form and show the new balance at once
-      ["col-amount-received", "col-cat-rs", "col-cat-eb", "col-cat-gst", "col-cat-maint", "col-ref-input"].forEach((id) => {
+      ["col-amount-received", "col-cat-rs", "col-cat-eb", "col-cat-gst", "col-cat-maint", "col-cat-cash", "col-cat-prev"].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.value = "";
       });
       updateCollectionLiveTotal();
-      document.getElementById("btn-col-gpay-clear")?.click();
+      clearGpayScreenshot();
       closeModal("collection-record-modal");
       renderOverview();
       renderCollectionsPage();
-      showToast(`${savedEntry.installment_label || savedEntry.bill_label || "Collection"} (${formatCurrency(total)}) saved`);
 
       // Background sync with server
-      Promise.all([loadBills(), loadMoneyLog()]).then(() => {
+      quietly(() => Promise.all([loadBills({ showLoader: false }), loadMoneyLog()])).then(() => {
         renderOverview();
         renderCollectionsPage();
       });

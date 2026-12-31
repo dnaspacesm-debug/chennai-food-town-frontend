@@ -1,0 +1,193 @@
+/* Liquid glass: the side menu on every page, and the boxes and buttons of Dashboard, Monthly Bills,
+   EB & Meters and Collections. Loaded last. The bending of the light is in glass.js. */
+:root {
+  --glass-waves: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 420 785%22 preserveAspectRatio=%22none%22%3E%3Cdefs%3E%3ClinearGradient id=%22g%22 x1=%220%22 y1=%220%22 x2=%221%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%23b3b5ba%22/%3E%3Cstop offset=%22.5%22 stop-color=%22%23fafafb%22/%3E%3Cstop offset=%221%22 stop-color=%22%23c3c5ca%22/%3E%3C/linearGradient%3E%3ClinearGradient id=%22h%22 x1=%221%22 y1=%220%22 x2=%220%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%23c3c5ca%22/%3E%3Cstop offset=%22.55%22 stop-color=%22%23b3b5ba%22/%3E%3Cstop offset=%221%22 stop-color=%22%23fafafb%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d=%22M0 0H420V785H0Z%22 fill=%22%23eeeff1%22/%3E%3Cg%3E%3Cpath d=%22M-20 120C90 40 170 210 420 90V230C230 330 120 170-20 290Z%22 fill=%22url(%23g)%22/%3E%3Cpath d=%22M-20 430C80 330 190 520 420 390V520C240 640 110 470-20 600Z%22 fill=%22url(%23h)%22/%3E%3Cpath d=%22M-20 730C110 640 180 800 420 660V785H-20Z%22 fill=%22url(%23g)%22/%3E%3C/g%3E%3C/svg%3E");
+  --glass-box-waves: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 420 785%22 preserveAspectRatio=%22none%22%3E%3Cdefs%3E%3Cfilter id=%22b%22 x=%22-10%25%22 y=%22-10%25%22 width=%22120%25%22 height=%22120%25%22%3E%3CfeGaussianBlur stdDeviation=%221.5 1%22/%3E%3C/filter%3E%3ClinearGradient id=%22g%22 x1=%220%22 y1=%220%22 x2=%221%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%238f9197%22/%3E%3Cstop offset=%22.5%22 stop-color=%22%23fbfbfc%22/%3E%3Cstop offset=%221%22 stop-color=%22%23b4b6bc%22/%3E%3C/linearGradient%3E%3ClinearGradient id=%22h%22 x1=%221%22 y1=%220%22 x2=%220%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%23b4b6bc%22/%3E%3Cstop offset=%22.55%22 stop-color=%22%238f9197%22/%3E%3Cstop offset=%221%22 stop-color=%22%23fbfbfc%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d=%22M0 0H420V785H0Z%22 fill=%22%23e9eaec%22/%3E%3Cg filter=%22url(%23b)%22%3E%3Cpath d=%22M-20 120C90 40 170 210 420 90V230C230 330 120 170-20 290Z%22 fill=%22url(%23g)%22/%3E%3Cpath d=%22M-20 430C80 330 190 520 420 390V520C240 640 110 470-20 600Z%22 fill=%22url(%23h)%22/%3E%3Cpath d=%22M-20 730C110 640 180 800 420 660V785H-20Z%22 fill=%22url(%23g)%22/%3E%3C/g%3E%3C/svg%3E");
+  --glass-rim: inset 0 1px 0.5px #ffffff, inset 0 -1px 0.5px #ffffff, inset 0 0 0 1px rgba(255, 255, 255, 0.65),
+    inset 0 2.5px 5px rgba(0, 0, 0, 0.13), inset 0 -2.5px 5px rgba(0, 0, 0, 0.07), 0 0 0 0.75px rgba(0, 0, 0, 0.24);
+  --glass-fill: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.16) 50%, rgba(255, 255, 255, 0.48));
+  --glass-button: linear-gradient(180deg, rgba(0, 0, 0, 0.075), rgba(0, 0, 0, 0.015) 50%, rgba(255, 255, 255, 0.8));
+  --glass-lift: 0 8px 12px -7px rgba(0, 0, 0, 0.34);
+}
+
+/* ---------- Side menu ---------- */
+#app-main-shell #app-sidebar {
+  --cft-ink: #171717;
+  background: none;
+  box-shadow: none;
+}
+/* The sheet of glass behind the menu lines (made in glass.js) */
+.glass-pane {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.34) 45%, rgba(255, 255, 255, 0.52));
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  box-shadow: inset 0 1.5px 1px #ffffff, inset 1.5px 0 1px rgba(255, 255, 255, 0.9), inset -1px -1px 1px rgba(255, 255, 255, 0.85),
+    inset 0 0 18px 2px rgba(255, 255, 255, 0.55), 0 0 0 0.5px rgba(0, 0, 0, 0.14), 0 24px 44px -20px rgba(0, 0, 0, 0.42),
+    0 4px 10px -4px rgba(0, 0, 0, 0.14);
+  pointer-events: none;
+}
+/* The clear drop over the chosen name. It slides (glass.js). */
+.glass-drop {
+  position: absolute;
+  z-index: 3;
+  border-radius: 24px;
+  background: var(--glass-fill);
+  box-shadow: var(--glass-rim), 0 12px 18px -9px rgba(0, 0, 0, 0.36), 0 2px 5px -2px rgba(0, 0, 0, 0.14);
+  pointer-events: none;
+}
+.has-glass-drop > .tab-pill {
+  display: none;
+}
+/* The drop goes away with the menu lines when the menu closes. */
+.exec-sidebar-nav > .glass-drop {
+  opacity: var(--side-fade);
+  transition: opacity 0.2s ease;
+}
+#app-main-shell #app-sidebar .exec-nav-link {
+  color: #3e3e41;
+}
+#app-main-shell #app-sidebar .exec-nav-link .exec-nav-icon {
+  color: #48484b;
+}
+#app-main-shell #app-sidebar .exec-nav-link:not(.active):hover {
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: inset 0 1px 0.5px #ffffff, 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+  border-radius: 23px;
+}
+#app-main-shell #app-sidebar .exec-nav-link.active {
+  background: none;
+  box-shadow: none;
+  color: #111113;
+}
+#app-main-shell #app-sidebar .exec-nav-link.active .exec-nav-icon {
+  color: #1c1c1e;
+}
+#app-main-shell #app-sidebar .exec-nav-count:not(.is-new, #sidebar-settlement-count),
+#app-main-shell #app-sidebar .exec-nav-live-pill {
+  background: rgba(255, 255, 255, 0.75);
+  color: #48484b;
+}
+#app-main-shell #app-sidebar .exec-sidebar-tagline,
+#app-main-shell #app-sidebar .exec-role-sub {
+  color: #3d3d40;
+}
+#app-main-shell #app-sidebar .exec-account {
+  background: rgba(255, 255, 255, 0.45);
+  box-shadow: inset 0 1px 0.5px #ffffff, inset 0 -1px 0.5px rgba(255, 255, 255, 0.8), 0 0 0 0.5px rgba(0, 0, 0, 0.1),
+    0 6px 12px -8px rgba(0, 0, 0, 0.3);
+}
+#app-main-shell #app-sidebar .exec-avatar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.25));
+  color: #171717;
+  box-shadow: var(--glass-rim), 0 5px 8px -4px rgba(0, 0, 0, 0.35);
+}
+#app-main-shell .sidebar-toggle-btn {
+  background: #f7f7f8;
+  box-shadow: var(--glass-lift);
+}
+#app-main-shell .sidebar-toggle-btn::after {
+  background: var(--glass-button);
+  box-shadow: var(--glass-rim);
+}
+
+/* On a computer the page is a white sheet beside the menu, with silver waves behind both. */
+@media (min-width: 769px) {
+  #app-main-shell#app-main-shell {
+    background: var(--glass-waves) 0 0 / 420px 100vh no-repeat fixed, #eeeff1;
+  }
+  #app-main-shell .exec-main {
+    min-height: calc(100vh - 12px);
+    margin-top: 12px;
+    margin-left: 12px;
+    border-radius: 26px 0 0 0;
+    box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 16px 40px -20px rgba(0, 0, 0, 0.35);
+  }
+  #app-main-shell .floating-sidebar-logo-btn {
+    margin: 12px 0 0 12px;
+  }
+  #app-main-shell.is-dashboard .exec-top-header {
+    border-top-left-radius: 26px;
+  }
+}
+/* On a phone the menu lies over the page, so the glass is thicker there. */
+@media (max-width: 768px) {
+  .glass-pane {
+    background: linear-gradient(150deg, rgba(255, 255, 255, 0.9), rgba(250, 250, 251, 0.82) 45%, rgba(255, 255, 255, 0.88));
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+  }
+}
+
+/* ---------- The two big boxes: glass with silver waves behind ---------- */
+.bill-boxes > :is(.is-collected, .is-pending) {
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.3) 50%, rgba(255, 255, 255, 0.55)),
+    var(--glass-box-waves) 0 34% / 100% 420% no-repeat;
+  box-shadow: var(--glass-rim), inset 0 0 16px 2px rgba(255, 255, 255, 0.55), 0 14px 24px -16px rgba(0, 0, 0, 0.42);
+  color: #171717;
+}
+.bill-boxes > .is-pending {
+  background-position: 0 0, 0 74%;
+}
+.bill-boxes > :is(.is-collected, .is-pending)::before {
+  display: none;
+}
+.bill-boxes > .is-pending.is-pending :is(dt, .bill-box-text) {
+  color: #171717;
+}
+
+/* ---------- Buttons of the pages in the new look ---------- */
+.is-dashboard .exec-main {
+  --glass-pill: 999px;
+}
+#app-main-shell.is-dashboard .exec-main :is(.desk-refresh, .report-month-pill, .shop-filter-toggle, .bill-generate-btn, .open-btn:not(.is-red), .money-day-pick, .mail-type-toggle, .shop-graph-report, .collect-go) {
+  border: 0;
+  border-radius: var(--glass-pill);
+  background: #fafafb;
+  color: #171717;
+  box-shadow: var(--glass-lift);
+}
+#app-main-shell.is-dashboard .exec-main .bill-generate-btn {
+  font-weight: 600;
+}
+#app-main-shell.is-dashboard .exec-main .popover-current-btn {
+  border-radius: var(--glass-pill);
+}
+#app-main-shell.is-dashboard .exec-main
+  :is(.desk-refresh, .report-month-pill, .popover-current-btn, .shop-filter-toggle, .bill-generate-btn, .open-btn:not(.is-red), .money-day-pick, .mail-type-toggle, .shop-graph-report, .collect-go)::after {
+  background: var(--glass-button);
+  box-shadow: var(--glass-rim);
+}
+#app-main-shell.is-dashboard .exec-main .desk-seg {
+  border-radius: var(--glass-pill);
+  background: #ececee;
+}
+#app-main-shell.is-dashboard .exec-main .desk-seg button {
+  background: none;
+  box-shadow: none;
+}
+#app-main-shell.is-dashboard .exec-main .desk-seg button::after {
+  display: none;
+}
+.desk-seg > .glass-drop {
+  border-radius: var(--glass-pill);
+  box-shadow: var(--glass-rim), 0 7px 11px -6px rgba(0, 0, 0, 0.38);
+}
+#app-main-shell.is-dashboard .exec-main nav[id$="pager-nav"] button {
+  border: 0;
+  background: var(--glass-button), #fafafb;
+  color: #171717;
+  box-shadow: var(--glass-rim), var(--glass-lift);
+}
+body:has(#app-main-shell.is-billing) .plus-menu .plus-main {
+  background: #fafafb;
+  color: #171717;
+  box-shadow: 0 10px 22px -8px rgba(0, 0, 0, 0.5);
+}
+body:has(#app-main-shell.is-billing) .plus-menu .plus-main::after {
+  background: var(--glass-button);
+  box-shadow: var(--glass-rim);
+}

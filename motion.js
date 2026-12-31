@@ -322,13 +322,18 @@ window.cftMotion = (() => {
 
   // --- Spotlight: a soft light follows the mouse on the card under it ---
   const LIT_CARDS =
-    ".dash-box, .dash-shop-card, .shop-tile, .eb-dial-card, .collect-card, .settle-row, .shop-line, [data-spotlight]";
+    ".dash-box, .dash-shop-card, .shop-card-plain, .dash-row, .shop-tile, .eb-dial-card, .collect-card, .bill-card, .settle-row, .shop-line, " +
+    "#history-rows tr[data-card], #enquiry-rows > button, #approval-list button, .money-row:not(.money-row-head), .access-user:not(.is-head), [data-spotlight]";
   let litCard = null;
+
+  // A table row can only hold cells, so there the light lies in the first cell and still covers the whole row.
+  const lightPlace = (card) => (card.tagName === "TR" ? card.cells[0] : card);
+  const addLight = (card) => lightPlace(card).append(make("spot"), make("spot-edge"));
 
   function dimCard() {
     if (!litCard) return;
     litCard.classList.remove("is-lit");
-    const parts = [...litCard.querySelectorAll(":scope > .spot, :scope > .spot-edge")];
+    const parts = [...lightPlace(litCard).querySelectorAll(":scope > .spot, :scope > .spot-edge")];
     setTimeout(() => parts.forEach((part) => part.remove()), 250);
     litCard = null;
   }
@@ -341,14 +346,14 @@ window.cftMotion = (() => {
       litCard = card;
       if (card) {
         card.classList.add("has-spot");
-        card.append(make("spot"), make("spot-edge"));
+        addLight(card);
         void card.offsetWidth;
         card.classList.add("is-lit");
       }
     }
     if (!card) return;
     // A card that was drawn again under a still mouse has lost its light.
-    if (!card.querySelector(":scope > .spot")) card.append(make("spot"), make("spot-edge"));
+    if (!lightPlace(card).querySelector(":scope > .spot")) addLight(card);
     const box = card.getBoundingClientRect();
     card.style.setProperty("--spot-x", `${event.clientX - box.left}px`);
     card.style.setProperty("--spot-y", `${event.clientY - box.top}px`);
@@ -521,11 +526,85 @@ window.cftMotion = (() => {
   }
   const closingWindows = new Map();
 
+  // --- Zoom: a window marked with data-open="zoom" moves as one finished picture out of the clicked card and back into it.
+  // Only transform and opacity change, so the browser does not have to draw the window again for every frame.
+  const ZOOM_IN = { duration: 440, easing: "cubic-bezier(0.3, 0.1, 0.1, 1)", fill: "both" };
+  const ZOOM_OUT = { duration: 340, easing: "cubic-bezier(0.4, 0, 0.15, 1)", fill: "both" };
+  const isZoom = (win) => win.dataset.open === "zoom";
+
+  function zoomWindow(win, source, isOpening) {
+    const panel = getPanel(win);
+    const holder = holderOf(win, panel);
+    // On a phone the buttons are fixed to the screen, so there they do not travel with the window.
+    const beside = holder === panel ? [] : [...holder.children].filter((el) => el !== panel);
+    const isApart = beside.some((el) => getComputedStyle(el).position === "fixed");
+    const mover = isApart ? panel : holder;
+    const box = panel.getBoundingClientRect();
+    const whole = mover.getBoundingClientRect();
+    const card = source?.getBoundingClientRect();
+    const isOnScreen = card?.width && card.bottom > 0 && card.top < innerHeight;
+    const middle = (rect) => [rect.left + rect.width / 2, rect.top + rect.height / 2];
+    const [x, y] = middle(box);
+    const [cardX, cardY] = isOnScreen ? middle(card) : [x, y];
+    const small = isOnScreen ? Math.min(0.9, card.width / box.width) : 0.94;
+    mover.style.transformOrigin = `${x - whole.left}px ${y - whole.top}px`;
+    const away = { transform: `translate(${cardX - x}px, ${cardY - y}px) scale(${small})` };
+    const home = { transform: "translate(0px, 0px) scale(1)" };
+    const timing = isOpening ? ZOOM_IN : ZOOM_OUT;
+    const fade = (el, duration, delay = 0) =>
+      el.animate([{ opacity: isOpening ? 0 : 1 }, { opacity: isOpening ? 1 : 0 }], { duration, delay, easing: "ease-in-out", fill: "both" });
+    const backdrop = win.querySelector(".modal-backdrop");
+    const animations = [
+      mover.animate(isOpening ? [away, home] : [home, away], timing),
+      isOpening ? fade(mover, 120) : fade(mover, 130, 150),
+    ];
+    if (backdrop) animations.push(fade(backdrop, isOpening ? 300 : 280));
+    if (isApart) beside.forEach((el) => animations.push(isOpening ? fade(el, 180, 220) : fade(el, 110)));
+    return { animations, mover, duration: timing.duration };
+  }
+
+  function stopZoom(entry) {
+    clearTimeout(entry.timer);
+    entry.animations.forEach((animation) => animation.cancel());
+    entry.mover.style.transformOrigin = "";
+  }
+
+  function zoomIn(win, source) {
+    const entry = { source, ...zoomWindow(win, source, true) };
+    entry.timer = setTimeout(() => stopZoom(entry), entry.duration + 40);
+    openWindows.set(win, entry);
+  }
+
+  function zoomOut(win, entry) {
+    stopZoom(entry);
+    openWindows.delete(win);
+    if (entry.isGone) return;
+    // The window is already closed for the app; it only stays visible until it is back in its card.
+    win.style.setProperty("display", "grid", "important");
+    win.style.pointerEvents = "none";
+    const closing = zoomWindow(win, entry.source && findSource(entry), false);
+    closing.finish = () => {
+      // Hidden first, so that nothing flashes when the animations end.
+      win.style.removeProperty("display");
+      win.style.pointerEvents = "";
+      stopZoom(closing);
+      closingWindows.delete(win);
+    };
+    closing.timer = setTimeout(closing.finish, closing.duration);
+    closingWindows.set(win, closing);
+  }
+
   // Called by openModal and closeModal. The work waits until the click is done, when the window has its content.
   function windowOpened(win) {
     closingWindows.get(win)?.finish();
     const from = clicked && Date.now() - clicked.at < 5000 && clicked.el.isConnected ? clicked.el : null;
     clicked = null;
+    if (isZoom(win)) {
+      queueMicrotask(() => {
+        if (!win.classList.contains("hidden") && !openWindows.has(win)) zoomIn(win, from);
+      });
+      return;
+    }
     if (!from) return;
     queueMicrotask(() => {
       if (!win.classList.contains("hidden") && !openWindows.has(win)) growWindow(win, from);
@@ -537,7 +616,7 @@ window.cftMotion = (() => {
     // A window that fell into the dustbin has nothing left to shrink.
     entry.isGone = getPanel(win).style.visibility === "hidden";
     queueMicrotask(() => {
-      if (openWindows.get(win) === entry && win.classList.contains("hidden")) shrinkWindow(win, entry);
+      if (openWindows.get(win) === entry && win.classList.contains("hidden")) (isZoom(win) ? zoomOut : shrinkWindow)(win, entry);
     });
   }
 

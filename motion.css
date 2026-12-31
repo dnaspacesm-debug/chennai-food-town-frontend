@@ -38,7 +38,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Spotlight on cards */
+/* Spotlight on cards and list rows: one black light on every page */
 .has-spot {
   position: relative;
 }
@@ -53,26 +53,20 @@
   transition: opacity 0.25s;
 }
 .is-lit > .spot,
-.is-lit > .spot-edge {
+.is-lit > .spot-edge,
+.is-lit > td > .spot,
+.is-lit > td > .spot-edge {
   opacity: 1;
 }
 .spot {
-  background: radial-gradient(240px circle at var(--spot-x) var(--spot-y), var(--spot-light, rgba(116, 84, 255, 0.2)), transparent 70%);
+  background: radial-gradient(240px circle at var(--spot-x) var(--spot-y), var(--spot-light, rgba(20, 20, 24, 0.09)), transparent 70%);
 }
 .spot-edge {
   padding: 1.5px;
-  background: radial-gradient(200px circle at var(--spot-x) var(--spot-y), var(--spot-line, rgba(92, 68, 226, 0.95)), transparent 72%);
+  background: radial-gradient(200px circle at var(--spot-x) var(--spot-y), var(--spot-line, rgba(20, 20, 24, 0.8)), transparent 72%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-}
-#app-main-shell.is-dashboard {
-  --spot-light: rgba(13, 142, 248, 0.13);
-  --spot-line: rgba(13, 142, 248, 0.9);
-}
-#app-main-shell.is-settlement {
-  --spot-light: rgba(226, 84, 128, 0.14);
-  --spot-line: rgba(206, 62, 110, 0.8);
 }
 
 /* A card growing into its window */

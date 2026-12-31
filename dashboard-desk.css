@@ -842,25 +842,25 @@
 #app-main-shell.is-billing :is(.desk-seg, .desk-refresh, .vacate-notice-wrap) {
   display: none;
 }
-#bill-month {
+:is(#bill-month, #eb-month, #collect-month) {
   display: block;
   padding: 0;
   border-radius: 0;
   background: none;
   box-shadow: none;
 }
-#bill-month h2 {
+:is(#bill-month, #eb-month, #collect-month) h2 {
   color: #171717;
   font: 600 20px/1.3 var(--dash-font);
   letter-spacing: -0.01em;
 }
-#bill-month .bill-month-count {
+:is(#bill-month, #eb-month, #collect-month) .bill-month-count {
   margin: 1px 0 0;
   color: var(--dash-sub);
   font-size: 13px;
   font-weight: 400;
 }
-#bill-month .bill-month-count::before {
+:is(#bill-month, #eb-month, #collect-month) .bill-month-count::before {
   content: none;
 }
 .bill-boxes {
@@ -920,7 +920,7 @@
 .bill-boxes .is-pending :is(dt, .bill-box-text) {
   color: #3f3f3f;
 }
-#tab-billing .dash-paise {
+:is(#tab-billing, #tab-eb, #tab-collections) .dash-paise {
   color: inherit;
   font-size: inherit;
   font-weight: inherit;
@@ -928,19 +928,19 @@
 }
 
 /* Search at the left, the buttons at the right under Total pending */
-#bill-list {
+:is(#bill-list, #eb-list, #collect-list, #money-section) {
   gap: 0;
   margin-top: 20px;
   scroll-margin-top: 62px;
 }
-#bill-list .shop-overview-header {
+:is(#bill-list, #eb-list, #collect-list, #money-section) .shop-overview-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin: 0 0 10px;
 }
-#bill-list .bill-search {
+:is(#bill-list, #eb-list, #collect-list, #money-section) .bill-search {
   width: 280px;
   height: 34px;
   padding: 0 11px;
@@ -948,11 +948,11 @@
   border-radius: 9px;
   background: #f3f3f3;
 }
-#bill-list .bill-search:focus-within {
+:is(#bill-list, #eb-list, #collect-list, #money-section) .bill-search:focus-within {
   outline: 1px solid #7c7c7c;
   background: #ffffff;
 }
-#bill-list .bill-search input {
+:is(#bill-list, #eb-list, #collect-list, #money-section) .bill-search input {
   font-size: 13px;
   font-weight: 400;
 }
@@ -963,8 +963,8 @@
   color: var(--dash-sub);
   font-size: 13px;
 }
-#bill-list .shop-filter-toggle,
-#tab-billing :is(.bill-generate-btn, .bill-mail-cancel, .mail-type-toggle, .mail-btn) {
+:is(#bill-list, #eb-list, #collect-list, #money-section) .shop-filter-toggle,
+:is(#tab-billing, #tab-eb, #tab-collections) :is(.bill-generate-btn, .bill-mail-cancel, .mail-type-toggle, .mail-btn) {
   gap: 7px;
   height: 34px;
   padding: 0 12px;
@@ -975,24 +975,24 @@
   font: 500 13px var(--dash-font);
   letter-spacing: 0.01em;
 }
-#bill-list .shop-filter-toggle:hover,
-#tab-billing :is(.bill-mail-cancel, .mail-type-toggle):hover:not(:disabled) {
+:is(#bill-list, #eb-list, #collect-list, #money-section) .shop-filter-toggle:hover,
+:is(#tab-billing, #tab-eb, #tab-collections) :is(.bill-mail-cancel, .mail-type-toggle):hover:not(:disabled) {
   background: #ededed;
 }
-#bill-list .shop-filter-toggle.is-active {
+:is(#bill-list, #eb-list, #collect-list, #money-section) .shop-filter-toggle.is-active {
   background: #e2e2e2;
   color: #171717;
 }
-#bill-list .shop-filter-menu {
+:is(#bill-list, #eb-list, #collect-list, #money-section) .shop-filter-menu {
   padding: 5px;
   border-radius: 12px;
   box-shadow: 0 0 1px rgba(0, 0, 0, 0.35), 0 12px 32px -6px rgba(0, 0, 0, 0.2);
 }
-#bill-list .shop-filter-menu :is(label, button:not(.shop-filter-clear)) {
+:is(#bill-list, #eb-list, #collect-list, #money-section) .shop-filter-menu :is(label, button:not(.shop-filter-clear)) {
   border-radius: 8px;
   font-size: 13px;
 }
-#bill-list .shop-filter-menu input {
+:is(#bill-list, #eb-list, #collect-list, #money-section) .shop-filter-menu input {
   width: 15px;
   height: 15px;
 }
@@ -1000,36 +1000,36 @@
   display: flex;
   gap: 8px;
 }
-#tab-billing .bill-generate-btn,
-#tab-billing #btn-send-selected-mails {
+:is(#tab-billing, #tab-eb, #tab-collections) .bill-generate-btn,
+:is(#tab-billing, #tab-eb, #tab-collections) #btn-send-selected-mails {
   background: #171717;
   color: #ffffff;
 }
-#tab-billing .bill-generate-btn:hover:not(:disabled) {
+:is(#tab-billing, #tab-eb, #tab-collections) .bill-generate-btn:hover:not(:disabled) {
   background: #383838;
 }
 /* Mail buttons: the same sending movement as everywhere, in black and white until the mail is sent. */
-#tab-billing .mail-btn {
+:is(#tab-billing, #tab-eb, #tab-collections) .mail-btn {
   --mail-icon: 24px;
   --mail-pad: 5px;
   padding: 0 13px 0 34px;
   background: #ffffff;
   box-shadow: inset 0 0 0 1px #dcdcdc;
 }
-#tab-billing .mail-btn:hover:not(:disabled, [data-mail-status]) {
+:is(#tab-billing, #tab-eb, #tab-collections) .mail-btn:hover:not(:disabled, [data-mail-status]) {
   transform: none;
   box-shadow: inset 0 0 0 1px #9a9a9a;
 }
-#tab-billing .mail-btn .mail-btn-icon {
+:is(#tab-billing, #tab-eb, #tab-collections) .mail-btn .mail-btn-icon {
   background: none;
   box-shadow: none;
   color: inherit;
 }
-#tab-billing .mail-btn .mail-btn-icon svg {
+:is(#tab-billing, #tab-eb, #tab-collections) .mail-btn .mail-btn-icon svg {
   width: 16px;
   height: 16px;
 }
-#tab-billing .mail-btn--warning {
+:is(#tab-billing, #tab-eb, #tab-collections) .mail-btn--warning {
   min-width: 88px;
   height: 30px;
   padding: 0 11px 0 32px;
@@ -1038,7 +1038,7 @@
 }
 
 /* Choosing shops for a mail: this row takes the place of the two buttons. */
-#bill-list:has(#send-mail-toolbar:not(.hidden)) .bill-actions {
+:is(#bill-list, #eb-list, #collect-list, #money-section):has(#send-mail-toolbar:not(.hidden)) .bill-actions {
   display: none;
 }
 #send-mail-toolbar {
@@ -1106,28 +1106,28 @@
 }
 
 /* The shops as a list */
-#billing-cards-grid.is-list {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid).is-list {
   padding: 0;
   border-radius: 0;
   background: none;
   box-shadow: none;
 }
-#billing-cards-grid :is(.shop-line, .shop-line-head) {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) :is(.shop-line, .shop-line-head) {
   padding-inline: 4px;
   gap: 16px;
 }
-#billing-cards-grid .is-bills {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .is-bills {
   grid-template-columns: minmax(130px, 1.5fr) 124px 116px repeat(3, minmax(104px, 1fr));
 }
-#billing-cards-grid .is-bills.has-top {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .is-bills.has-top {
   grid-template-columns: minmax(130px, 1.4fr) 124px 116px repeat(4, minmax(96px, 1fr));
 }
-#billing-cards-grid .shop-line-head {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .shop-line-head {
   height: 32px;
   color: var(--dash-sub);
   font-weight: 400;
 }
-#billing-cards-grid .shop-line {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .shop-line {
   min-height: 50px;
   padding-block: 5px;
   border-radius: 0;
@@ -1136,7 +1136,7 @@
   font-size: 13px;
   font-weight: 400;
 }
-#billing-cards-grid .shop-line::before {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .shop-line::before {
   content: "";
   position: absolute;
   top: 0;
@@ -1145,16 +1145,16 @@
   height: 1px;
   background: #ededed;
 }
-#billing-cards-grid .shop-line:is(:hover, .is-selected) {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .shop-line:is(:hover, .is-selected) {
   background: #f7f7f7;
 }
-#billing-cards-grid small {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) small {
   color: var(--dash-sub);
   font-size: 12px;
   font-weight: 400;
 }
 .bill-name,
-#billing-cards-grid .is-name .bill-name {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .is-name .bill-name {
   color: #171717;
   font-size: 14px;
   font-weight: 500;
@@ -1163,34 +1163,34 @@
 .bill-name .is-flagged-name {
   color: #c81e1e;
 }
-#billing-cards-grid .shop-line .dash-money {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .shop-line .dash-money {
   font-weight: 400;
 }
-#billing-cards-grid .shop-line .is-main .dash-money {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .shop-line .is-main .dash-money {
   color: #171717;
   font-size: 14px;
   font-weight: 600;
 }
-#billing-cards-grid .is-act {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .is-act {
   justify-content: flex-start;
 }
-#billing-cards-grid :is(.shop-line, .bill-card):focus-visible {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) :is(.shop-line, .bill-card):focus-visible {
   outline: 2px solid #7c7c7c;
   outline-offset: -1px;
 }
-#tab-billing .bill-tick {
+:is(#tab-billing, #tab-eb, #tab-collections) .bill-tick {
   box-shadow: inset 0 0 0 1.5px #b0b0b0;
 }
-#tab-billing .is-selected .bill-tick {
+:is(#tab-billing, #tab-eb, #tab-collections) .is-selected .bill-tick {
   background: #171717;
   box-shadow: none;
 }
 
 /* The shops as cards */
-#billing-cards-grid[data-shop-view="cards"] {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid)[data-shop-view="cards"] {
   gap: 14px;
 }
-#billing-cards-grid .bill-card {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .bill-card {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -1201,10 +1201,10 @@
   color: var(--desk-text);
   cursor: pointer;
 }
-#billing-cards-grid .bill-card:hover {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .bill-card:hover {
   border-color: #c7c7c7;
 }
-#billing-cards-grid .bill-card.is-selected {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .bill-card.is-selected {
   border-color: #171717;
   box-shadow: inset 0 0 0 1px #171717;
 }
@@ -1224,7 +1224,7 @@
 .bill-card-head .dash-status {
   flex: none;
 }
-#billing-cards-grid .bill-card > .dash-money {
+:is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .bill-card > .dash-money {
   margin-top: 13px;
   color: #171717;
   font-size: 21px;
@@ -1240,30 +1240,30 @@
   color: var(--dash-sub);
   font-size: 13px;
 }
-#billing-pager {
+:is(#billing-pager, #eb-pager, #collect-pager, #money-pager) {
   margin-top: 14px;
   color: var(--dash-sub);
   font-weight: 400;
 }
-#tab-billing .shop-overview-empty {
+:is(#tab-billing, #tab-eb, #tab-collections) .shop-overview-empty {
   border: 0;
   background: none;
   box-shadow: none;
 }
 
 @media (max-width: 1240px) {
-  #bill-list .bill-search {
+  :is(#bill-list, #eb-list, #collect-list, #money-section) .bill-search {
     width: 210px;
   }
 }
 @media (max-width: 860px) {
-  #bill-list .bill-search {
+  :is(#bill-list, #eb-list, #collect-list, #money-section) .bill-search {
     width: 100%;
   }
-  #bill-list .shop-overview-header .view-menu {
+  :is(#bill-list, #eb-list, #collect-list, #money-section) .shop-overview-header .view-menu {
     margin-left: 0;
   }
-  #bill-list .shop-line.is-bills {
+  :is(#bill-list, #eb-list, #collect-list, #money-section) .shop-line.is-bills {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 5px 12px;
     padding: 10px 2px;
@@ -1271,7 +1271,7 @@
   .bill-actions {
     margin-left: auto;
   }
-  #billing-cards-grid .is-act {
+  :is(#billing-cards-grid, #eb-cards-grid, #collect-grid) .is-act {
     justify-content: flex-end;
   }
 }
@@ -1292,8 +1292,8 @@
   .bill-boxes .dash-money {
     font-size: clamp(16px, 5vw, 22px);
   }
-  #bill-list :is(.bill-search, .shop-filter-toggle),
-  #tab-billing :is(.bill-actions button, .bill-mail-tools button) {
+  :is(#bill-list, #eb-list, #collect-list, #money-section) :is(.bill-search, .shop-filter-toggle),
+  :is(#tab-billing, #tab-eb, #tab-collections) :is(.bill-actions button, .bill-mail-tools button) {
     height: 40px;
   }
   .bill-actions {
@@ -1302,32 +1302,32 @@
   .bill-actions > button {
     flex: 1;
   }
-  #tab-billing .bill-actions .mail-btn {
+  :is(#tab-billing, #tab-eb, #tab-collections) .bill-actions .mail-btn {
     justify-content: center;
   }
   #send-mail-toolbar .mail-type-menu {
     right: auto;
     left: 0;
   }
-  #bill-list :is(.view-menu, #bill-status-filter) {
+  :is(#bill-list, #eb-list, #collect-list, #money-section) :is(.view-menu, #bill-status-filter) {
     flex: 1;
   }
-  #bill-list .shop-filter-toggle {
+  :is(#bill-list, #eb-list, #collect-list, #money-section) .shop-filter-toggle {
     justify-content: center;
     width: 100%;
   }
-  #bill-list .view-menu .shop-filter-menu {
+  :is(#bill-list, #eb-list, #collect-list, #money-section) .view-menu .shop-filter-menu {
     right: auto;
     left: 0;
   }
 }
 /* At rest the icon stands beside the word. It takes its place at the edge when the mail is on its way. */
-#tab-billing .mail-btn {
+:is(#tab-billing, #tab-eb, #tab-collections) .mail-btn {
   gap: 7px;
   justify-content: center;
   padding: 0 13px;
 }
-#tab-billing .mail-btn .mail-btn-icon {
+:is(#tab-billing, #tab-eb, #tab-collections) .mail-btn .mail-btn-icon {
   position: relative;
   inset: auto;
   width: 16px;
@@ -1335,11 +1335,11 @@
   margin: 0;
   transform: none;
 }
-#bill-list .shop-filter-toggle {
+:is(#bill-list, #eb-list, #collect-list, #money-section) .shop-filter-toggle {
   white-space: nowrap;
 }
 @media (max-width: 560px) {
-  #bill-list .bill-list-count {
+  :is(#bill-list, #eb-list, #collect-list, #money-section) .bill-list-count {
     flex: 1 1 100%;
   }
   #send-mail-toolbar .mail-btn {
@@ -1382,12 +1382,8 @@
 .mail-btn--main {
   --mail-circle: #4a3ab0;
 }
-/* Monthly Bills in black and grey: the light under the mouse and the note after sending */
-#tab-billing :is(.shop-line, .bill-card) {
-  --spot-light: rgba(20, 20, 24, 0.09);
-  --spot-line: rgba(20, 20, 24, 0.8);
-}
-#tab-billing .bill-mail-result:not(.has-failed) {
+/* Monthly Bills in black and grey: the note after sending */
+:is(#tab-billing, #tab-eb, #tab-collections) .bill-mail-result:not(.has-failed) {
   background: #f3f3f3;
   color: #171717;
 }
@@ -1476,9 +1472,9 @@
   .food-new-back, .food-new-save, .shop-win-actions button, .sdb-dock-btn, .eb-shop-pick-toggle, .eb-meter-del-icon-btn, .sdb-mode-seg-btn.active,
   .apple-confirm-btn, .apple-unsaved-btn, .apple-unsaved-primary, .bill-save-cancel, .bill-save-ok, .shop-pop-foot button, .graph-day-month > button,
   .graph-day-foot > button, .menu-photo > button, #btn-menu-photo-change, .booking-type-row > button, .booking-type-new > button, .settle-pay button,
-  .col-pay-due-btn, .col-clear-head-btn, .col-method-seg.active, .col-cancel-btn, .col-save-btn, .sic-close-btn, .sic-bulk-btn, .sic-nav-btn,
+  .col-pay-due-btn, .col-clear-head-btn, .col-method-seg.active, .col-cancel-btn, .col-save-btn, .collect-go, .money-view, .cw-full, .cw-clear, .sic-close-btn, .sic-bulk-btn, .sic-nav-btn,
   .sic-cancel-btn, .sic-apply-btn, #person-actions button, .desk-person footer > button, .line-buttons button, .report-month-pill, .money-day-pick,
-  .eb-month-pill, .mail-orb-face) {
+  .eb-month-pill, .open-btn, .mail-orb-face) {
   position: relative;
 }
 :is(.btn, #btn-login-submit, .sidebar-toggle-btn, .btn-mobile-sidebar, .popover-current-btn, .desk-refresh, .settle-pill,
@@ -1489,9 +1485,9 @@
   .food-new-back, .food-new-save, .shop-win-actions button, .sdb-dock-btn, .eb-shop-pick-toggle, .eb-meter-del-icon-btn, .sdb-mode-seg-btn.active,
   .apple-confirm-btn, .apple-unsaved-btn, .apple-unsaved-primary, .bill-save-cancel, .bill-save-ok, .shop-pop-foot button, .graph-day-month > button,
   .graph-day-foot > button, .menu-photo > button, #btn-menu-photo-change, .booking-type-row > button, .booking-type-new > button, .settle-pay button,
-  .col-pay-due-btn, .col-clear-head-btn, .col-method-seg.active, .col-cancel-btn, .col-save-btn, .sic-close-btn, .sic-bulk-btn, .sic-nav-btn,
+  .col-pay-due-btn, .col-clear-head-btn, .col-method-seg.active, .col-cancel-btn, .col-save-btn, .collect-go, .money-view, .cw-full, .cw-clear, .sic-close-btn, .sic-bulk-btn, .sic-nav-btn,
   .sic-cancel-btn, .sic-apply-btn, #person-actions button, .desk-person footer > button, .line-buttons button, .report-month-pill, .money-day-pick,
-  .eb-month-pill, .mail-orb-face) {
+  .eb-month-pill, .open-btn, .mail-orb-face) {
   isolation: isolate;
 }
 :is(.btn, #btn-login-submit, .sidebar-toggle-btn, .btn-mobile-sidebar, .popover-current-btn, .desk-refresh, .settle-pill,
@@ -1502,9 +1498,9 @@
   .food-new-back, .food-new-save, .shop-win-actions button, .sdb-dock-btn, .eb-shop-pick-toggle, .eb-meter-del-icon-btn, .sdb-mode-seg-btn.active,
   .apple-confirm-btn, .apple-unsaved-btn, .apple-unsaved-primary, .bill-save-cancel, .bill-save-ok, .shop-pop-foot button, .graph-day-month > button,
   .graph-day-foot > button, .menu-photo > button, #btn-menu-photo-change, .booking-type-row > button, .booking-type-new > button, .settle-pay button,
-  .col-pay-due-btn, .col-clear-head-btn, .col-method-seg.active, .col-cancel-btn, .col-save-btn, .sic-close-btn, .sic-bulk-btn, .sic-nav-btn,
+  .col-pay-due-btn, .col-clear-head-btn, .col-method-seg.active, .col-cancel-btn, .col-save-btn, .collect-go, .money-view, .cw-full, .cw-clear, .sic-close-btn, .sic-bulk-btn, .sic-nav-btn,
   .sic-cancel-btn, .sic-apply-btn, #person-actions button, .desk-person footer > button, .line-buttons button, .report-month-pill, .money-day-pick,
-  .eb-month-pill, .mail-orb-face)::after {
+  .eb-month-pill, .open-btn, .mail-orb-face)::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -1518,7 +1514,7 @@
   .bill-generate-btn, #btn-send-selected-mails, .mail-btn--main, .access-save:not(:disabled), .access-role-tabs [aria-selected="true"], .plus-main, .food-new-save,
   .shop-win-actions :is(.is-main, [type="submit"], #btn-save-shop, #btn-save-user), .apple-confirm-btn--ok, .apple-mail-exit-btn--dark, .apple-unsaved-primary,
   .bill-save-ok, #btn-graph-day-show, #btn-type-save, #btn-settlement-paid, .col-save-btn, .sic-apply-btn, .desk-tabs [aria-selected="true"],
-  #person-actions .is-main, .desk-person footer > .is-main, .line-buttons .is-main, .mail-orb-face)::after {
+  #person-actions .is-main, .desk-person footer > .is-main, .line-buttons .is-main, .open-btn.is-red:not(:disabled), .sdb-dock-btn--save-active, .mail-orb-face)::after {
   background: var(--gloss-solid);
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.16), inset 0 1.5px 0 0.5px rgba(255, 255, 255, 0.3);
 }
@@ -1532,4 +1528,1585 @@
 }
 .is-mail-orb::after {
   display: none;
+}
+
+/* ---------- Buttons that show only an icon and open to their word under the mouse ---------- */
+.open-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  color: #171717;
+  font: 500 13px/1 Inter, sans-serif;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+}
+.open-btn.hidden {
+  display: none;
+}
+.open-btn > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+@property --word-edge {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+.open-btn-word {
+  --word-edge: 14px;
+  display: grid;
+  grid-template-columns: 0fr;
+  opacity: 0;
+  /* One soft curve for the width, so the button starts and stops gently; the word fades in while it opens. */
+  transition: grid-template-columns 0.42s cubic-bezier(0.45, 0.05, 0.15, 1), padding 0.42s cubic-bezier(0.45, 0.05, 0.15, 1), --word-edge 0.42s ease-in, opacity 0.26s ease-out;
+}
+.open-btn-word > span {
+  min-width: 0;
+  overflow: hidden;
+  line-height: 1.4;
+  white-space: nowrap;
+  /* The last letter fades out softly instead of being cut. */
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--word-edge)), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - var(--word-edge)), transparent);
+}
+.open-btn:is(:hover, :focus-visible):not(:disabled) .open-btn-word {
+  grid-template-columns: 1fr;
+  padding: 0 4px 0 7px;
+  opacity: 1;
+  --word-edge: 0px;
+  transition-duration: 0.42s, 0.42s, 0.42s, 0.32s;
+  transition-delay: 0s, 0s, 0s, 0.08s;
+}
+.open-btn:focus-visible,
+#shop-billing-modal button:focus-visible {
+  outline: 2px solid #171717;
+  outline-offset: 2px;
+}
+.open-btn.is-delete > svg {
+  color: #b3261e;
+}
+.open-btn.is-red {
+  background: linear-gradient(100deg, #8f1710, #c62a20);
+  color: #ffffff;
+}
+.open-btn:disabled {
+  color: #9b9b9b;
+  cursor: default;
+}
+.open-btn.is-red:disabled {
+  background: #ffffff;
+}
+.open-btn:disabled > svg {
+  color: inherit;
+}
+/* How many are chosen, while the word is not shown */
+.open-btn em {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: #171717;
+  box-shadow: 0 0 0 2px #f3f3f3;
+  color: #ffffff;
+  font: 600 11px/18px Inter, sans-serif;
+  text-align: center;
+  transition: opacity 0.15s;
+}
+.open-btn em:empty,
+.open-btn:is(:hover, :focus-visible) em {
+  opacity: 0;
+}
+/* Without a mouse the words always show. */
+@media (hover: none), (max-width: 560px) {
+  .open-btn:not(:disabled) .open-btn-word,
+  .open-btn:disabled .open-btn-word {
+    --word-edge: 0px;
+    grid-template-columns: 1fr;
+    padding: 0 4px 0 7px;
+    opacity: 1;
+  }
+  .open-btn em {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .open-btn-word {
+    transition: none;
+  }
+}
+@media (max-width: 560px) {
+  #send-mail-toolbar .open-btn {
+    flex: 1;
+  }
+  #send-mail-toolbar .bill-mail-all {
+    flex: 1 1 100%;
+  }
+}
+
+/* ---------- Bill window ---------- */
+#shop-billing-modal .modal-backdrop,
+#bill-delete-modal .modal-backdrop {
+  background: rgba(20, 28, 40, 0.42);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+/* It zooms out of its card (motion.js), so the older pop-up animation may not run as well. */
+#shop-billing-modal .modal-card {
+  animation: none;
+}
+#shop-billing-modal .sdb-modal-shell {
+  width: auto;
+  max-width: none;
+}
+#shop-billing-modal .sdb-editor-modal-card {
+  width: 880px;
+  max-width: calc(100vw - 120px);
+  max-height: calc(100dvh - 32px);
+  padding: 20px 26px 26px;
+  border: 0;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 24px 60px -12px rgba(10, 15, 25, 0.5);
+  color: #171717;
+  font: 400 14px/1.45 Inter, sans-serif;
+}
+.collect-win .dash-paise, #shop-billing-modal .dash-paise {
+  color: inherit;
+  font-size: 0.8em;
+  font-weight: 600;
+  opacity: 0.68;
+}
+.bw-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.bw-name {
+  flex: 1;
+  min-width: 0;
+}
+.bw-name h3 {
+  margin: 0;
+  color: #171717;
+  font: 600 18px/1.25 Inter, sans-serif;
+  letter-spacing: 0;
+}
+.bw-name p {
+  margin: 0;
+  color: #6b6b6b;
+}
+.bw-dates {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #6b6b6b;
+  font-size: 13px;
+}
+.bw-dates.hidden {
+  display: none;
+}
+.bw-dates input[type="date"] {
+  width: 132px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid #d6d6d6;
+  border-radius: 9px;
+  background: #f6f6f6;
+  color: #171717;
+  font: 500 13px Inter, sans-serif;
+}
+.is-editing .bw-dates input[type="date"] {
+  background: #ffffff;
+}
+.bw-seg {
+  display: flex;
+  height: 36px;
+  padding: 3px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: #f3f3f3;
+}
+.bw-seg .sdb-mode-seg-btn {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: #555555;
+  font: 500 13px Inter, sans-serif;
+}
+.bw-seg .sdb-mode-seg-btn.active {
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  color: #171717;
+  font-weight: 600;
+}
+/* Green when it is paid, grey while something is open */
+.bw-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 14px 20px;
+  border-radius: 12px;
+  background: #f3f3f3;
+}
+.bw-status.hidden {
+  display: none;
+}
+.bw-status.is-paid {
+  background: #e4f5ea;
+}
+.bw-status.is-paid .bw-balance {
+  color: #0b5a37;
+}
+.bw-balance span {
+  font-weight: 600;
+}
+.bw-balance > b {
+  display: block;
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.collect-win .bw-balance .dash-paise, #shop-billing-modal .bw-balance .dash-paise {
+  font-size: 0.55em;
+  letter-spacing: 0;
+}
+.bw-sums {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #4a4a4a;
+  font-size: 13px;
+  font-weight: 500;
+}
+.bw-sums b {
+  display: block;
+  color: #171717;
+  font-size: 15px;
+  font-weight: 700;
+}
+.bw-sums i {
+  color: #777777;
+  font-size: 16px;
+  font-style: normal;
+}
+#shop-billing-modal .alert-banner {
+  display: none;
+}
+.bw-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 36px;
+  margin-top: 12px;
+}
+.bw-cols.hidden {
+  display: none;
+}
+.bw-cols section {
+  display: flex;
+  flex-direction: column;
+}
+.bw-cols h4 {
+  margin: 0 0 4px;
+  color: #171717;
+  font: 600 15px/1.45 Inter, sans-serif;
+}
+.bw-base {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 4px 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #ededed;
+}
+.bw-base > * {
+  color: #6b6b6b;
+  font-size: 13px;
+  font-weight: 400;
+}
+.bw-base .bw-amt {
+  display: block;
+  color: #171717;
+  font-size: 14px;
+  font-weight: 600;
+}
+.bw-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  height: 36px;
+  font-size: 15px;
+  font-weight: 500;
+}
+.bw-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: #f0f3f6;
+}
+.bw-icon svg {
+  width: 16px;
+  height: 16px;
+}
+.bw-text {
+  flex: 1;
+  min-width: 0;
+}
+.bw-row .bw-amt {
+  font-weight: 700;
+}
+.bw-previous {
+  margin-top: auto;
+  color: #6b6b6b;
+  font-size: 14px;
+  font-weight: 400;
+}
+.bw-previous .bw-amt {
+  color: #171717;
+  font-size: 15px;
+}
+.bw-sum {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 42px;
+  margin-top: 6px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: #f3f3f3;
+  font-weight: 600;
+}
+.bw-sum b {
+  font-size: 16px;
+  font-weight: 700;
+}
+/* The fields show only while the bill is edited. */
+.bw-input {
+  display: none;
+  align-items: center;
+  width: 116px;
+  height: 30px;
+  padding: 0 9px;
+  box-sizing: border-box;
+  border: 1px solid #cfcfcf;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #777777;
+  font-size: 14px;
+}
+.is-editing .bw-input {
+  display: flex;
+}
+.is-editing .bw-input + .bw-amt {
+  display: none;
+}
+.is-editing .bw-base div .bw-amt {
+  line-height: 30px;
+}
+.bw-base .bw-input {
+  width: 100%;
+  max-width: 116px;
+}
+.bw-input:focus-within {
+  border-color: #171717;
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.1);
+}
+.bw-input input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+  color: #171717;
+  font: 600 14px Inter, sans-serif;
+  text-align: right;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.bw-input input::-webkit-inner-spin-button,
+.bw-input input::-webkit-outer-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+.bw-input input:is(.inline-input-error, .inline-input-missing) {
+  border: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+}
+.bw-input:has(.inline-input-error, .inline-input-missing) {
+  border-color: #c4231a;
+}
+#shop-billing-modal .sdb-field-error {
+  margin: 0 0 4px 43px;
+  color: #b3261e;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+#shop-billing-modal .sdb-field-error.hidden {
+  display: none;
+}
+/* The round buttons beside the window */
+#shop-billing-modal .sdb-dock-btn {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: #ffffff;
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.45);
+  color: #171717;
+}
+#shop-billing-modal .sdb-dock-btn--delete {
+  color: #b3261e;
+}
+#shop-billing-modal .sdb-dock-btn--save-active {
+  background: #161616;
+  color: #ffffff;
+}
+#shop-billing-modal .sdb-dock-btn:disabled {
+  color: #b3b3b3;
+  opacity: 1;
+}
+@media (max-width: 860px) {
+  #shop-billing-modal .sdb-editor-modal-card {
+    max-width: calc(100vw - 100px);
+  }
+  .bw-head {
+    flex-wrap: wrap;
+  }
+  .bw-cols {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .bw-status {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .bw-sums {
+    display: grid;
+    gap: 4px;
+  }
+  .bw-sums i {
+    display: none;
+  }
+  .bw-sums div {
+    display: flex;
+    justify-content: space-between;
+  }
+}
+@media (max-width: 768px) {
+  #shop-billing-modal .sdb-editor-modal-card {
+    width: calc(100vw - 24px);
+    max-width: none;
+    padding: 16px 16px 92px;
+  }
+  .bw-seg,
+  .bw-dates {
+    flex: 1 1 100%;
+  }
+  .bw-seg .sdb-mode-seg-btn,
+  .bw-dates input[type="date"] {
+    flex: 1;
+    min-width: 0;
+  }
+  .bw-balance > b {
+    font-size: 30px;
+  }
+  .bw-base > * {
+    font-size: 12px;
+  }
+  .bw-row {
+    gap: 10px;
+    font-size: 14px;
+  }
+  #shop-billing-modal .sdb-floating-dock {
+    z-index: 1002;
+  }
+}
+
+/* ---------- Deleting bills: the question ---------- */
+#bill-delete-modal {
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  padding: 16px;
+}
+#bill-delete-modal .bill-delete-card {
+  width: 440px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 20px 26px 22px;
+  border: 0;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 24px 60px -12px rgba(10, 15, 25, 0.5);
+  color: #171717;
+  font: 400 14px/1.45 Inter, sans-serif;
+}
+.bill-delete-card h3 {
+  margin: 0;
+  color: #171717;
+  font: 600 18px/1.25 Inter, sans-serif;
+  letter-spacing: 0;
+}
+.bill-delete-card p {
+  margin: 0;
+  color: #383838;
+}
+.bill-delete-card :is(#bill-delete-month, #bill-delete-hint, small) {
+  color: #6b6b6b;
+}
+.bill-delete-card ul {
+  margin: 14px 0;
+  padding: 4px 16px;
+  border-radius: 12px;
+  background: #f3f3f3;
+  list-style: none;
+}
+.bill-delete-card li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+}
+.bill-delete-card li + li {
+  border-top: 1px solid #e2e2e2;
+}
+.bill-delete-card li > :last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+.bill-delete-card b {
+  color: #171717;
+  font-weight: 600;
+}
+.bill-delete-card small {
+  display: block;
+  font-size: 13px;
+}
+.bill-delete-card .dash-paise {
+  color: inherit;
+  font-size: 0.85em;
+}
+#bill-delete-hint {
+  margin-top: 10px;
+}
+.bill-delete-card footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+.bill-delete-card .open-btn {
+  min-width: 42px;
+  height: 42px;
+  padding: 0 13px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+}
+/* The dustbin in the colours of this page */
+body:has(#app-main-shell.is-billing) .bin-stage stop:first-child {
+  stop-color: #8a8a8a;
+}
+body:has(#app-main-shell.is-billing) .bin-stage stop:last-child {
+  stop-color: #1c1c1c;
+}
+body:has(#app-main-shell.is-billing) .bin-stage ellipse {
+  fill: #000000;
+}
+body:has(#app-main-shell.is-billing) .bin-lid path {
+  stroke: #1c1c1c;
+}
+body:has(#app-main-shell.is-billing) .bin-stage {
+  background: rgba(20, 28, 40, 0.3);
+}
+body:has(#app-main-shell.is-billing) .bin-item-mini i {
+  background: #d4d4d4;
+}
+body:has(#app-main-shell.is-billing) .bin-item-mini i:first-child {
+  background: #171717;
+}
+/* While the window falls into the dustbin its round buttons are gone. */
+#shop-billing-modal:has(.sdb-editor-modal-card[style*="hidden"]) .sdb-floating-dock {
+  visibility: hidden;
+}
+
+/* ---------- The two pop-ups of the bill window, saving and mail, in black and grey ---------- */
+#bill-save-modal,
+#single-send-mail-modal {
+  --cft-accent: #171717;
+  --cft-ink: #171717;
+  --cft-label: #6b6b6b;
+  --cft-gradient: #f3f3f3;
+  --mail-circle: #171717;
+}
+#bill-save-modal .modal-backdrop {
+  background: rgba(20, 28, 40, 0.36);
+}
+#bill-save-modal .bill-save-card,
+#single-send-mail-modal .apple-send-mail-card {
+  border-radius: 16px;
+  box-shadow: 0 24px 60px -12px rgba(10, 15, 25, 0.5);
+  font-family: Inter, sans-serif;
+}
+#bill-save-modal:not([data-step="saved"]) .bill-save-balance,
+#bill-save-modal .bill-save-cancel,
+#single-send-mail-modal .apple-mail-option.active {
+  background: #f3f3f3;
+}
+#single-send-mail-modal .apple-unsaved-title,
+#single-send-mail-modal .apple-mail-option.active {
+  color: #171717;
+}
+#single-send-mail-modal #btn-single-mail-send {
+  --mail-circle: #171717;
+  background: #171717;
+}
+#single-send-mail-modal #btn-single-mail-send .mail-btn-icon {
+  color: #171717;
+}
+#single-send-mail-modal .apple-send-mail-card > .mail-btn-icon {
+  background: #171717;
+  color: #ffffff;
+}
+
+/* ---------- Cards and rows under the mouse: grey instead of violet and rose, to go with the black light (motion.js) ---------- */
+.shop-line:hover,
+.settle-row:hover,
+[data-shop-view="cards"] .settle-row:hover,
+.history-table tbody tr:hover td,
+#history-rows[data-shop-view="cards"] tr:hover,
+#tab-enquiries #enquiry-rows > button:hover,
+#tab-enquiries #approval-list button:not([aria-pressed="true"]):hover {
+  background: #f8f8f8;
+}
+#history-rows[data-shop-view="cards"] tr:hover td {
+  background: none;
+}
+.collect-card:hover {
+  box-shadow: 0 16px 30px -16px rgba(20, 20, 24, 0.34);
+}
+
+/* ---------- EB & Meters: the same page as Monthly Bills ---------- */
+#tab-eb .eb-dial-card {
+  padding: 12px 14px 12px 18px;
+  border: 1px solid #ededed;
+  border-radius: 14px;
+  box-shadow: none;
+  color: var(--desk-text);
+}
+#tab-eb .eb-dial-card:hover {
+  transform: none;
+  border-color: #c7c7c7;
+}
+#tab-eb .eb-dial-info {
+  padding: 3px 0;
+}
+#tab-eb .eb-dial-info h3 {
+  display: inline;
+  color: #171717;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+  white-space: normal;
+}
+#tab-eb .eb-dial-info h3 + span {
+  display: inline;
+  margin: 0 0 0 8px;
+}
+#tab-eb .eb-dial-info span:not(.dash-paise) {
+  color: var(--dash-sub);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+#tab-eb .eb-dial-info > div:last-child {
+  display: flex;
+  flex-direction: column-reverse;
+}
+#tab-eb .eb-dial-info strong {
+  color: #171717;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+#tab-eb .eb-dial-card.is-open strong {
+  color: #8a8a8a;
+}
+#tab-eb .eb-dial {
+  width: 92px;
+  height: 92px;
+}
+#tab-eb .eb-dial-track {
+  stroke: #e4e4e4;
+}
+#tab-eb .eb-dial div {
+  color: var(--dash-sub);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+#tab-eb .eb-dial b {
+  color: #171717;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+#tab-eb .eb-dial .is-missing, #tab-eb em.is-missing {
+  color: #171717;
+  font-weight: 500;
+}
+/* The list: units and charges are what counts, the line is only a small hint. */
+#eb-cards-grid .is-eb {
+  grid-template-columns: minmax(150px, 1.6fr) 130px minmax(120px, 1fr) minmax(140px, 1fr);
+}
+#eb-cards-grid .is-name strong {
+  color: #171717;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+#eb-cards-grid .is-state b, #eb-cards-grid .is-main strong {
+  color: #171717;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+#eb-cards-grid .shop-line.is-open .is-main strong {
+  color: #8a8a8a;
+  font-weight: 600;
+}
+#eb-cards-grid .line-bar {
+  height: 3px;
+  background: #ececec;
+}
+#eb-cards-grid .line-bar i {
+  background: #9a9a9a;
+}
+
+/* Meter window: the same as the bill window */
+#eb-meter-editor-modal .modal-backdrop {
+  background: rgba(20, 28, 40, 0.42);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+#eb-meter-editor-modal .sdb-modal-shell {
+  width: auto;
+  max-width: none;
+}
+#eb-meter-editor-modal .modal-card.eb-editor-modal-card {
+  width: 880px;
+  max-width: calc(100vw - 120px);
+  padding: 20px 26px 22px;
+  border: 0;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 24px 60px -12px rgba(10, 15, 25, 0.5);
+  color: #171717;
+  font: 400 14px/1.45 Inter, sans-serif;
+}
+#eb-meter-editor-modal :is(.eb-editor-clean-header, .eb-editor-clean-body) {
+  margin: 0;
+  padding: 0 !important;
+  border: 0;
+  background: none;
+}
+#eb-meter-editor-modal .eb-win-close {
+  display: none;
+}
+#eb-meter-editor-modal .eb-win-head {
+  margin-bottom: 14px;
+}
+#eb-meter-editor-modal .eb-win-head h3 {
+  color: #171717;
+  font: 600 18px/1.25 Inter, sans-serif;
+  letter-spacing: 0;
+}
+#eb-meter-editor-modal .eb-shop-pick-toggle {
+  height: 36px;
+  border-radius: 9px;
+  background: #f3f3f3;
+  box-shadow: none;
+}
+#eb-meter-editor-modal .eb-shop-pick-toggle strong {
+  color: #171717;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+#eb-meter-editor-modal .eb-shop-pick-toggle :is(span, svg) {
+  color: #6b6b6b;
+  font-weight: 400;
+}
+#eb-meter-editor-modal .eb-sum {
+  margin-bottom: 14px;
+}
+#eb-meter-editor-modal .eb-sum .bw-sums {
+  text-align: right;
+}
+#eb-meter-editor-modal .eb-sum .bw-sums b {
+  font-size: 20px;
+}
+#eb-meter-editor-modal .eb-clean-table-card {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+#eb-meter-editor-modal .eb-meter-table thead th {
+  padding: 8px 6px;
+  border: 0;
+  background: none;
+  color: #6b6b6b;
+  font: 400 13px Inter, sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+}
+#eb-meter-editor-modal .eb-meter-table tbody td {
+  padding: 11px 6px;
+  border: 0;
+  border-top: 1px solid #ededed;
+  background: none;
+  color: #171717;
+  font-size: 14px;
+}
+#eb-meter-editor-modal .eb-meter-table tbody td strong {
+  color: #171717;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+#eb-meter-editor-modal .eb-meter-name {
+  color: #171717;
+  font-size: 14.5px;
+  font-weight: 500;
+}
+#eb-meter-editor-modal .eb-meter-name small {
+  color: #6b6b6b;
+  font-size: 12.5px;
+  font-weight: 400;
+}
+#eb-meter-editor-modal .eb-meter-name-icon svg {
+  width: 20px;
+  height: 20px;
+}
+#eb-meter-editor-modal .eb-meter-name-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: #f0f3f6;
+  color: #171717;
+}
+#eb-meter-editor-modal .inline-input {
+  border-color: #cfcfcf;
+  border-radius: 8px;
+  color: #171717;
+  font: 500 14px Inter, sans-serif;
+}
+#eb-meter-editor-modal .inline-input[readonly] {
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+}
+#eb-meter-editor-modal .eb-meter-del-icon-btn {
+  color: #b3261e;
+}
+#eb-meter-editor-modal .sdb-dock-btn {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: #ffffff;
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.45);
+  color: #171717;
+}
+#eb-meter-editor-modal .inline-input:focus {
+  border-color: #171717;
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.1);
+}
+#eb-meter-editor-modal .eb-shop-pick-menu {
+  border-radius: 12px;
+  box-shadow: 0 0 1px rgba(0, 0, 0, 0.35), 0 12px 32px -6px rgba(0, 0, 0, 0.2);
+}
+#eb-meter-editor-modal .eb-shop-pick-search {
+  border-radius: 9px;
+  background: #f3f3f3;
+  color: #6b6b6b;
+}
+#eb-meter-editor-modal .eb-shop-pick-list button {
+  border-radius: 8px;
+  color: #171717;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+#eb-meter-editor-modal .eb-shop-pick-list button:is(:hover, :focus-visible, [aria-current]) {
+  background: #f0f0f0;
+}
+#eb-meter-editor-modal .eb-shop-pick-list button :is(.eb-shop-pick-no, svg) {
+  color: #171717;
+}
+#eb-meter-editor-modal .eb-shop-pick-list .eb-shop-pick-no {
+  border-radius: 7px;
+  background: #ececec;
+}
+#eb-meter-editor-modal .eb-shop-pick-list [aria-current] .eb-shop-pick-no {
+  background: #171717;
+  color: #ffffff;
+}
+@media (max-width: 860px) {
+  #eb-cards-grid .shop-line.is-eb {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 12px;
+    padding: 10px 2px;
+  }
+}
+@media (max-width: 560px) {
+  #eb-meter-editor-modal .modal-card.eb-editor-modal-card {
+    max-width: calc(100vw - 24px);
+    padding: 18px 16px;
+  }
+  #eb-meter-editor-modal .eb-sum {
+    flex-direction: row;
+    align-items: center;
+  }
+  #eb-meter-editor-modal .eb-sum .bw-sums,
+  #eb-meter-editor-modal .eb-sum .bw-sums div {
+    display: block;
+  }
+  #eb-filter {
+    flex: 1;
+  }
+}
+
+/* ---------- Collections: the same page as Monthly Bills ---------- */
+.collect-strip {
+  display: flex;
+  margin-top: 14px;
+  border: 1px solid #ededed;
+  border-radius: 14px;
+  background: #ffffff;
+}
+.collect-strip > section {
+  padding: 13px 20px 14px;
+}
+.collect-day {
+  display: flex;
+  flex: 0 0 41%;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.collect-people {
+  flex: 1;
+  min-width: 0;
+  border-left: 1px solid #ededed;
+}
+.collect-people.hidden {
+  display: none;
+}
+#tab-collections .collect-strip h3 {
+  margin: 0;
+  color: var(--dash-sub);
+  font: 400 13px/1.4 var(--dash-font);
+  letter-spacing: 0;
+}
+#money-today .dash-money {
+  display: block;
+  margin: 1px 0;
+  color: #171717;
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+#money-today > span {
+  color: var(--dash-sub);
+  font-size: 13px;
+}
+#tab-collections .money-day {
+  gap: 4px;
+}
+#tab-collections .money-day-pick {
+  height: 34px;
+  padding: 0 2px;
+  border-radius: 9px;
+  background: #f3f3f3;
+}
+#tab-collections .money-day button {
+  color: #171717;
+  font: 500 13px var(--dash-font);
+}
+#tab-collections .money-day .money-day-arrow {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  font-size: 17px;
+}
+#tab-collections .money-day .money-day-arrow:hover:not(:disabled) {
+  background: #e2e2e2;
+}
+#tab-collections .money-day .money-day-date {
+  min-width: 118px;
+}
+#money-people {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: 10px 18px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+#money-people li {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: #171717;
+  font-size: 13px;
+}
+#money-people li > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#money-people .dash-money {
+  font-size: 15px;
+  font-weight: 600;
+}
+#money-people i {
+  height: 3px;
+  margin-top: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #6f6f6f, #171717) 0 / var(--share) 100% no-repeat #ececec;
+}
+/* Shops */
+#collect-grid.is-list .is-collect {
+  grid-template-columns: minmax(150px, 1.6fr) 130px minmax(110px, 1fr) minmax(110px, 1fr) 96px;
+}
+#collect-grid .is-act {
+  justify-content: flex-end;
+}
+#collect-grid .bill-card {
+  text-align: left;
+  font-family: var(--dash-font);
+}
+#collect-grid .bill-card-foot {
+  width: 100%;
+}
+.collect-go,
+#tab-collections .money-view {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  margin: 0;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: #f6f6f6;
+  color: #171717;
+  font: 500 13px var(--dash-font);
+}
+/* Money log */
+#money-section {
+  margin-top: 34px;
+  scroll-margin-top: 62px;
+}
+#money-section.hidden {
+  display: none;
+}
+.money-log-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+#tab-collections .money-log-top h2 {
+  margin: 0;
+  color: #171717;
+  font: 600 20px/1.3 var(--dash-font);
+  letter-spacing: -0.01em;
+}
+#tab-collections .money-who {
+  color: var(--dash-sub);
+  font-size: 13px;
+  font-weight: 500;
+}
+.money-who svg {
+  width: 14px;
+  height: 14px;
+}
+#money-tools .money-range {
+  height: 34px;
+  margin-left: auto;
+  padding: 0 3px;
+  border-radius: 9px;
+  background: #f3f3f3;
+}
+#money-tools .money-range button {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 7px;
+  color: #555555;
+  font: 500 13px var(--dash-font);
+}
+#money-tools .money-range [aria-pressed="true"] {
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  color: #171717;
+}
+#money-tools .shop-filter {
+  margin-left: 0;
+}
+#tab-collections .money-log {
+  padding: 0;
+}
+#tab-collections .money-row {
+  grid-template-columns: minmax(150px, 1.6fr) minmax(130px, 1fr) minmax(130px, 1fr) minmax(100px, 0.8fr) 110px 76px;
+  gap: 16px;
+  min-height: 50px;
+  padding: 5px 4px;
+  border-top: 1px solid #ededed;
+  color: #171717;
+  font-size: 13px;
+}
+#tab-collections .money-row:not(.money-row-head):hover {
+  background: #f7f7f7;
+}
+#tab-collections .money-row-head {
+  min-height: 32px;
+  padding-block: 0;
+  border: 0;
+  color: var(--dash-sub);
+  font-weight: 400;
+}
+#tab-collections .money-row strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+}
+#tab-collections .money-row small {
+  color: var(--dash-sub);
+  font-size: 12px;
+}
+#tab-collections .money-row :is(.money-time, .money-how) {
+  color: #171717;
+  font-size: 13px;
+}
+#tab-collections .money-row .dash-money {
+  font-size: 14px;
+  font-weight: 600;
+}
+/* The plus button in glossy black */
+body:has(#app-main-shell.is-billing) .plus-menu .plus-main {
+  background: #171717;
+  box-shadow: 0 10px 22px -8px rgba(0, 0, 0, 0.6);
+}
+
+body:has(#app-main-shell.is-billing) .plus-menu .plus-action i {
+  background: #ececec;
+  color: #171717;
+}
+
+/* The windows: collecting money and one payment, both like the bill window */
+.collect-win .modal-backdrop {
+  background: rgba(20, 28, 40, 0.42);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.collect-win .sdb-modal-shell {
+  width: auto;
+  max-width: none;
+}
+.collect-win .modal-card {
+  box-sizing: border-box;
+  width: 880px;
+  max-width: calc(100vw - 120px);
+  max-height: calc(100dvh - 32px);
+  padding: 20px 26px 22px;
+  overflow: auto;
+  border: 0;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 24px 60px -12px rgba(10, 15, 25, 0.5);
+  color: #171717;
+  font: 400 14px/1.45 Inter, sans-serif;
+}
+.collect-win.is-detail .modal-card {
+  width: 540px;
+}
+.collect-win .sdb-dock-btn {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: #ffffff;
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.45);
+  color: #171717;
+}
+.collect-win .sdb-dock-btn--delete {
+  color: #b3261e;
+}
+.cw-shop select {
+  width: 250px;
+  height: 36px;
+  margin: 0;
+  padding: 0 34px 0 13px;
+  border: 0;
+  border-radius: 9px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: #f3f3f3 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23171717' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") right 12px center / 13px no-repeat;
+  color: #171717;
+  font: 600 13.5px Inter, sans-serif;
+}
+.cw-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+}
+.cw-row .bw-text {
+  margin: 0 0 0 3px;
+  color: #171717;
+  font: 500 15px/1.25 Inter, sans-serif;
+}
+.collect-win small {
+  display: block;
+  color: #6b6b6b;
+  font-size: 12.5px;
+  font-weight: 400;
+}
+.collect-win .bw-text small .dash-paise,
+.collect-win .bw-sums .dash-paise {
+  font-weight: inherit;
+}
+.collect-win .bw-input {
+  display: flex;
+}
+.collect-win :is(.cw-full, .cw-clear) {
+  position: relative;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: #f6f6f6;
+  color: #171717;
+  font: 500 12.5px Inter, sans-serif;
+}
+.cw-row:not(.has-amount) .cw-clear,
+.cw-row.has-amount .cw-full,
+.cw-row.is-settled :is(.cw-full, .cw-clear, .bw-input),
+#col-record-form:not(.has-shop) .cw-full {
+  display: none;
+}
+.cw-row.is-settled {
+  color: #8a8a8a;
+}
+.cw-row.is-settled .bw-text {
+  color: #8a8a8a;
+}
+#col-record-form:not(.has-shop) :is(.bw-cols:not(.cw-totals) section:first-child) {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.cw-methods {
+  display: flex;
+  height: 38px;
+  margin: 8px 0 12px;
+  padding: 3px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: #f3f3f3;
+}
+.cw-methods .col-method-seg {
+  flex: 1 1 auto;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  box-shadow: none;
+  color: #555555;
+  font: 500 13px Inter, sans-serif;
+  white-space: nowrap;
+}
+.cw-methods .col-method-seg.active {
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  color: #171717;
+  font-weight: 600;
+}
+.cw-field {
+  display: block;
+  margin: 0 0 12px;
+  color: #6b6b6b;
+  font: 400 13px/1.45 Inter, sans-serif;
+}
+.cw-field input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 36px;
+  margin-top: 4px;
+  padding: 0 11px;
+  border: 1px solid #cfcfcf;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #171717;
+  font: 500 14px Inter, sans-serif;
+}
+.collect-win :is(.cw-field input, select):focus {
+  border-color: #171717;
+  outline: 0;
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.1);
+}
+.cw-drop {
+  margin-top: 4px;
+  padding: 10px 12px;
+  border: 1.5px dashed #cfcfcf;
+  border-radius: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.cw-drop:is(:hover, .is-dragover) {
+  border-color: #171717;
+}
+.cw-drop > div:not(.hidden) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.cw-drop img {
+  width: 34px;
+  height: 40px;
+  border-radius: 7px;
+  object-fit: cover;
+}
+.cw-drop div > span:not(.bw-icon) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.collect-win .cw-totals {
+  margin-top: 8px;
+}
+.collect-win footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+.collect-win footer button {
+  position: relative;
+  width: auto;
+  height: 38px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 9px;
+  background: #f3f3f3;
+  box-shadow: none;
+  color: #171717;
+  font: 500 14px Inter, sans-serif;
+}
+.collect-win footer .col-save-btn {
+  background: #171717;
+  color: #ffffff;
+}
+.collect-win footer .col-save-btn:disabled {
+  opacity: 0.35;
+}
+.collect-win.is-detail h4 {
+  margin: 14px 0 4px;
+  font: 600 15px/1.45 Inter, sans-serif;
+}
+.collect-win .bw-row.is-none {
+  color: #8a8a8a;
+}
+.collect-win .bw-row.is-none .bw-amt {
+  font-weight: 500;
+}
+.collect-win.is-detail .bw-sums {
+  gap: 24px;
+}
+.cw-facts {
+  margin: 10px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid #ededed;
+}
+.cw-facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 4px 0;
+}
+.cw-facts dt {
+  color: #6b6b6b;
+}
+.cw-facts dd {
+  margin: 0;
+  font-weight: 500;
+  text-align: right;
+}
+#collection-record-modal .bw-sum b {
+  color: #171717 !important;
+}
+/* Both windows zoom out of the card or row that was clicked (motion.js). */
+.collect-win .modal-card {
+  animation: none;
+}
+#btn-col-detail-delete.hidden {
+  display: none;
+}
+#tab-collections .money-day .money-day-today {
+  color: var(--dash-sub);
+}
+#tab-collections :is(.money-view, .money-who, .money-range button, .money-day button):focus-visible,
+.collect-win :is(button, .cw-drop):focus-visible {
+  outline: 2px solid #7c7c7c;
+  outline-offset: 1px;
+}
+@media (max-width: 1240px) {
+  .collect-strip {
+    display: block;
+  }
+  .collect-people {
+    border-top: 1px solid #ededed;
+    border-left: 0;
+  }
+}
+@media (max-width: 860px) {
+  #collect-grid.is-list .shop-line.is-collect {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 5px 12px;
+    padding: 10px 2px;
+  }
+  .collect-win .modal-card {
+    max-width: calc(100vw - 100px);
+  }
+  #tab-collections .money-row-head {
+    display: none;
+  }
+  #tab-collections .money-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 2px 12px;
+    padding: 10px 2px;
+  }
+  #tab-collections .money-row > * {
+    grid-row: auto;
+    grid-column: auto;
+  }
+  #tab-collections .money-row > .is-name {
+    grid-area: 1 / 1;
+  }
+  #tab-collections .money-row > .dash-money {
+    grid-area: 1 / 2;
+  }
+  #tab-collections .money-row > .money-view {
+    grid-area: 1 / 3;
+  }
+  #tab-collections .money-row > :is(.money-time, .money-by, .money-how) {
+    color: var(--dash-sub);
+    font-size: 12.5px;
+  }
+  #tab-collections .money-row > .money-time {
+    grid-area: 2 / 1;
+  }
+  #tab-collections .money-row > .money-how {
+    grid-area: 2 / 2 / auto / span 2;
+    text-align: right;
+  }
+  #tab-collections .money-row > .money-by {
+    grid-area: 3 / 1 / auto / span 3;
+  }
+}
+@media (max-width: 768px) {
+  .collect-win .modal-card,
+  .collect-win.is-detail .modal-card {
+    width: calc(100vw - 24px);
+    max-width: none;
+    padding: 16px;
+  }
+  .collect-win.is-detail .modal-card {
+    padding-bottom: 92px;
+  }
+  .collect-win .sdb-floating-dock {
+    z-index: 1002;
+  }
+  #collection-record-modal .sdb-floating-dock {
+    display: none;
+  }
+  .cw-shop,
+  .cw-shop select {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  .collect-win .cw-totals {
+    gap: 0;
+  }
+  .collect-win footer button {
+    flex: 1;
+    height: 42px;
+  }
+}
+@media (max-width: 560px) {
+  .collect-strip > section {
+    padding: 12px 14px;
+  }
+  .collect-day {
+    flex-wrap: wrap;
+  }
+  #money-people {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #money-tools .money-range {
+    flex: 1;
+    height: 40px;
+    margin-left: 0;
+  }
+  #money-tools .money-range button {
+    flex: 1;
+    height: 34px;
+  }
+  #money-tools .shop-filter,
+  #collect-filter {
+    flex: 1;
+  }
+  .cw-row {
+    gap: 7px;
+  }
+  .collect-win .cw-row .bw-input {
+    width: 100px;
+  }
+  .collect-win .cw-row .bw-icon {
+    display: none;
+  }
+}
+/* Without the names beside it, the day takes the whole row. */
+.collect-day:has(+ .hidden) {
+  flex: 1;
+}
+@media (max-width: 860px) {
+  .collect-win.is-detail .bw-sums {
+    gap: 4px;
+  }
 }

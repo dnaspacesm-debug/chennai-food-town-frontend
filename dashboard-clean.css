@@ -121,16 +121,16 @@
 }
 
 /* ---------- Shops ---------- */
-:is(#tab-overview, #bill-list) .shop-overview-header h2 {
+:is(#tab-overview, :is(#bill-list, #eb-list)) .shop-overview-header h2 {
   color: var(--dash-ink);
   font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.015em;
 }
-:is(#tab-overview, #bill-list) .trend-header-icon {
+:is(#tab-overview, :is(#bill-list, #eb-list)) .trend-header-icon {
   display: none;
 }
-:is(#tab-overview, #bill-list) .shop-count-pill {
+:is(#tab-overview, :is(#bill-list, #eb-list)) .shop-count-pill {
   padding: 0;
   border: 0;
   background: none;
@@ -265,7 +265,7 @@
 .dash-shop-id {
   min-width: 0;
 }
-:is(#tab-overview, #bill-list) .dash-shop-name {
+:is(#tab-overview, :is(#bill-list, #eb-list)) .dash-shop-name {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -345,7 +345,7 @@
     box-sizing: border-box;
     padding: 24px 26px;
   }
-  :is(#tab-overview, #bill-list) .is-few > .dash-shop-card:only-child .dash-shop-name {
+  :is(#tab-overview, :is(#bill-list, #eb-list)) .is-few > .dash-shop-card:only-child .dash-shop-name {
     font-size: 22px;
   }
   .is-few > .dash-shop-card:only-child .dash-shop-pending {
@@ -366,7 +366,7 @@
   }
 }
 #dashboard-quick-shops-card,
-#bill-list {
+:is(#bill-list, #eb-list) {
   scroll-margin-top: 20px;
 }
 .dash-pager {
@@ -560,7 +560,7 @@
     font-size: 13px;
   }
   #tab-overview .dash-title,
-  :is(#tab-overview, #bill-list) .shop-overview-header h2 {
+  :is(#tab-overview, :is(#bill-list, #eb-list)) .shop-overview-header h2 {
     font-size: 17px;
   }
   .dash-sub {
@@ -575,7 +575,7 @@
     padding: 14px 15px 12px;
     border-radius: 15px;
   }
-  :is(#tab-overview, #bill-list) .dash-shop-name {
+  :is(#tab-overview, :is(#bill-list, #eb-list)) .dash-shop-name {
     font-size: 15.5px;
   }
   .dash-shop-no {
@@ -604,7 +604,7 @@
     min-height: 150px;
     padding: 16px 20px;
   }
-  :is(#tab-overview, #bill-list) .is-few > .dash-shop-card:only-child .dash-shop-name {
+  :is(#tab-overview, :is(#bill-list, #eb-list)) .is-few > .dash-shop-card:only-child .dash-shop-name {
     font-size: 18px;
   }
   .is-few > .dash-shop-card:only-child .dash-shop-pending {
@@ -1081,7 +1081,7 @@
 }
 
 /* Bill cards */
-#bill-list {
+:is(#bill-list, #eb-list) {
   margin-top: 18px;
 }
 .bill-card-tags {
@@ -1147,7 +1147,7 @@
 .is-flagged .dash-shop-top {
   background: radial-gradient(120% 130% at 0 0, #ffc9a8 0, transparent 60%), radial-gradient(110% 120% at 100% 100%, #ffc2b8 0, transparent 62%), #ffe6d6;
 }
-#bill-list .is-flagged :is(.dash-shop-name, .dash-shop-pending) {
+:is(#bill-list, #eb-list) .is-flagged :is(.dash-shop-name, .dash-shop-pending) {
   color: #5e2410;
 }
 .is-flagged :is(.dash-shop-no, .dash-shop-top .dash-label, .bill-advance, .bill-flag-foot) {
@@ -1247,486 +1247,6 @@
   }
   .bill-mail-all {
     flex: 1 1 100%;
-  }
-}
-
-/* ---------- Bill window (opens from a shop card in Monthly Bills) ---------- */
-#shop-billing-modal .sdb-modal-shell {
-  width: calc(100vw - 48px);
-  max-width: 1112px;
-}
-#shop-billing-modal .sdb-editor-modal-card {
-  display: grid;
-  gap: 16px;
-  max-width: none;
-  min-width: 0;
-  padding: 22px 24px 24px;
-  border: 0;
-  border-radius: 28px;
-  color: var(--cft-ink);
-  box-shadow: 0 50px 110px -30px rgba(43, 34, 96, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.6);
-}
-#shop-billing-modal .alert-banner {
-  margin: 0;
-}
-.bw-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 14px;
-}
-.bw-mono {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 13px;
-  background: rgba(255, 255, 255, 0.8);
-  color: var(--cft-accent);
-  font-size: 14px;
-  font-weight: 700;
-}
-.bw-name {
-  flex: 1 1 200px;
-  min-width: 0;
-}
-.bw-name h3 {
-  margin: 0;
-  color: var(--cft-ink);
-  font-size: 18.5px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
-  overflow-wrap: anywhere;
-}
-.bw-where {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin-top: 3px;
-  color: var(--cft-label);
-  font-size: 12px;
-  font-weight: 600;
-}
-.bw-where span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.bw-where svg {
-  flex: none;
-  width: 13px;
-  height: 13px;
-  color: var(--cft-accent);
-}
-.bw-dates {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--cft-label);
-  font-size: 13px;
-  font-weight: 600;
-}
-.bw-dates.hidden {
-  display: none;
-}
-.bw-dates input[type="date"] {
-  width: 124px;
-  height: 33px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 11px;
-  background: rgba(255, 255, 255, 0.55);
-  color: var(--cft-ink);
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-  box-shadow: none;
-  font-size: 12px;
-}
-.is-editing .bw-dates input[type="date"] {
-  background: #fff;
-  box-shadow: inset 0 0 0 1.5px #b9aeea;
-}
-.bw-seg {
-  display: flex;
-  padding: 3px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.5);
-}
-.bw-seg .sdb-mode-seg-btn {
-  padding: 6px 13px;
-  border: 0;
-  border-radius: 10px;
-  background: none;
-  color: var(--cft-label);
-  font-size: 12px;
-  font-weight: 600;
-}
-.bw-seg .sdb-mode-seg-btn.active {
-  background: #fff;
-  color: var(--cft-accent);
-  box-shadow: 0 4px 12px -5px rgba(74, 58, 176, 0.45);
-}
-.bw-cols {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.bw-cols.hidden {
-  display: none;
-}
-.bw-side {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  padding: 10px 12px 4px;
-  border-radius: 18px;
-}
-.bw-side--bill {
-  background: none;
-}
-.bw-right {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
-.bw-side--paid {
-  flex: 1;
-  background: none;
-}
-.bw-side--paid .bw-title {
-  margin-bottom: 8px;
-}
-.bw-side--previous {
-  background: #fff1e6;
-  margin: 0 12px 4px;
-  padding: 4px 10px;
-  border-radius: 13px;
-}
-.bw-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 2px 10px;
-}
-.bw-title h4 {
-  margin: 0;
-  color: var(--cft-ink);
-  font-size: 13.5px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-.bw-title span {
-  color: var(--cft-label);
-  font-size: 11.5px;
-  font-weight: 500;
-}
-.bw-base {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 7px;
-  margin: 8px 0 3px;
-}
-.bw-base > * {
-  display: grid;
-  align-content: start;
-  gap: 2px;
-  min-width: 0;
-  padding: 6px 9px;
-  border-radius: 11px;
-  background: #f7f5fd;
-  color: var(--cft-label);
-  font-size: 11px;
-  font-weight: 600;
-}
-.bw-row {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 0;
-  min-height: 35px;
-}
-.bw-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  background: #f1edfb;
-  color: var(--cft-accent);
-}
-.bw-side--paid .bw-icon,
-.bw-side--paid .bw-sum b {
-  color: var(--cft-paid);
-}
-.bw-side--paid .bw-icon,
-.bw-side--paid .bw-sum {
-  background: #e6f6ee;
-}
-.bw-side--previous .bw-icon {
-  background: rgba(255, 255, 255, 0.85);
-  color: #b4530f;
-}
-.bw-icon svg {
-  width: 13.5px;
-  height: 13.5px;
-}
-.bw-text {
-  flex: 1;
-  min-width: 0;
-  color: var(--cft-ink);
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.3;
-}
-.bw-amt {
-  color: var(--cft-ink);
-  font-size: 13px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.bw-base .bw-amt {
-  font-size: 12.5px;
-}
-.bw-input {
-  display: none;
-  align-items: center;
-  width: 108px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 9px;
-  background: #fff;
-  box-shadow: inset 0 0 0 1.5px #b9aeea;
-  color: var(--cft-label);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-.bw-base .bw-input {
-  width: 100%;
-  height: 24px;
-  padding: 0 7px;
-}
-.is-editing .bw-input {
-  display: flex;
-}
-.is-editing .bw-input + .bw-amt {
-  display: none;
-}
-.bw-input:focus-within {
-  box-shadow: inset 0 0 0 2px var(--cft-accent), 0 0 0 3px rgba(74, 58, 176, 0.16);
-}
-.bw-input input {
-  flex: 1;
-  width: 100%;
-  min-width: 0;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  outline: 0;
-  background: none;
-  box-shadow: none;
-  color: var(--cft-ink);
-  font: inherit;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  appearance: textfield;
-  -moz-appearance: textfield;
-}
-.bw-input input.inline-input-error,
-.bw-input input.inline-input-missing {
-  border: 0;
-  background: none !important;
-  box-shadow: none;
-}
-.bw-input input:focus {
-  outline: 0;
-  box-shadow: none;
-}
-.bw-input input::-webkit-inner-spin-button,
-.bw-input input::-webkit-outer-spin-button {
-  margin: 0;
-  -webkit-appearance: none;
-}
-.bw-row.sdb-mini-card--error {
-  border: 0;
-  background: none;
-  box-shadow: none;
-}
-.sdb-mini-card--error .bw-input {
-  box-shadow: inset 0 0 0 2px #d93651;
-}
-.bw-side .sdb-field-error {
-  margin: 0 0 5px 35px;
-  color: #b3203a;
-  font-size: 11.5px;
-}
-.bw-sum {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: auto;
-  padding: 8px 12px;
-  border-radius: 12px;
-  background: #f4f1fd;
-  color: var(--cft-ink);
-  font-size: 12.5px;
-  font-weight: 700;
-}
-.bw-sum b {
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
-  white-space: nowrap;
-}
-.bw-calc {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 14px;
-  padding: 0 2px;
-}
-.bw-calc div {
-  display: grid;
-  gap: 2px;
-  color: var(--cft-label);
-  font-size: 11.5px;
-  font-weight: 600;
-  padding: 7px 12px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.62);
-}
-.bw-calc b {
-  color: var(--cft-ink);
-  font-size: 14px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-}
-.bw-calc i {
-  color: #7568b3;
-  font-size: 16px;
-  font-style: normal;
-  font-weight: 600;
-}
-.bw-calc.hidden {
-  display: none;
-}
-.bw-calc .bw-balance {
-  margin-right: auto;
-  padding: 0;
-  background: none;
-}
-.bw-calc .bw-balance b {
-  font-size: 31px;
-  letter-spacing: -0.03em;
-}
-#shop-billing-modal .sdb-dock-btn {
-  width: 46px;
-  height: 46px;
-  border: 0;
-  box-shadow: 0 10px 24px -10px rgba(43, 34, 96, 0.5);
-  color: var(--cft-ink);
-}
-#shop-billing-modal .sdb-dock-btn--save-active {
-  background: var(--cft-accent);
-  color: #fff;
-}
-@media (max-width: 860px) {
-  .bw-cols {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .bw-side .bw-sum {
-    margin-top: 8px;
-  }
-}
-@media (max-width: 768px) {
-  #shop-billing-modal .sdb-modal-shell {
-    width: calc(100vw - 32px);
-  }
-  #shop-billing-modal .sdb-editor-modal-card {
-    padding: 18px 14px 88px;
-    border-radius: 24px;
-  }
-  #shop-billing-modal .sdb-floating-dock {
-    z-index: 1002;
-  }
-  .bw-side {
-    padding: 12px 4px 4px;
-  }
-  .bw-side--previous {
-    margin-inline: 0;
-    padding: 4px 10px;
-  }
-  .bw-seg,
-  .bw-dates {
-    flex: 1 1 100%;
-  }
-  .bw-seg .sdb-mode-seg-btn,
-  .bw-dates input[type="date"] {
-    flex: 1;
-    min-width: 0;
-  }
-  .bw-calc {
-    display: grid;
-    gap: 6px;
-    padding: 0;
-  }
-  .bw-calc i {
-    display: none;
-  }
-  .bw-calc div {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 10px;
-    font-size: 13px;
-  }
-  .bw-calc .bw-balance b {
-    font-size: 26px;
-  }
-  .bw-base {
-    gap: 6px;
-  }
-  .bw-base > * {
-    padding: 8px;
-  }
-  .bw-base .bw-amt {
-    font-size: 12.5px;
-  }
-}
-
-/* Coloured top part: shop, switch, and the balance with its calculation */
-.bw-hero {
-  display: grid;
-  gap: 14px;
-  padding: 14px 16px 15px;
-  border-radius: 20px;
-  background: var(--cft-gradient);
-}
-@media (min-width: 861px) {
-  #shop-billing-modal .sdb-modal-shell {
-    width: auto;
-  }
-  #shop-billing-modal .sdb-editor-modal-card {
-    width: 800px;
-    gap: 6px;
-    padding: 14px;
-  }
-  /* The same message is shown right under the field. */
-  #shop-billing-modal #billing-validation-banner {
-    display: none;
-  }
-  #shop-billing-modal .sdb-dock-btn {
-    width: 40px;
-    height: 40px;
   }
 }
 
@@ -1930,19 +1450,6 @@
   }
 }
 
-/* Mail in the bill window: it opens the window with the Send button */
-#shop-billing-modal .sdb-dock-btn--mail {
-  --mail-icon: 100%;
-  background: linear-gradient(145deg, #8a78f2, #4a3ab0);
-}
-#shop-billing-modal .sdb-dock-btn--mail .mail-btn-icon {
-  position: relative;
-  left: 0;
-}
-#shop-billing-modal .sdb-dock-btn--mail .mail-btn-icon svg {
-  width: 52%;
-  height: 52%;
-}
 .apple-send-mail-card > .mail-btn-icon {
   --mail-icon: 48px;
   position: relative;

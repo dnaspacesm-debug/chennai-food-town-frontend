@@ -31,6 +31,7 @@
     selectedShopIds: new Set(),
     bills: [],
     mailMode: false,
+    isDeletingBills: false,
     selectedMailShopIds: new Set(),
     mailSending: false,
     warningMailStatus: new Map(),
@@ -97,7 +98,6 @@
     "collect-grid",
     "money-rows",
     "money-people",
-    "col-dues-tbody",
     "approval-list",
     "approval-person",
     "enquiry-shops",
@@ -453,7 +453,7 @@
     }
   }
 
-  function hideGlobalLoader() {
+  function hideGlobalLoader(isAtOnce = false) {
     globalLoaderCount = Math.max(0, globalLoaderCount - 1);
     if (globalLoaderCount > 0) return;
 
@@ -465,6 +465,12 @@
     if (!globalLoaderIsVisible) return;
 
     const elapsed = Date.now() - globalLoaderShownAt;
+    if (isAtOnce) {
+      clearTimeout(globalLoaderHideTimer);
+      globalLoaderHideTimer = null;
+      _applyGlobalLoaderVisible(false);
+      return;
+    }
     const remaining = Math.max(LOADER_SETTLE_MS, LOADER_MIN_VISIBLE_MS - elapsed);
     if (!globalLoaderHideTimer) {
       globalLoaderHideTimer = setTimeout(() => {
@@ -913,17 +919,12 @@
     const billingMonthTitle = document.getElementById("billing-month-title");
     if (billingMonthTitle) billingMonthTitle.textContent = formatMonthFull(state.billingMonth);
     const ebHeaderMonthEl = document.getElementById("eb-header-month-label");
-    const ebPillLabelEl = document.getElementById("eb-month-pill-label");
     if (state.billingMonth && /^\d{4}-\d{2}$/.test(state.billingMonth)) {
       const [yStr, mStr] = state.billingMonth.split("-");
       const mIdx = parseInt(mStr, 10) - 1;
       const fullMonths = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-      const shortMonths = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
       if (ebHeaderMonthEl && mIdx >= 0 && mIdx < 12) {
         ebHeaderMonthEl.textContent = `${fullMonths[mIdx]} ${yStr}`;
-      }
-      if (ebPillLabelEl && mIdx >= 0 && mIdx < 12) {
-        ebPillLabelEl.textContent = `${shortMonths[mIdx]} ${yStr}`;
       }
       document.getElementById("eb-meter-editor-title").textContent = formatMonthFull(state.billingMonth);
     }
@@ -1041,8 +1042,8 @@
         if (mainShell) {
           mainShell.classList.remove("sidebar-mobile-open");
           // Monthly Bills has the look of the Dashboard.
-          mainShell.classList.toggle("is-dashboard", ["overview", "billing"].includes(target));
-          mainShell.classList.toggle("is-billing", target === "billing");
+          mainShell.classList.toggle("is-dashboard", ["overview", "billing", "eb", "collections"].includes(target));
+          mainShell.classList.toggle("is-billing", ["billing", "eb", "collections"].includes(target));
           mainShell.classList.toggle("is-shops", target === "shops");
           mainShell.classList.toggle("is-enquiries", ["enquiries", "shop-history"].includes(target));
           mainShell.classList.toggle("is-access", target === "access");
@@ -2336,12 +2337,12 @@
   }
 
   // Round arrow buttons with the page number between them, used on Settlement and on the Dashboard.
-  function renderRoundPager(prefix, page, perPage, total) {
+  function renderRoundPager(prefix, page, perPage, total, nouns = "shops") {
     const pageCount = Math.ceil(total / perPage);
     document.getElementById(prefix).classList.toggle("hidden", pageCount <= 1);
     const first = (page - 1) * perPage + 1;
     const last = Math.min(total, page * perPage);
-    document.getElementById(`${prefix}-text`).textContent = `${first === last ? last : `${first} to ${last}`} of ${total} shops`;
+    document.getElementById(`${prefix}-text`).textContent = `${first === last ? last : `${first} to ${last}`} of ${total} ${nouns}`;
     const button = (target, label, path) =>
       `<button type="button" data-shop-page="${target}" aria-label="${label}"${target < 1 || target > pageCount ? " disabled" : ""}>${enquiryIcon(`<path d="${path}"/>`)}</button>`;
     document.getElementById(`${prefix}-nav`).innerHTML =
@@ -9012,7 +9013,7 @@
   function renderEbCard({ rec, shopInfo }, mostUnits) {
     const meters = rec.meters || [];
     const units = Number(rec.total_units || 0);
-    const isOpen = !meters.some((m) => Number(m.current_reading) > 0);
+    const isOpen = !hasEbReading(rec);
     const shopNum =
       shopInfo.sortKey < 999999 ? `Shop ${shopInfo.sortKey}` : shopInfo.label || "Shop";
     const filled =
@@ -9060,11 +9061,34 @@
     return `<button type="button" class="eb-prev-use" data-eb-closing="${closing}">Use ${formatEbNumber(closing)}</button>`;
   }
 
+  const hasEbReading = (rec) => (rec.meters || []).some((m) => Number(m.current_reading) > 0);
+
+  function renderEbMonth() {
+    const records = state.allEbRecords || [];
+    const open = records.filter((rec) => !hasEbReading(rec)).length;
+    const units = records.reduce((sum, rec) => sum + Number(rec.total_units || 0), 0);
+    const charges = records.reduce((sum, rec) => sum + Number(rec.total_eb_charges || 0), 0);
+    document.getElementById("eb-month-count").textContent =
+      records.length === 0
+        ? "No shops registered yet"
+        : open === 0
+          ? "Every shop has a reading"
+          : `${records.length - open} of ${records.length} shops have a reading`;
+    document.getElementById("eb-month-charges").innerHTML = dashMoney(charges);
+    document.getElementById("eb-month-rate").textContent =
+      units > 0 ? `${formatCurrency(charges / units)} for one unit` : "";
+    document.getElementById("eb-month-units").textContent = formatEbNumber(units);
+    document.getElementById("eb-month-open").textContent =
+      open === 0 ? "" : `${open} ${open === 1 ? "shop has" : "shops have"} no reading yet`;
+  }
+
   function renderAllEbSummaryTable() {
     const grid = document.getElementById("eb-cards-grid");
     if (!grid) return;
+    renderEbMonth();
+    document.getElementById("eb-list-count").textContent = "";
 
-    renderShopPager("eb-pager", 1, 0);
+    renderRoundPager("eb-pager", 1, SHOPS_PER_PAGE, 0);
 
     if (!state.allEbRecords || state.allEbRecords.length === 0) {
       grid.classList.remove("is-list");
@@ -9073,14 +9097,14 @@
     }
 
     const searchQ = (state.ebSearchQuery || "").trim().toLowerCase();
-    const ebFilter = state.ebFilterMode || "all";
+    const ebFilter = state.ebFilter || [];
+    const ebSort = state.ebSort || "";
 
     const sortedRecords = [...state.allEbRecords]
       .map((rec) => ({ rec, shopInfo: getEbShopNumberInfo(rec) }))
       .filter(({ rec, shopInfo }) => {
         const units = Number(rec.total_units || 0);
-        if (ebFilter === "consumed" && units <= 0) return false;
-        if (ebFilter === "zero" && units > 0) return false;
+        if (ebFilter.length && !ebFilter.includes(units > 0 ? "consumed" : "zero")) return false;
         if (searchQ) {
           const hay = `${rec.shop_name || ""} ${shopInfo.label} ${shopInfo.sortKey}`.toLowerCase();
           if (!hay.includes(searchQ)) return false;
@@ -9088,28 +9112,34 @@
         return true;
       })
       .sort((a, b) => {
+        // Sorted by units, a shop without a reading always comes last.
+        const byReading = ebSort ? hasEbReading(b.rec) - hasEbReading(a.rec) : 0;
+        if (byReading) return byReading;
+        const byUnits = Number(a.rec.total_units || 0) - Number(b.rec.total_units || 0);
+        if (ebSort && byUnits) return ebSort === "asc" ? byUnits : -byUnits;
         if (a.shopInfo.sortKey !== b.shopInfo.sortKey) {
           return a.shopInfo.sortKey - b.shopInfo.sortKey;
         }
         return String(a.rec.shop_name || "").localeCompare(String(b.rec.shop_name || ""));
       });
 
+    if (sortedRecords.length < state.allEbRecords.length) {
+      document.getElementById("eb-list-count").textContent = `${sortedRecords.length} of ${state.allEbRecords.length} shops`;
+    }
     if (sortedRecords.length === 0) {
       grid.classList.remove("is-list");
-      grid.innerHTML = `<div class="shop-overview-empty">No matching shops for ${escapeHtml(state.billingMonth)}.</div>`;
+      grid.innerHTML = `<div class="shop-overview-empty">No matching shops for ${escapeHtml(formatMonthFull(state.billingMonth))}.</div>`;
       return;
     }
 
-    state.visibleEbCards = sortedRecords;
-
     // Search and filter cover every shop first; only their result is split into pages.
-    const pageKey = [state.billingMonth, searchQ, ebFilter].join("|");
+    const pageKey = [state.billingMonth, searchQ, ebFilter, ebSort].join("|");
     if (state.ebPageKey !== pageKey) {
       state.ebPageKey = pageKey;
       state.ebPage = 1;
     }
     state.ebPage = Math.max(1, Math.min(state.ebPage, Math.ceil(sortedRecords.length / SHOPS_PER_PAGE)));
-    renderShopPager("eb-pager", state.ebPage, sortedRecords.length);
+    renderRoundPager("eb-pager", state.ebPage, SHOPS_PER_PAGE, sortedRecords.length);
 
     // A full dial is the shop that used the most units this month.
     const mostUnits = Math.max(0, ...state.allEbRecords.map((rec) => Number(rec.total_units || 0)));
@@ -9158,7 +9188,7 @@
       const units = Math.max(0, curr - prev);
       const amount = Math.round(units * rate * 100) / 100;
 
-      row.querySelector(".eb-units-cell").textContent = units.toFixed(2);
+      row.querySelector(".eb-units-cell").innerHTML = `<strong>${units.toFixed(2)}</strong>`;
       row.querySelector(".eb-amount-cell").innerHTML = `<strong>${formatCurrency(
         amount
       )}</strong>`;
@@ -9167,8 +9197,7 @@
       totalCharges += amount;
     });
 
-    document.getElementById("eb-total-units").textContent =
-      `${totalUnits.toFixed(2)} Units`;
+    document.getElementById("eb-total-units").textContent = formatEbNumber(totalUnits);
     document.getElementById("eb-total-charges").textContent =
       formatCurrency(totalCharges);
   }
@@ -9459,7 +9488,7 @@
     }
 
     if (rec && rec.eb_active === false) {
-      document.getElementById("eb-total-units").textContent = "0.00 Units";
+      document.getElementById("eb-total-units").textContent = "0";
       document.getElementById("eb-total-charges").textContent = "₹0.00";
       preText.textContent = `EB billing for ${rec.shop_name} starts from ${rec.agreement_start_month || "-"
         }. No EB charges apply for ${rec.billing_month}.`;
@@ -9481,15 +9510,13 @@
     if (dateWiseBtn) dateWiseBtn.disabled = !canWriteEb;
 
     if (!rec || !rec.meters || rec.meters.length === 0) {
-      document.getElementById("eb-total-units").textContent = "0.00 Units";
+      document.getElementById("eb-total-units").textContent = "0";
       document.getElementById("eb-total-charges").textContent = "₹0.00";
       tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">Select a shop to view or enter EB readings.</td></tr>`;
       return;
     }
 
-    document.getElementById("eb-total-units").textContent = `${Number(
-      rec.total_units || 0
-    ).toFixed(2)} Units`;
+    document.getElementById("eb-total-units").textContent = formatEbNumber(rec.total_units);
     document.getElementById("eb-total-charges").textContent = formatCurrency(
       rec.total_eb_charges
     );
@@ -9739,86 +9766,16 @@
       state.ebPage = page;
       renderAllEbSummaryTable();
     });
-    const ebPrevBtn = document.getElementById("btn-eb-prev-month");
-    const ebNextBtn = document.getElementById("btn-eb-next-month");
     const ebSearchEl = document.getElementById("eb-search-input");
-    const ebFilterBtn = document.getElementById("btn-eb-filter-toggle");
-    const ebFilterPop = document.getElementById("eb-filter-popover");
-    const ebExportBtn = document.getElementById("btn-eb-export-csv");
-
-    if (ebPrevBtn) {
-      ebPrevBtn.addEventListener("click", () => setBillingMonth(shiftYearMonth(state.billingMonth, -1)));
-    }
-    if (ebNextBtn) {
-      ebNextBtn.addEventListener("click", () => setBillingMonth(shiftYearMonth(state.billingMonth, 1)));
-    }
-    if (ebSearchEl) {
-      ebSearchEl.addEventListener("input", () => {
-        state.ebSearchQuery = ebSearchEl.value || "";
-        renderAllEbSummaryTable();
-      });
-    }
-    if (ebFilterBtn && ebFilterPop) {
-      ebFilterBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const isHidden = ebFilterPop.classList.toggle("hidden");
-        ebFilterBtn.setAttribute("aria-expanded", isHidden ? "false" : "true");
-      });
-      ebFilterPop.querySelectorAll(".eb-filter-opt").forEach((opt) => {
-        opt.addEventListener("click", () => {
-          state.ebFilterMode = opt.dataset.ebFilter || "all";
-          ebFilterPop.querySelectorAll(".eb-filter-opt").forEach((o) => o.classList.toggle("active", o === opt));
-          const lbl = document.getElementById("eb-filter-btn-label");
-          if (lbl) lbl.textContent = state.ebFilterMode === "all" ? "Filter" : opt.textContent.split(" ")[0];
-          ebFilterPop.classList.add("hidden");
-          ebFilterBtn.setAttribute("aria-expanded", "false");
-          renderAllEbSummaryTable();
-        });
-      });
-      document.addEventListener("click", (e) => {
-        if (!e.target.closest(".eb-filter-wrap")) {
-          ebFilterPop.classList.add("hidden");
-          ebFilterBtn.setAttribute("aria-expanded", "false");
-        }
-      });
-    }
-    if (ebExportBtn) {
-      ebExportBtn.addEventListener("click", () => {
-        const rows = state.visibleEbCards || [];
-        if (rows.length === 0) {
-          showToast("No EB records to export.", "error");
-          return;
-        }
-        const csvLines = [
-          ["Shop No", "Shop Name", "Month", "Current Month Units", "Unit Rate (INR)", "Month EB Rate (INR)"].join(","),
-          ...rows.map(({ rec, shopInfo }) => {
-            const meters = rec.meters || [];
-            const unitRate = meters.length > 0 && meters[0].unit_rate !== undefined ? Number(meters[0].unit_rate) : 14.5;
-            const units = Number(rec.total_units || 0);
-            const totalEb = Number(rec.total_eb_charges ?? Math.round(units * unitRate * 100) / 100);
-            const numLabel = shopInfo.sortKey < 999999 ? `Shop ${String(shopInfo.sortKey).padStart(2, "0")}` : shopInfo.label;
-            return [
-              `"${String(numLabel).replace(/"/g, '""')}"`,
-              `"${String(rec.shop_name || "").replace(/"/g, '""')}"`,
-              state.billingMonth,
-              units.toFixed(2),
-              unitRate.toFixed(2),
-              totalEb.toFixed(2),
-            ].join(",");
-          }),
-        ];
-        const blob = new Blob([csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `electricity_billing_${state.billingMonth}.csv`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-        showToast("Exported Electricity Billing CSV.");
-      });
-    }
+    ebSearchEl.addEventListener("input", () => {
+      state.ebSearchQuery = ebSearchEl.value || "";
+      renderAllEbSummaryTable();
+    });
+    initShopFilter("eb-filter", (picked, sort) => {
+      state.ebFilter = picked;
+      state.ebSort = sort;
+      renderAllEbSummaryTable();
+    });
 
     const dateWiseBtn = document.getElementById("btn-date-wise-eb");
     if (dateWiseBtn) {
@@ -10356,6 +10313,13 @@
 
     document.getElementById("mail-type-toggle").disabled = state.mailSending;
     document.getElementById("btn-cancel-send-mail").disabled = state.mailSending;
+    document.getElementById("btn-delete-bills").disabled = state.bills.length === 0;
+    const deleteBtn = document.getElementById("btn-delete-selected-bills");
+    const deleteWord = `Delete ${selected.size || ""} ${selected.size === 1 ? "bill" : "bills"}`.replace("  ", " ");
+    deleteBtn.disabled = selected.size === 0;
+    deleteBtn.setAttribute("aria-label", deleteWord);
+    deleteBtn.querySelector(".open-btn-word > span").textContent = deleteWord;
+    deleteBtn.querySelector("em").textContent = selected.size || "";
     if (state.mailSending) return;
     const sendBtn = document.getElementById("btn-send-selected-mails");
     sendBtn.disabled = selected.size === 0;
@@ -10414,7 +10378,7 @@
     // A flagged shop has a red name and a mail button for the warning mail, nothing else.
     const nameHtml = `<strong class="bill-name"${isFlagged ? ` title="${escapeHtml(flagReason(bill))}"` : ""}><span${isFlagged ? ' class="is-flagged-name"' : ""}>${name}</span>${isFlagged ? '<span class="dash-hide">, flagged</span>' : ""}${maintDot}</strong>`;
     const email = (shopById.get(bill.shop_id)?.email_id || "").trim();
-    const emailLine = state.mailMode
+    const emailLine = state.mailMode && !state.isDeletingBills
       ? `<small class="bill-email">${email ? escapeHtml(email) : "No email saved"}</small>`
       : "";
     const mailStatus = state.warningMailStatus.get(bill.shop_id) || "";
@@ -10426,7 +10390,7 @@
     const tickHtml = state.mailMode
       ? `<span class="bill-tick" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4.5 4.5L19 7"/></svg></span>`
       : "";
-    const attrs = `data-shop-id="${escapeHtml(bill.shop_id)}" data-card="${escapeHtml(bill.shop_id)}" tabindex="0" role="button" aria-label="${state.mailMode ? `Select ${name} for mail` : `Edit monthly bill for ${name}`}${isFlagged ? ", flagged" : ""}"${state.mailMode ? ` aria-pressed="${isSelected}"` : ""}`;
+    const attrs = `data-shop-id="${escapeHtml(bill.shop_id)}" data-card="${escapeHtml(bill.shop_id)}" tabindex="0" role="button" aria-label="${state.mailMode ? `Select ${name} ${state.isDeletingBills ? "to delete the bill" : "for mail"}` : `Edit monthly bill for ${name}`}${isFlagged ? ", flagged" : ""}"${state.mailMode ? ` aria-pressed="${isSelected}"` : ""}`;
     const mark = isSelected ? " is-selected" : "";
     const isCredit = card.balance < -0.01;
     const pendingHtml = `<b class="dash-money" ${card.count("pending")}>${dashMoney(Math.abs(card.balance))}</b>`;
@@ -10787,27 +10751,37 @@
   }
 
   // Bill window: amounts shown while not editing, and the calculation row at the bottom.
-  function renderBillWindowTexts({ billedDays, revPct, monthlyTotal, prevOut, totalPaid, totalBalance }) {
+  function renderBillWindowTexts({ billedDays, revPct, revShareAmount, gst18, cashAmount, monthlyTotal, prevOut, totalPaid, totalBalance }) {
     const setText = (id, text) => {
       document.getElementById(id).textContent = text;
     };
+    const setMoney = (id, amount) => {
+      document.getElementById(id).innerHTML = plainMoney(amount);
+    };
     document.querySelectorAll("#sdb-editor-grid [data-amount-of]").forEach((el) => {
       const input = document.getElementById(el.dataset.amountOf);
-      el.textContent = formatCurrency(Number(input.value) || 0);
+      el.innerHTML = plainMoney(Number(input.value) || 0);
     });
     setText("sdb-rev-pct-label", `${Number(revPct.toFixed(2))}%`);
     setText(
       "sdb-rent-title",
       state.billingPeriodMode === "daywise"
         ? `Rent for ${billedDays} ${billedDays === 1 ? "day" : "days"}`
-        : "Rent for the full month"
+        : "Rent"
     );
-    setText("sdb-total-paid", formatCurrency(totalPaid));
-    setText("sdb-calc-bill", formatCurrency(monthlyTotal));
-    setText("sdb-calc-previous", formatCurrency(prevOut));
-    setText("sdb-calc-paid", formatCurrency(totalPaid));
-    setText("sdb-f-balance", formatCurrency(Math.abs(totalBalance)));
-    setText("sdb-balance-label", totalBalance < 0 ? "Extra paid" : "Balance to pay");
+    setMoney("sdb-f-rev-amt", revShareAmount);
+    setMoney("sdb-f-gst18", gst18);
+    setMoney("sdb-f-cash", cashAmount);
+    setMoney("sdb-f-monthly-total", monthlyTotal);
+    setMoney("sdb-total-paid", totalPaid);
+    setMoney("sdb-calc-bill", monthlyTotal);
+    setMoney("sdb-calc-previous", prevOut);
+    setMoney("sdb-calc-paid", totalPaid);
+    // A bill that is paid shows what was paid, not a zero.
+    const isPaid = Math.abs(totalBalance) < 0.01 && totalPaid > 0;
+    setMoney("sdb-f-balance", isPaid ? totalPaid : Math.abs(totalBalance));
+    setText("sdb-balance-label", isPaid ? "Fully paid" : totalBalance < 0 ? "Extra paid" : "Balance to pay");
+    document.getElementById("sdb-calc").classList.toggle("is-paid", isPaid || totalBalance < 0);
   }
 
   // Day-wise bills divide rent, maintenance and EB charges by days. The full-month amounts of
@@ -10914,16 +10888,6 @@
     const totalPaid = round2(ebPaid + accPaid + gstPaid);
     const totalBalance = round2(monthlyTotal + prevOut - totalPaid);
 
-    document.getElementById("sdb-f-rev-amt").textContent =
-      formatCurrency(revShareAmount);
-    document.getElementById("sdb-f-gst18").textContent = formatCurrency(gst18);
-    document.getElementById("sdb-f-cash").textContent =
-      formatCurrency(cashAmount);
-    document.getElementById("sdb-f-monthly-total").textContent =
-      formatCurrency(monthlyTotal);
-    document.getElementById("sdb-f-balance").textContent =
-      formatCurrency(totalBalance);
-
     // Update top KPI cards live
     document.getElementById("sdb-kpi-sales").textContent = formatCurrency(sales);
     document.getElementById("sdb-kpi-billed").textContent =
@@ -10958,7 +10922,7 @@
     gstPaidInput.min = "0";
     gstPaidInput.max = String(Math.max(0, gst18));
 
-    renderBillWindowTexts({ billedDays, revPct, monthlyTotal, prevOut, totalPaid, totalBalance });
+    renderBillWindowTexts({ billedDays, revPct, revShareAmount, gst18, cashAmount, monthlyTotal, prevOut, totalPaid, totalBalance });
 
     const errors = [];
     let firstInvalidEl = null;
@@ -11175,6 +11139,8 @@
       sendMailDockBtn.disabled = !state.activeShopBill;
     }
 
+    document.getElementById("btn-sdb-delete").classList.toggle("hidden", !canEdit || !state.activeShopBill);
+
     const editSaveBtn = document.getElementById("btn-sdb-save-bill");
     if (editSaveBtn) {
       editSaveBtn.classList.toggle("hidden", !canEdit);
@@ -11209,9 +11175,21 @@
     state.selectedBillingShopId = shopId;
 
     const shop = state.shops.find((s) => s.id === shopId);
-    const historyBills = await apiRequest(
-      `${API_BASE}/bills?shop_id=${encodeURIComponent(shopId)}`
-    );
+    // The loader only comes when the bill takes long, and it is gone before the window opens.
+    let isLoaderAsked = false;
+    const slowTimer = setTimeout(() => {
+      isLoaderAsked = true;
+      showGlobalLoader();
+    }, 500);
+    let historyBills;
+    try {
+      historyBills = await apiRequest(`${API_BASE}/bills?shop_id=${encodeURIComponent(shopId)}`, { showLoader: false });
+    } finally {
+      clearTimeout(slowTimer);
+      if (isLoaderAsked) hideGlobalLoader(true);
+    }
+    // Another card was clicked in the meantime.
+    if (state.selectedBillingShopId !== shopId) return;
     state.selectedShopHistoryBills = historyBills;
 
     const activeBill =
@@ -11229,18 +11207,7 @@
 
     const modalTitleEl = document.getElementById("sdb-modal-title");
     if (modalTitleEl) modalTitleEl.textContent = shopName;
-    const modalMonoEl = document.getElementById("sdb-modal-monogram");
-    if (modalMonoEl) {
-      modalMonoEl.textContent = getShopMonogram(shopName);
-    }
-    const modalMetaEl = document.getElementById("sdb-modal-meta");
-    if (modalMetaEl) {
-      const icon = (paths) =>
-        `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
-      modalMetaEl.innerHTML =
-        `<span>${icon('<path d="M4 10v10h16V10"/><path d="M2.5 9 5 4h14l2.5 5a3 3 0 0 1-4.8 1.2 3 3 0 0 1-4.7 0 3 3 0 0 1-4.7 0A3 3 0 0 1 2.5 9z"/><path d="M10 20v-5h4v5"/>')}${escapeHtml(shopNums)}</span>` +
-        `<span>${icon('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>')}${escapeHtml(formatMonthFull(state.billingMonth))}</span>`;
-    }
+    document.getElementById("sdb-modal-meta").textContent = `${shopNums}, ${formatMonthFull(state.billingMonth)}`;
 
     const noBillCard = document.getElementById("sdb-no-bill-card");
     const editorGrid = document.getElementById("sdb-editor-grid");
@@ -11517,9 +11484,16 @@
 
   let _ignoringMailPopstate = false;
 
-  function enterBulkMailMode() {
+  // The same row of buttons is used to choose bills for a mail and to choose bills to delete.
+  function enterBulkMailMode(isDeleting = false) {
     state.mailMode = true;
-    getMailReady();
+    state.isDeletingBills = isDeleting;
+    if (!isDeleting) getMailReady();
+    ["mail-type", "btn-send-selected-mails"].forEach((id) =>
+      document.getElementById(id).classList.toggle("hidden", isDeleting)
+    );
+    document.getElementById("btn-delete-selected-bills").classList.toggle("hidden", !isDeleting);
+    document.getElementById("select-all-label").textContent = isDeleting ? "Select all bills" : "Select all shops";
     document.getElementById("send-mail-result-banner").classList.add("hidden");
     const toolbar = document.getElementById("send-mail-toolbar");
     if (toolbar) toolbar.classList.remove("hidden");
@@ -11556,6 +11530,75 @@
       _ignoringMailPopstate = true;
       window.history.back();
     }
+  }
+
+  // --- Deleting bills ---
+  const DELETE_ROWS_SHOWN = 4;
+  let billsToDelete = [];
+
+  function askToDeleteBills(bills) {
+    if (bills.length === 0) return;
+    billsToDelete = bills;
+    const isOne = bills.length === 1;
+    const title = isOne ? "Delete this bill?" : `Delete ${bills.length} bills?`;
+    const collected = round2(bills.reduce((sum, bill) => sum + getBillPaidAmount(bill), 0));
+    const shown = bills.length > DELETE_ROWS_SHOWN + 1 ? bills.slice(0, DELETE_ROWS_SHOWN) : bills;
+    const rows = shown.map((bill) => {
+      const paid = getBillPaidAmount(bill);
+      return `<li><span><b>${escapeHtml(bill.shop_name)}</b><small>${escapeHtml((bill.shop_numbers || []).join(", "))}</small></span>
+        <span><b>${plainMoney(bill.monthly_total)}</b><small>${paid > 0.004 ? `${plainMoney(paid)} collected` : "Nothing collected"}</small></span></li>`;
+    });
+    if (shown.length < bills.length) {
+      const rest = bills.slice(shown.length);
+      rows.push(`<li><span>and ${rest.length} more bills</span><span><b>${plainMoney(rest.reduce((sum, bill) => sum + Number(bill.monthly_total || 0), 0))}</b></span></li>`);
+    }
+    document.getElementById("bill-delete-title").textContent = title;
+    document.getElementById("bill-delete-month").textContent = formatMonthFull(bills[0].billing_month);
+    document.getElementById("bill-delete-list").innerHTML = rows.join("");
+    document.getElementById("bill-delete-note").innerHTML =
+      collected > 0.004
+        ? `<b>${plainMoney(collected)} is already collected on ${isOne ? "this bill" : "these bills"}.</b> The money is not deleted. Generate bills makes ${isOne ? "the bill" : "the bills"} again and counts it.`
+        : `Generate bills makes ${isOne ? "the bill" : "the bills"} again.`;
+    document.getElementById("bill-delete-hint").textContent = `Sales and changes typed into ${isOne ? "the bill" : "the bills"} are not kept. ${UNDO_HINT}`;
+    const okBtn = document.getElementById("btn-bill-delete-ok");
+    const word = isOne ? "Delete bill" : `Delete ${bills.length} bills`;
+    okBtn.querySelector(".open-btn-word > span").textContent = word;
+    okBtn.setAttribute("aria-label", word);
+    openModal("bill-delete-modal");
+  }
+
+  function deleteBills(bills) {
+    const ids = bills.map((bill) => bill.id);
+    const { branch } = state;
+    const isWindowOpen = !document.getElementById("shop-billing-modal").classList.contains("hidden");
+    const cards = bills.map((bill) => document.querySelector(`#billing-cards-grid [data-card="${CSS.escape(bill.shop_id)}"]`));
+    return deleteWithUndo({
+      label: bills.length === 1 ? `Bill of ${bills[0].shop_name}` : `${bills.length} bills`,
+      sources: isWindowOpen ? [document.querySelector("#shop-billing-modal .sdb-editor-modal-card")] : cards.filter(Boolean),
+      hide: { bills: (shown) => shown.filter((bill) => !ids.includes(bill.id)) },
+      render: () => {
+        if (isWindowOpen) forceCloseBillingModal();
+        exitBulkMailMode(false, true);
+        window.cftMotion.moveCards("#billing-cards-grid [data-card]", renderBillingCardsGrid);
+        renderOverview();
+        renderCollectionsPage();
+      },
+      reload: () => loadAllData(false),
+      findBack: () => document.querySelector(`#billing-cards-grid [data-card="${CSS.escape(bills[0].shop_id)}"]`),
+      request: () =>
+        apiRequest(`${API_BASE}/bills/bulk-delete`, {
+          method: "POST",
+          body: JSON.stringify({ bill_ids: ids }),
+          branch,
+          showLoader: false,
+          isPendingDelete: true,
+        }),
+      onDeleted: async (result) => {
+        showToast(result.deleted_count === 1 ? "1 bill deleted" : `${result.deleted_count} bills deleted`);
+        loadAuditLogs("billing", 1);
+        await refreshInBackground();
+      },
+    });
   }
 
   // Invoice / GST dropdown next to the mail buttons
@@ -11624,15 +11667,27 @@
     document
       .getElementById("btn-cancel-send-mail")
       .addEventListener("click", () => {
-        exitBulkMailMode();
+        exitBulkMailMode(false, state.isDeletingBills);
       });
+
+    document.getElementById("btn-delete-bills").addEventListener("click", () => enterBulkMailMode(true));
+    document.getElementById("btn-delete-selected-bills").addEventListener("click", () => {
+      askToDeleteBills(state.bills.filter((bill) => state.selectedMailShopIds.has(bill.shop_id)));
+    });
+    document.getElementById("btn-sdb-delete").addEventListener("click", () => {
+      if (state.activeShopBill) askToDeleteBills([state.activeShopBill]);
+    });
+    document.getElementById("btn-bill-delete-ok").addEventListener("click", () => {
+      closeModal("bill-delete-modal");
+      deleteBills(billsToDelete);
+    });
 
     document.addEventListener("click", (e) => {
       if (!state.mailMode) return;
       const mailExitEl = document.getElementById("bulk-mail-exit-modal");
       if (mailExitEl && !mailExitEl.classList.contains("hidden")) return;
       if (
-        e.target.closest("#bulk-mail-exit-modal") ||
+        e.target.closest("#bulk-mail-exit-modal, #bill-delete-modal") ||
         // The path is used because page buttons are redrawn before this runs.
         e.composedPath().some(
           (el) => el.matches?.("#bill-month, #bill-list .shop-overview-header, #send-mail-toolbar, .view-menu, #billing-pager, #billing-cards-grid [data-card]")
@@ -11742,6 +11797,8 @@
     const genBillsBtn = document.getElementById("btn-generate-bills");
     if (genBillsBtn) {
       genBillsBtn.addEventListener("click", async () => {
+        // A bill that was just deleted has to be gone before it can be made again.
+        await finishPendingDelete();
         const activeShops = (state.shops || []).filter(
           (s) => (s.agreement_status || "Active") === "Active"
         );
@@ -12692,6 +12749,10 @@
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
       if (dismissBillSavePopup() || dismissShopSavedPopup()) return;
+      if (!document.getElementById("bill-delete-modal").classList.contains("hidden")) {
+        closeModal("bill-delete-modal");
+        return;
+      }
       const sicEl = document.getElementById("shop-import-conflict-modal");
       if (sicEl && !sicEl.classList.contains("hidden")) {
         closeModal("shop-import-conflict-modal");
@@ -12952,6 +13013,7 @@
       const topModalOrder = [
         "unsaved-changes-modal",
         "bulk-mail-exit-modal",
+        "bill-delete-modal",
         "single-send-mail-modal",
         "exit-website-modal",
       ];
@@ -13243,7 +13305,7 @@
       if (el) el.classList.toggle("hidden", !canWriteBilling);
     });
     // A missing maintenance amount is written into the bill, so that needs the same permission.
-    ["btn-sdb-save", "btn-sdb-undo", "btn-sdb-redo", "btn-open-maintenance-modal"].forEach((id) => {
+    ["btn-sdb-save", "btn-sdb-undo", "btn-sdb-redo", "btn-open-maintenance-modal", "btn-delete-bills"].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.classList.toggle("hidden", !canEditBills());
     });
@@ -14070,7 +14132,7 @@
       const nb = parseInt(String((b.shop_numbers || [])[0] || "").replace(/\D/g, ""), 10) || 9999;
       return na - nb;
     });
-    sel.innerHTML = `<option value="">-- Select Shop --</option>` + sorted.map((s) => {
+    sel.innerHTML = `<option value="">Choose a shop</option>` + sorted.map((s) => {
       const nums = (s.shop_numbers || []).join(", ") || "-";
       return `<option value="${escapeHtml(s.id)}">${escapeHtml(s.shop_name)} (${escapeHtml(nums)})</option>`;
     }).join("");
@@ -14085,15 +14147,11 @@
     const hint = document.getElementById("col-shop-pending-hint");
     if (!sel || !hint) return;
     const shopId = sel.value;
-    if (!shopId) {
-      hint.textContent = "Select a shop to view pending due";
-      hint.classList.remove("col-pending-hint--due");
-      updateCollectionLiveTotal();
-      return;
-    }
-    const pending = getShopPendingBalance(shopId);
-    hint.textContent = `Current pending due: ${formatCurrency(pending)}`;
-    hint.classList.toggle("col-pending-hint--due", pending > 0.01);
+    const shop = (state.shops || []).find((s) => s.id === shopId);
+    hint.textContent = shop
+      ? `${(shop.shop_numbers || []).join(", ") || "-"}, ${formatMonthFull(state.billingMonth)}`
+      : "Choose a shop to see what is pending";
+    document.getElementById("col-record-form").classList.toggle("has-shop", Boolean(shop));
     updateCollectionLiveTotal();
   }
 
@@ -14246,11 +14304,14 @@
       const isSettled = Boolean(shopId) && h.due <= 0.009;
       if (box) box.classList.toggle("is-settled", isSettled);
       if (hintEl) {
-        hintEl.textContent = isSettled ? "Settled · ₹0.00" : `Due: ${formatCurrency(h.due)}`;
+        const typed = Math.min(h.due, Math.max(0, parseFloat(h.input?.value || "0") || 0));
+        const left = plainMoney(fromPaise(toPaise(h.due) - toPaise(typed)));
+        hintEl.innerHTML = !shopId ? "" : isSettled ? "Nothing pending" : typed > 0 ? `${left} left of ${plainMoney(h.due)}` : `${plainMoney(h.due)} pending`;
+        box.classList.toggle("has-amount", !isSettled && typed > 0);
       }
       if (h.input) {
         if (isSettled) {
-          h.input.value = "0.00";
+          h.input.value = "";
           h.input.disabled = true;
           h.input.setAttribute("aria-disabled", "true");
         } else {
@@ -14269,21 +14330,10 @@
 
     const total = Math.round((values.eb + values.gst + values.maint + values.rs + values.cash + values.prev) * 100) / 100;
     const el = document.getElementById("col-live-total");
-    if (el) el.textContent = formatCurrency(total);
+    if (el) el.innerHTML = plainMoney(total);
     document.getElementById("col-live-total-pill")?.classList.toggle("has-amount", total > 0);
 
-    if (shopId && duesCard && duesBody) {
-      duesBody.innerHTML = headSpecs.map((h) => {
-        const pay = values[h.key];
-        const left = Math.max(0, fromPaise(toPaise(h.due) - toPaise(pay)));
-        return `<tr>
-          <td>${escapeHtml(h.label)}</td>
-          <td class="num">${formatCurrency(h.due)}</td>
-          <td class="num col-dues-deduct">${pay > 0 ? `-${formatCurrency(pay)}` : "₹0.00"}</td>
-          <td class="num">${formatCurrency(left)}</td>
-        </tr>`;
-      }).join("");
-
+    if (duesCard) {
       const pendingDue = Math.max(0, dues.prev);
       const monthlyDue = fromPaise(toPaise(dues.eb) + toPaise(dues.gst) + toPaise(dues.maint) + toPaise(dues.rent) + toPaise(dues.cash));
       const combinedDue = fromPaise(toPaise(pendingDue) + toPaise(monthlyDue));
@@ -14292,19 +14342,16 @@
       const remMonthly = Math.max(0, fromPaise(toPaise(monthlyDue) - toPaise(payingMonthly)));
       const remAfter = fromPaise(toPaise(remPrev) + toPaise(remMonthly));
 
-      if (duesPrevTotalEl) duesPrevTotalEl.textContent = formatCurrency(pendingDue);
-      if (duesMonthlyTotalEl) duesMonthlyTotalEl.textContent = formatCurrency(monthlyDue);
-      if (duesOverallEl) duesOverallEl.textContent = formatCurrency(combinedDue);
+      if (duesPrevTotalEl) duesPrevTotalEl.innerHTML = plainMoney(pendingDue);
+      if (duesMonthlyTotalEl) duesMonthlyTotalEl.innerHTML = plainMoney(monthlyDue);
+      if (duesOverallEl) duesOverallEl.innerHTML = plainMoney(combinedDue);
       if (duesPayingEl) duesPayingEl.textContent = formatCurrency(total);
       if (duesRemPrevEl) duesRemPrevEl.textContent = formatCurrency(remPrev);
       if (duesRemMonthlyEl) duesRemMonthlyEl.textContent = formatCurrency(remMonthly);
       if (duesRemEl) {
-        duesRemEl.textContent = formatCurrency(remAfter);
+        duesRemEl.innerHTML = plainMoney(remAfter);
         duesRemEl.classList.toggle("col-dues-credit", remAfter <= 0);
       }
-      duesCard.classList.remove("hidden");
-    } else if (duesCard) {
-      duesCard.classList.add("hidden");
     }
 
     if (saveBtn) saveBtn.disabled = total <= 0;
@@ -14385,55 +14432,41 @@
     const prev = pp ? Number(pp.prev || 0) / 100 : Number(entry.prev || 0);
     const credit = entry.extra_paise !== undefined ? Number(entry.extra_paise || 0) / 100 : Number(entry.credit || 0);
 
-    if (titleEl) titleEl.textContent = entry.shop_name || "Payment Details";
-    if (metaEl) {
-      metaEl.innerHTML = `
-        <span class="wallet-meta-shop-pill">${escapeHtml(shopNums)}</span>
-        ${billLabel ? `<span class="col-bill-badge" style="margin-left:0;">${escapeHtml(billLabel)}</span>` : ""}
-        ${receiptNo ? `<span class="wallet-meta-month">${escapeHtml(receiptNo)}</span>` : ""}
-      `;
-    }
-    if (bodyEl) {
-      const dtNice = `${(entry.received_at || entry.datetime || "").slice(0, 10)} · ${formatCollectionTime(entry.received_at || entry.datetime)}`;
-      bodyEl.innerHTML = `
-        <div class="wallet-hero-card wallet-hero-card--paid">
-          <span class="wallet-hero-label">AMOUNT COLLECTED</span>
-          <strong class="wallet-hero-amount">${formatCurrency(amtVal)}</strong>
-          <div class="wallet-hero-totals" style="margin-top: 12px;">
-            <div class="wallet-mini-stat">
-              <span class="wallet-mini-label">PAYMENT MODE</span>
-              <strong class="wallet-mini-val">${escapeHtml(modeLabel)}</strong>
-            </div>
-            <div class="wallet-mini-stat wallet-mini-stat--right">
-              <span class="wallet-mini-label">REMAINING DUE</span>
-              <strong class="wallet-mini-val ${remaining <= 0.01 ? "wallet-mini-val--paid" : "wallet-mini-val--pending"}">${remaining < 0 ? `Credit ${formatCurrency(Math.abs(remaining))}` : formatCurrency(remaining)}</strong>
-            </div>
-          </div>
+    titleEl.textContent = entry.shop_name || "Payment";
+    metaEl.textContent = [(entry.shop_numbers || []).join(", ") || "-", billLabel, receiptNo].filter(Boolean).join(", ");
+    const day = formatMoneyDay((entry.received_at || "").slice(0, 10), { day: "numeric", month: "long", year: "numeric" });
+    const row = (key, name, amount) =>
+      `<div class="bw-row${Math.abs(amount) > 0.004 ? "" : " is-none"}"><span class="bw-icon">${chargeIcon(key)}</span><span class="bw-text">${name}</span><b class="bw-amt">${plainMoney(amount)}</b></div>`;
+    const fact = (name, text) => `<div><dt>${name}</dt><dd>${escapeHtml(text)}</dd></div>`;
+    bodyEl.innerHTML = `
+      <div class="bw-status">
+        <div class="bw-balance"><span>Amount collected</span><b>${plainMoney(amtVal)}</b></div>
+        <div class="bw-sums">
+          <div>Paid by<b>${escapeHtml(modeLabel)}</b></div>
+          <div>${remaining < -0.01 ? "Credit" : "Still pending"}<b>${plainMoney(Math.abs(remaining))}</b></div>
         </div>
-        <div class="wallet-breakdown-list">
-          <div class="wallet-breakdown-row"><span class="wallet-row-label">Date &amp; Time</span><strong class="wallet-row-value">${escapeHtml(dtNice)}</strong></div>
-          <div class="wallet-breakdown-row"><span class="wallet-row-label">EB Charges</span><strong class="wallet-row-value">${formatCurrency(eb)}</strong></div>
-          <div class="wallet-breakdown-row"><span class="wallet-row-label">GST (18%)</span><strong class="wallet-row-value">${formatCurrency(gst)}</strong></div>
-          <div class="wallet-breakdown-row"><span class="wallet-row-label">Maintenance</span><strong class="wallet-row-value">${formatCurrency(maint)}</strong></div>
-          <div class="wallet-breakdown-row"><span class="wallet-row-label">Rent / RS Licensing Fee</span><strong class="wallet-row-value">${formatCurrency(rent)}</strong></div>
-          ${cash > 0 ? `<div class="wallet-breakdown-row"><span class="wallet-row-label">Cash Amount</span><strong class="wallet-row-value">${formatCurrency(cash)}</strong></div>` : ""}
-          ${prev > 0 ? `<div class="wallet-breakdown-row"><span class="wallet-row-label">Previous Pending</span><strong class="wallet-row-value">${formatCurrency(prev)}</strong></div>` : ""}
-          ${credit > 0 ? `<div class="wallet-breakdown-row"><span class="wallet-row-label">Shop Credit</span><strong class="wallet-row-value" style="color:#059669;">+${formatCurrency(credit)}</strong></div>` : ""}
-          ${entry.reference ? `<div class="wallet-breakdown-row"><span class="wallet-row-label">Reference / UTR</span><strong class="wallet-row-value">${escapeHtml(entry.reference)}</strong></div>` : ""}
-          <div class="wallet-breakdown-row"><span class="wallet-row-label">Collected By</span><strong class="wallet-row-value">${escapeHtml(entry.collector || "Not recorded")}</strong></div>
-        </div>
-        ${
-          canCollectMoney() && entry.source !== "bill"
-            ? `<button type="button" class="money-delete" data-money-delete="${escapeHtml(entry.id)}">Delete this collection</button>`
-            : ""
-        }
-      `;
-    }
+      </div>
+      <h4>Paid for</h4>
+      ${row("rent", "Rent", rent)}
+      ${cash > 0 ? row("cash", "Cash amount", cash) : ""}
+      ${row("gst", "GST (18%)", gst)}
+      ${row("maint", "Maintenance", maint)}
+      ${row("eb", "EB", eb)}
+      ${prev > 0 ? row("older", "Previous balance", prev) : ""}
+      ${credit > 0 ? row("other", "Credit of the shop", credit) : ""}
+      <dl class="cw-facts">
+        ${fact("Date and time", `${day}, ${formatCollectionTime(entry.received_at || entry.datetime)}`)}
+        ${fact("Collected by", entry.collector || "Not recorded")}
+        ${entry.reference ? fact("Reference", entry.reference) : ""}
+      </dl>`;
+    const deleteBtn = document.getElementById("btn-col-detail-delete");
+    deleteBtn.dataset.moneyDelete = entry.id;
+    deleteBtn.classList.toggle("hidden", !(canCollectMoney() && entry.source !== "bill"));
     openModal("collection-detail-modal");
   }
 
-  const COLLECT_SHOPS_PER_PAGE = 8;
-  const MONEY_ROWS_PER_PAGE = 8;
+  const COLLECT_SHOPS_PER_PAGE = 9;
+  const MONEY_ROWS_PER_PAGE = 9;
 
   // Whole rupees are shown without .00, so the amounts are easy to read.
   const plainMoney = (amount) => dashMoney(amount).replace('<span class="dash-paise">.00</span>', "");
@@ -14463,9 +14496,9 @@
       state.collectPage = 1;
     }
     state.collectPage = Math.max(1, Math.min(state.collectPage, Math.ceil(shops.length / COLLECT_SHOPS_PER_PAGE)));
-    renderShopPager("collect-pager", state.collectPage, shops.length, state.collectStatuses, {
-      perPage: COLLECT_SHOPS_PER_PAGE,
-    });
+    renderRoundPager("collect-pager", state.collectPage, COLLECT_SHOPS_PER_PAGE, shops.length);
+    const isNarrowed = state.collectSearch.trim() || state.collectStatuses.length;
+    document.getElementById("collect-list-count").textContent = isNarrowed ? `${shops.length} ${shops.length === 1 ? "shop" : "shops"}` : "";
 
     const canCollect = canCollectMoney();
     const start = (state.collectPage - 1) * COLLECT_SHOPS_PER_PAGE;
@@ -14477,36 +14510,32 @@
           const collects = canCollect && isDue;
           const name = shop.shop_name || "Shop";
           const paid = getBillPaidAmount(bill);
-          const label = !bill ? "No bill" : pending < -0.01 ? "Credit" : isDue ? "Pending" : "Paid";
-          const amount = label === "Paid" ? paid : Math.abs(pending);
           const count = (what) => `data-count="collect-${escapeHtml(shop.id)}-${what}"`;
           const attrs = `data-collect-shop="${escapeHtml(shop.id)}" data-card="${escapeHtml(shop.id)}"${collects ? " data-collects" : ""}
             aria-label="${escapeHtml(collects ? `Collect money from ${name}, ${formatCurrency(pending)} pending` : `Open the bill of ${name}`)}"`;
+          const number = escapeHtml((shop.shop_numbers || []).join(", ") || "-");
+          const status = bill ? shopStatusHtml(bill) : `<span class="dash-status">No bill</span>`;
+          const pendingHtml = `<b class="dash-money" ${count("pending")}>${bill ? dashMoney(Math.abs(pending)) : "-"}</b>`;
+          const go = collects ? `<span class="collect-go">Collect</span>` : "";
           if (isList) {
-            const state = label === "Pending" && paid > 0.01 ? "Partially paid" : label;
             return `
           <button type="button" class="shop-line is-collect" ${attrs}>
-            ${lineNameHtml(name, (shop.shop_numbers || []).join(", ") || "-")}
-            <span class="is-state">${state}</span>
-            <span class="is-side is-money is-collected dash-money" ${count("paid")}>${bill ? plainMoney(paid) : "-"}</span>
-            <span class="is-money is-main dash-money" ${count("pending")}>${bill ? `${label === "Credit" ? "Credit " : ""}${plainMoney(label === "Paid" ? 0 : Math.abs(pending))}` : "-"}</span>
-            <span class="is-act">${collects ? `<span class="collect-card-go">Collect</span>` : ""}</span>
+            <span class="is-name"><strong class="bill-name">${escapeHtml(name)}</strong><small>${number}</small></span>
+            <span class="is-state">${status}</span>
+            <span class="is-money is-side"><span class="dash-money" ${count("paid")}>${bill ? dashMoney(paid) : "-"}</span></span>
+            <span class="is-money is-main">${pendingHtml}${pending < -0.01 ? "<small>Credit</small>" : ""}</span>
+            <span class="is-act">${go}</span>
           </button>`;
           }
+          const note = !bill ? "No bill this month" : pending < -0.01 ? "credit" : isDue ? `pending of ${plainMoney(round2(pending + paid))}` : `${plainMoney(paid)} collected`;
           return `
-          <button type="button" class="collect-card" ${attrs}>
-            <strong title="${escapeHtml(name)}">${escapeHtml(name)}</strong>
-            <span class="collect-card-no">
-              <span>${escapeHtml((shop.shop_numbers || []).join(", ") || "-")}</span>
-              ${isDue && paid > 0.01 ? `<span class="collect-card-paid"><span ${count("paid")}>${plainMoney(paid)}</span> paid</span>` : ""}
+          <button type="button" class="bill-card" ${attrs}>
+            <span class="bill-card-head">
+              <span class="is-name"><strong class="bill-name">${escapeHtml(name)}</strong><small>${number}</small></span>
+              ${status}
             </span>
-            <span class="collect-card-foot">
-              <span>
-                <span class="money-label">${label}</span>
-                <span class="dash-money" ${count("amount")}>${bill ? plainMoney(amount) : "-"}</span>
-              </span>
-              ${collects ? `<span class="collect-card-go">Collect</span>` : ""}
-            </span>
+            ${pendingHtml}
+            <span class="bill-card-foot"><span>${note}</span>${go}</span>
           </button>`;
         })
         .join("") ||
@@ -14565,32 +14594,41 @@
   }
 
   function renderMoneyTotals() {
-    const totals = seesAllCollections() ? state.moneyLog?.totals : null;
+    const sees = seesAllCollections();
+    const isLoaded = state.moneyLog?.month === state.billingMonth;
+    const totals = sees ? state.moneyLog?.totals : null;
+    const own = sumMoneyDay(state.billingMonth);
+    const { cash, upi, card = 0, bank, other } = totals?.modes || { cash: own.cash, upi: own.digital, bank: 0, other: own.total - own.cash - own.digital };
+    const total = totals ? totals.total : own.total;
+    const bills = state.bills || [];
+    const pending = bills.reduce((sum, bill) => sum + getBillPendingBalance(bill), 0);
+    const due = bills.filter((bill) => getBillPendingBalance(bill) > 0.01).length;
+    document.getElementById("collect-month-label").textContent = formatMonthFull(state.billingMonth);
+    document.getElementById("collect-month-count").textContent = !bills.length ? "No bills yet" : `${bills.length - due} of ${bills.length} shops have paid`;
+    document.getElementById("money-month").textContent = sees ? "Total collected" : "You collected";
+    document.getElementById("money-total").innerHTML = isLoaded ? dashMoney(total) : "-";
+    document.getElementById("money-modes").innerHTML = isLoaded
+      ? getMoneyModeTexts(cash, upi + card + bank, other, true).join(", ")
+      : state.moneyLogError ? "Could not be loaded" : "Loading...";
+    document.getElementById("collect-pending").innerHTML = dashMoney(pending);
+    document.getElementById("collect-pending-shops").textContent = due
+      ? `${due} ${due === 1 ? "shop still has" : "shops still have"} to pay`
+      : bills.length ? "All shops have paid" : "";
+
     document.getElementById("money-top").classList.toggle("hidden", !totals);
-    if (!totals) {
-      document.getElementById("money-people").replaceChildren();
-      return;
-    }
-
-    const { cash, upi, card = 0, bank, other } = totals.modes;
-    document.getElementById("money-month").textContent = `Collected in ${formatMonthFull(state.billingMonth)}`;
-    document.getElementById("money-total").innerHTML = plainMoney(totals.total);
-    document.getElementById("money-modes").innerHTML = getMoneyModeTexts(cash, upi + card + bank, other, true)
-      .map((text) => `<p>${text}</p>`)
-      .join("");
-
-    const added = totals.people.reduce((sum, person) => sum + Math.max(0, person.amount), 0);
+    const people = totals?.people || [];
+    const added = people.reduce((sum, person) => sum + Math.max(0, person.amount), 0);
     document.getElementById("money-people").innerHTML =
-      totals.people
+      people
         .map(
           ({ name, amount }) => `
           <li>
             <span>${escapeHtml(name || "Not recorded")}</span>
-            <span class="money-bar"><i style="width:${added > 0 ? (Math.max(0, amount) / added) * 100 : 0}%"></i></span>
-            <span class="dash-money">${plainMoney(amount)}</span>
+            <b class="dash-money">${plainMoney(amount)}</b>
+            <i style="--share:${added > 0 ? (Math.max(0, amount) / added) * 100 : 0}%"></i>
           </li>`
         )
-        .join("") || `<li class="money-empty">No money collected in this month yet.</li>`;
+        .join("") || `<li>No money collected in this month yet.</li>`;
   }
 
   // "Cash 3,000" and so on. Money typed straight into a bill has no payment mode, so it is "Other".
@@ -14641,7 +14679,6 @@
     }
     const day = getMoneyDay();
     const today = getTodayLocalDateStr();
-    document.getElementById("money-day-title").textContent = formatMoneyDay(day, { weekday: "long", day: "numeric", month: "long" });
     document.getElementById("money-day-label").textContent = formatMoneyDay(day, { day: "numeric", month: "short", year: "numeric" });
     document.getElementById("btn-money-day").setAttribute("aria-label", `Choose the day. Now ${formatMoneyDay(day, { dateStyle: "full" })}`);
     document.getElementById("btn-money-day-today").classList.toggle("hidden", day === today);
@@ -14673,31 +14710,20 @@
     const day = getMoneyDay();
     const isLoaded = state.moneyLog?.month === state.billingMonth;
     const sums = sumMoneyDay(day);
-    const bills = state.bills || [];
-    const pending = bills.reduce((sum, bill) => sum + getBillPendingBalance(bill), 0);
-    const dueCount = bills.filter((bill) => getBillPendingBalance(bill) > 0.01).length;
-    const dueText = dueCount ? `${dueCount} ${dueCount === 1 ? "shop" : "shops"}` : bills.length ? "All shops have paid" : "No bills yet";
     const modes = getMoneyModeTexts(sums.cash, sums.digital, sums.total - sums.cash - sums.digital);
     const isToday = day === getTodayLocalDateStr();
     const when = isToday ? "today" : `on ${formatMoneyDay(day, { weekday: "long", day: "numeric", month: "short" })}`;
     let note = modes.join(", ") || (isToday ? "No payment yet" : "No payment on this day");
     if (!isLoaded) note = state.moneyLogError ? "Could not be loaded" : "Loading...";
-    document.getElementById("money-today").innerHTML = [
-      ["Still pending", plainMoney(pending), dueText],
-      [`${seesAllCollections() ? "Collected" : "You collected"} ${when}`, isLoaded ? plainMoney(sums.total) : "-", note],
-    ]
-      .map(
-        ([name, amount, text]) =>
-          `<div><dt class="money-label">${name}</dt><dd class="dash-money">${amount}</dd><dd class="money-label">${text}</dd></div>`
-      )
-      .join("");
+    document.getElementById("money-today").innerHTML = `
+      <h3>${seesAllCollections() ? "Collected" : "You collected"} ${when}</h3>
+      <b class="dash-money">${isLoaded ? plainMoney(sums.total) : "-"}</b>
+      <span>${note}</span>`;
   }
 
   // The money log stands below the shops, for the roles that the MD chose.
   function renderMoneyLogAccess() {
-    ["money-log-head", "money-section"].forEach((id) =>
-      document.getElementById(id).classList.toggle("hidden", !seesAllCollections())
-    );
+    document.getElementById("money-section").classList.toggle("hidden", !seesAllCollections());
     document.getElementById("btn-money-who").classList.toggle("hidden", getAccessRole() !== "Owner");
   }
 
@@ -14729,10 +14755,7 @@
       state.moneyPage = 1;
     }
     state.moneyPage = Math.max(1, Math.min(state.moneyPage, Math.ceil(rows.length / MONEY_ROWS_PER_PAGE)));
-    renderShopPager("money-pager", state.moneyPage, rows.length, [], {
-      perPage: MONEY_ROWS_PER_PAGE,
-      noun: "collection",
-    });
+    renderRoundPager("money-pager", state.moneyPage, MONEY_ROWS_PER_PAGE, rows.length, "collections");
 
     const list = document.getElementById("money-rows");
     if (rows.length === 0) {
@@ -14753,8 +14776,8 @@
       .map(
         (row) => `
           <div class="money-row"${row.id ? ` data-money-row="${escapeHtml(row.id)}"` : ""}>
+            <span class="is-name"><strong>${escapeHtml(row.shop)}</strong><small>${escapeHtml(row.shopNo)}</small></span>
             <span class="money-time">${escapeHtml(row.day ? `${getMoneyDayLabel(row.day)}, ${row.time}` : "Not recorded")}</span>
-            <strong>${escapeHtml(row.shop)}</strong>
             <span class="money-by">${escapeHtml(row.collector)}</span>
             <span class="money-how">${escapeHtml(row.paidHow || row.paidFor)}</span>
             <span class="dash-money">${plainMoney(row.amount)}</span>
@@ -14862,7 +14885,7 @@
       state.collectStatuses = statuses;
       renderCollectShops();
     });
-    initShopPager("collect-pager", "collect-section", (page) => {
+    initShopPager("collect-pager", "collect-list", (page) => {
       state.collectPage = page;
       renderCollectShops();
     });
@@ -15106,7 +15129,7 @@
       if (entry) openCollectionDetailModal(entry);
     });
 
-    document.getElementById("col-detail-body").addEventListener("click", (e) => {
+    document.getElementById("collection-detail-modal").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-money-delete]");
       const entry = btn && getVisibleCollections().find((item) => item.id === btn.dataset.moneyDelete);
       if (entry) deleteCollection(entry);

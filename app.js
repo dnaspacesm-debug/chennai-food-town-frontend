@@ -73,6 +73,7 @@
     collectPageKey: "",
     colPayMethod: "Cash",
     isCollectionDirty: false,
+    isSavingCollection: false,
     selectedFile: null,
     selectedExtraFile: null,
     lastWarnings: [],
@@ -102,8 +103,12 @@
     "approval-person",
     "enquiry-shops",
     "enquiry-rows",
-    "history-shops",
+    "history-year-menu",
     "history-rows",
+    "history-tabs",
+    "history-shops",
+    "history-agreement",
+    "history-owner",
     "access-user-list",
     "vacate-notice-list",
     "settlement-rows",
@@ -265,7 +270,8 @@
       selectedShopHistoryBills: [],
       activeShopBill: null,
       activeShopModalId: null,
-      historyShop: null,
+      historyYear: "",
+      historyPage: 1,
       isShopSelectionMode: false,
       mailMode: false,
       quickShopPageKey: "",
@@ -1046,10 +1052,11 @@
         if (mainShell) {
           mainShell.classList.remove("sidebar-mobile-open");
           // Monthly Bills has the look of the Dashboard.
-          mainShell.classList.toggle("is-dashboard", ["overview", "billing", "eb", "collections", "shops", "settlement", "enquiries"].includes(target));
-          mainShell.classList.toggle("is-billing", ["billing", "eb", "collections", "shops", "settlement", "enquiries"].includes(target));
-          mainShell.classList.toggle("is-enquiries", target === "shop-history");
-          mainShell.classList.toggle("is-enquiry-page", target === "enquiries");
+          mainShell.classList.toggle("is-dashboard", ["overview", "billing", "eb", "collections", "shops", "settlement", "enquiries", "shop-history", "access"].includes(target));
+          mainShell.classList.toggle("is-billing", ["billing", "eb", "collections", "shops", "settlement", "enquiries", "shop-history", "access"].includes(target));
+          // Shop History and Access have the top bar, the buttons and the windows of the Enquiries page.
+          mainShell.classList.toggle("is-enquiry-page", ["enquiries", "shop-history", "access"].includes(target));
+          mainShell.classList.toggle("is-history", target === "shop-history");
           mainShell.classList.toggle("is-access", target === "access");
           mainShell.classList.toggle("is-settlement", target === "settlement");
           renderBranch();
@@ -2710,8 +2717,9 @@
     collections: { start: "cards", render: () => renderCollectShops() },
     shops: { start: "cards", render: () => renderShopsCards() },
     settlement: { start: "cards", render: () => renderSettlements() },
-    "shop-history": { start: "list", render: () => renderShopHistory() },
+    "shop-history": { start: "list", key: "cft_view_shop-list", render: () => renderShopHistory() },
     enquiries: { start: "cards", render: () => showEnquiryView() },
+    access: { start: "cards", render: () => renderUsersList() },
   };
   const getViewKey = (page) => SHOP_VIEWS[page].key || `cft_view_${page}`;
 
@@ -3473,7 +3481,6 @@
     });
   }
 
-
   function initExtraExcelUpload() {
     const dropZone = document.getElementById("extra-drop-zone");
     const fileInput = document.getElementById("extra-excel-file-input");
@@ -3595,7 +3602,6 @@
     });
 
   }
-
 
 
   // --- Shops Master (Inline + Modal Editing) ---
@@ -3880,8 +3886,6 @@
     ["shop-address", "address"],
   ];
   const SHOP_AGREEMENT_MONTHS = 11;
-  const SHOP_SAVED_MS = 1200;
-  let shopSavedTimer = null;
 
   let shopMenu = null;
 
@@ -4530,33 +4534,6 @@
         document.getElementById("shop-form-message").textContent = text;
       },
     });
-    document.getElementById("shop-saved-modal").addEventListener("click", dismissShopSavedPopup);
-  }
-
-  function showShopSavedPopup(step, shopName, title = step === "saved" ? "Shop saved" : "Saving the shop") {
-    const popup = document.getElementById("shop-saved-modal");
-    clearTimeout(shopSavedTimer);
-    popup.dataset.step = step;
-    document.getElementById("shop-saved-title").textContent = title;
-    document.getElementById("shop-saved-name").textContent = shopName;
-    popup.classList.remove("hidden");
-    document.body.classList.add("modal-open");
-    if (step === "saved") shopSavedTimer = setTimeout(hideShopSavedPopup, SHOP_SAVED_MS);
-  }
-
-  function hideShopSavedPopup() {
-    clearTimeout(shopSavedTimer);
-    document.getElementById("shop-saved-modal").classList.add("hidden");
-    if (!document.querySelector(".modal:not(.hidden)")) {
-      document.body.classList.remove("modal-open");
-    }
-  }
-
-  function dismissShopSavedPopup() {
-    const popup = document.getElementById("shop-saved-modal");
-    if (popup.classList.contains("hidden")) return false;
-    if (popup.dataset.step === "saved") hideShopSavedPopup();
-    return true;
   }
 
   function computeShopNumberSlots() {
@@ -5288,7 +5265,6 @@
   // --- The street: the shops that can be given, and the people who asked for them standing in line ---
   const placeInLine = (index) => `${index + 1}${["st", "nd", "rd"][index] || "th"}`;
 
-
   // The people of a shop. "" are the ones who take any shop.
   const getLine = (groups, shop) => groups.find((one) => (shop ? one.shop && isSameShopNumber(one.shop, shop) : !one.shop))?.people || [];
 
@@ -5792,13 +5768,18 @@
     const last = Math.min(total, page * ENQUIRY_ROWS_PER_PAGE);
     const range = pageCount < 2 ? "" : `${first === last ? last : `${first} to ${last}`} of `;
     document.getElementById("enquiry-pager-text").textContent = `${range}${total} ${total === 1 ? "enquiry" : "enquiries"}`;
+    renderPageNumbers("enquiry-pager-nav", page, pageCount);
+  }
+
+  // Arrows with up to three page numbers between them. One page needs no buttons.
+  function renderPageNumbers(navId, page, pageCount) {
     const arrow = (target, label, path) =>
       `<button type="button" data-shop-page="${target}" aria-label="${label}"${target < 1 || target > pageCount ? " disabled" : ""}>${enquiryIcon(`<path d="${path}"/>`)}</button>`;
     const start = Math.max(1, Math.min(page - 1, pageCount - 2));
     const numbers = Array.from({ length: Math.min(3, pageCount) }, (_, i) => start + i)
       .map((target) => `<button type="button" data-shop-page="${target}" aria-label="Page ${target}"${target === page ? ' aria-current="page"' : ""}>${target}</button>`)
       .join("");
-    draw("enquiry-pager-nav", pageCount < 2 ? "" : arrow(page - 1, "Previous page", "m14.5 6-6 6 6 6") + numbers + arrow(page + 1, "Next page", "m9.5 6 6 6-6 6"));
+    draw(navId, pageCount < 2 ? "" : arrow(page - 1, "Previous page", "m14.5 6-6 6 6 6") + numbers + arrow(page + 1, "Next page", "m9.5 6 6 6-6 6"));
   }
 
   // The way of a link: sent, opened, filled.
@@ -8349,14 +8330,19 @@
     document.getElementById("btn-settlement-paid").addEventListener("click", markSettlementPaid);
   }
 
-  // --- Shop history: everyone who worked in each shop number ---
-  const HISTORY_SHOPS_PER_PAGE = 7;
-  const HISTORY_ROWS_PER_PAGE = 6;
+  // --- Shop history: every owner is a paper folder, sorted by the year of joining ---
+  const HISTORY_FOLDERS_PER_PAGE = 8;
+  const HISTORY_LINES_PER_PAGE = 10;
+  const HISTORY_SHOPS_PER_PAGE = 8;
   const HISTORY_OWNERS_PER_PAGE = 3;
   const HISTORY_MONTHS_PER_PAGE = 3;
-  const HISTORY_FOODS_SHOWN = 8;
+  const HISTORY_FOODS_SHOWN = 4;
   // The server takes this much text for all files together, about 3 MB of files.
   const MAX_AGREEMENT_TEXT = 4200000;
+  const ARROW_LEFT = '<path d="m15 6-6 6 6 6"/>';
+  const ARROW_RIGHT = '<path d="m9 6 6 6-6 6"/>';
+  // The folder that is open in the window. Its lists begin with the first page again for every owner.
+  const openFolder = { shop: "", owner: "", ownerPage: 0, monthPage: 0, allFoods: false, listPage: 0 };
 
   async function loadShopHistory() {
     if (getEffectivePermissions().shops === "none") return;
@@ -8371,56 +8357,339 @@
     renderShopHistory();
   }
 
-  function matchesHistorySearch(numbers, owners) {
+  function matchesHistorySearch(person) {
     const query = document.getElementById("history-search-input").value.trim().toLowerCase();
     if (!query) return true;
-    if (/^\d+[a-z]?$/.test(query)) return numbers.some((n) => n.toLowerCase().split(" ").pop() === query);
-    return [...numbers, ...owners.flatMap((o) => [o.shop_name, o.owner_name, o.menu])].some((text) =>
+    if (/^20\d\d$/.test(query)) return getHistoryYears(person).includes(query);
+    if (/^\d+[a-z]?$/.test(query)) return person.numbers.some((n) => shopNumberOnly(n).toLowerCase() === query);
+    return [...person.numbers, person.shop_name, person.owner_name, person.menu].some((text) =>
       String(text || "").toLowerCase().includes(query)
     );
   }
 
-  // Everyone once, with all their shop numbers, the last who joined first.
+  const shopNumberOnly = (number) => number.split(" ").pop();
+  const getHistoryKey = (owner) => owner.id || owner.shop_id;
+  // Every year in which the shop worked with us. Who joined in 2025 and left in 2027 is in 2025, 2026 and 2027.
+  function getHistoryYears({ joined, left, status }) {
+    const today = getTodayLocalDateStr();
+    const end = status === "active" || left > today ? today : left;
+    const first = Number((joined || end || "").slice(0, 4));
+    const last = Math.max(first, Number((end || joined || "").slice(0, 4)));
+    return first ? Array.from({ length: last - first + 1 }, (_, i) => String(first + i)) : [];
+  }
+
+  const isHistoryWindowOpen = () => !document.getElementById("history-modal").classList.contains("hidden");
+
+  // Everyone once, with all their shop numbers. The lowest number first, and in one number the present owner first.
   function getHistoryPeople() {
     const people = new Map();
     (state.shopHistory || []).forEach(({ shop_number: number, owners }) => {
       owners.forEach((owner) => {
         const key = getHistoryKey(owner);
-        if (!people.has(key)) people.set(key, { ...owner, numbers: [] });
-        people.get(key).numbers.push(number);
+        if (!people.has(key)) people.set(key, { ...owner, numbers: [], ownersSoFar: 0 });
+        const person = people.get(key);
+        person.numbers.push(number);
+        person.ownersSoFar = Math.max(person.ownersSoFar, owners.length);
       });
     });
-    return [...people.values()].sort((a, b) => (b.joined || "").localeCompare(a.joined || ""));
-  }
-
-  function historyArrows(kind, page, pageCount, noun) {
-    const arrow = (step, label, path, isOff) =>
-      `<button type="button" data-history-${kind}="${step}" aria-label="${label} ${noun}"${isOff ? " disabled" : ""}>${enquiryIcon(path)}</button>`;
-    return (
-      arrow(-1, "Previous", '<path d="m15 6-6 6 6 6"/>', page === 0) +
-      arrow(1, "Next", '<path d="m9 6 6 6-6 6"/>', page >= pageCount - 1)
+    const inOrder = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+    people.forEach((person) => person.numbers.sort(inOrder));
+    return [...people.values()].sort(
+      (a, b) =>
+        inOrder(shopNumberOnly(a.numbers[0]), shopNumberOnly(b.numbers[0])) ||
+        (a.status === "left") - (b.status === "left") ||
+        (b.joined || b.left || "").localeCompare(a.joined || a.left || "")
     );
   }
 
-  const getHistoryKey = (owner) => owner.id || owner.shop_id;
-
+  // [words, date in words, colour of the dot]
   function getOwnerStatus(owner) {
     const end = owner.left ? shortDate(owner.left) : "";
-    if (owner.status === "left") return ["Left", end && `on ${end}`, ""];
-    if (owner.status === "vacated") return ["Vacated", end && `on ${end}`, ""];
+    if (owner.status === "left") return ["Left", end, "is-off"];
+    if (owner.status === "vacated") return ["Vacated", end, "is-off"];
     const days = owner.left ? getDaysUntil(owner.left) : null;
     return days !== null && days <= VACATE_NOTICE_DAYS
-      ? [`Vacates ${daysLeftText(days)}`, `on ${end}`, "is-orange"]
-      : ["Working now", end && `until ${end}`, "is-green"];
+      ? [`Vacates ${daysLeftText(days)}`, end, "is-soon"]
+      : ["Working now", end, ""];
+  }
+
+  function historyArrow(name, step, label, isOff) {
+    return `<button type="button" class="eq-btn eq-round" ${name}="${step}" aria-label="${label}"${isOff ? " disabled" : ""}>${enquiryIcon(step < 0 ? ARROW_LEFT : ARROW_RIGHT)}</button>`;
+  }
+
+  function renderShopHistory() {
+    const people = getHistoryPeople();
+    document.getElementById("btn-add-past-owner").classList.toggle("hidden", getEffectivePermissions().shops !== "write");
+
+    const found = people.filter(matchesHistorySearch);
+    renderHistoryYearMenu(people);
+    const year = state.historyYear;
+    const inYear = year ? found.filter((p) => getHistoryYears(p).includes(year)) : found;
+    const isEmpty = !inYear.length;
+    document.getElementById("history-empty").textContent = !isEmpty
+      ? ""
+      : !state.shopHistory
+        ? "Loading the shop history."
+        : people.length
+          ? `No shop found${year ? ` in ${year}` : ""}.`
+          : "No shops yet.";
+
+    const isList = getShopView("shop-history") === "list";
+    const perPage = isList ? HISTORY_LINES_PER_PAGE : HISTORY_FOLDERS_PER_PAGE;
+    const pageCount = Math.max(1, Math.ceil(inYear.length / perPage));
+    state.historyPage = Math.min(Math.max(1, state.historyPage || 1), pageCount);
+    const from = (state.historyPage - 1) * perPage;
+    const shown = inYear.slice(from, from + perPage);
+    const html = isList && shown.length ? historyLinesHtml(shown) : shown.map((p) => folderHtml(p)).join("");
+    showShops(document.getElementById("history-rows"), "shop-history", html, !isEmpty);
+
+    document.getElementById("history-pager").classList.toggle("hidden", isEmpty);
+    const range = pageCount < 2 ? "" : `${shown.length === 1 ? from + 1 : `${from + 1} to ${from + shown.length}`} of `;
+    const nouns = inYear.length === 1 ? "shop" : "shops";
+    document.getElementById("history-pager-text").textContent =
+      `${range}${inYear.length} ${nouns} that worked with us${year ? ` in ${year}` : ""}`;
+    renderPageNumbers("history-pager-nav", state.historyPage, pageCount);
+
+    if (isHistoryWindowOpen()) renderHistoryWindow();
+  }
+
+  // The menu of the Year button: every year with a shop, the newest first.
+  function renderHistoryYearMenu(people) {
+    const counts = new Map();
+    people.forEach((p) => getHistoryYears(p).forEach((year) => counts.set(year, (counts.get(year) || 0) + 1)));
+    if (state.shopHistory && !counts.has(state.historyYear)) state.historyYear = "";
+    const option = (year, name, count) =>
+      `<button type="button" role="menuitemradio" data-history-year="${year}" aria-checked="${year === state.historyYear}"><span>${name}</span><small>${count} ${count === 1 ? "shop" : "shops"}</small></button>`;
+    const years = [...counts].sort(([a], [b]) => b - a);
+    draw("history-year-menu", option("", "All years", people.length) + years.map(([year, count]) => option(year, year, count)).join(""));
+    document.getElementById("history-year-name").textContent = state.historyYear || "All years";
+    document.getElementById("btn-history-year").classList.toggle("is-on", state.historyYear !== "");
+  }
+
+  function initHistoryYearMenu() {
+    const btn = document.getElementById("btn-history-year");
+    const menu = document.getElementById("history-year-menu");
+    const wrap = btn.parentElement;
+    const setOpen = (isOpen) => {
+      menu.classList.toggle("hidden", !isOpen);
+      btn.setAttribute("aria-expanded", String(isOpen));
+    };
+    btn.addEventListener("click", () => setOpen(menu.classList.contains("hidden")));
+    menu.addEventListener("click", (e) => {
+      const option = e.target.closest("button");
+      if (!option) return;
+      Object.assign(state, { historyYear: option.dataset.historyYear, historyPage: 1 });
+      setOpen(false);
+      btn.focus();
+      renderShopHistory();
+    });
+    document.addEventListener("click", (e) => {
+      if (!wrap.contains(e.target)) setOpen(false);
+    });
+    wrap.addEventListener("keydown", (e) => {
+      if (menu.classList.contains("hidden")) return;
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+        btn.focus();
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const options = [...menu.children];
+        const from = options.indexOf(document.activeElement);
+        const step = e.key === "ArrowDown" ? 1 : -1;
+        options[from < 0 ? 0 : (from + step + options.length) % options.length].focus();
+      }
+    });
+  }
+
+  function folderDates({ joined, left, status }) {
+    if (joined && left) return `${shortDate(joined)} to ${shortDate(left)}`;
+    return joined ? `${status === "left" ? "From" : "Since"} ${shortDate(joined)}` : left ? `Until ${shortDate(left)}` : "No dates given";
+  }
+
+  function folderHtml(person) {
+    const [status, , look] = getOwnerStatus(person);
+    const label = `Shop ${person.numbers.map(shopNumberOnly).join(", ")}`;
+    return `
+      <button type="button" class="hs-folder${person.status === "left" ? " is-past" : ""}" data-card="${escapeHtml(getHistoryKey(person))}" data-history-open="${escapeHtml(person.numbers[0])}">
+        <span class="hs-label"><b>${escapeHtml(label)}</b>${person.ownersSoFar > 1 ? `<small>${person.ownersSoFar} owners so far</small>` : ""}</span>
+        <span class="hs-front">
+          <strong>${escapeHtml(person.shop_name)}</strong>
+          <span class="hs-menu">${escapeHtml(person.menu || "Menu not given")}</span>
+          <span class="hs-status"><i class="hs-dot ${look}"></i>${status}</span>
+          <span class="hs-dates">${escapeHtml(folderDates(person))}</span>
+        </span>
+      </button>`;
+  }
+
+  // The List view: who worked in which shop number, and from when until when.
+  function historyLinesHtml(shown) {
+    const head = '<div class="hs-line is-head" aria-hidden="true"><span>Shop</span><span>Name</span><span>Owner</span><span>Joined</span><span>Left</span></div>';
+    return head + shown.map((person) => {
+      const [status, until, look] = getOwnerStatus(person);
+      const label = person.numbers.map(shopNumberOnly).join(", ");
+      const end = person.status === "active" ? `<i class="hs-dot ${look}"></i>${status}` : until ? `<span class="hs-word">Left </span>${until}` : "Not given";
+      return `
+        <button type="button" class="hs-line${person.status === "active" ? "" : " is-past"}" data-card="${escapeHtml(getHistoryKey(person))}" data-history-open="${escapeHtml(person.numbers[0])}" aria-label="${escapeHtml(`${person.shop_name}, Shop ${label}, ${status}. All details`)}">
+          <b>${escapeHtml(label)}</b>
+          <span class="hs-name"><strong>${escapeHtml(person.shop_name)}</strong><small>${escapeHtml(person.menu || "Menu not given")}</small></span>
+          <span class="hs-who">${escapeHtml(person.owner_name || "Not given")}</span>
+          <span class="hs-joined">${person.joined ? shortDate(person.joined) : "Not given"}</span>
+          <span class="hs-until">${end}</span>
+        </button>`;
+    }).join("");
+  }
+
+  // --- The open folder: one tab for each owner of this shop number ---
+  function findHistoryShop(number = openFolder.shop) {
+    return (state.shopHistory || []).find((s) => s.shop_number === number);
+  }
+
+  function getOpenHistoryOwner() {
+    return findHistoryShop()?.owners.find((o) => getHistoryKey(o) === openFolder.owner);
+  }
+
+  function chooseHistoryOwner(number, ownerKey) {
+    const owners = findHistoryShop(number).owners;
+    const place = Math.max(0, owners.findIndex((o) => getHistoryKey(o) === ownerKey));
+    Object.assign(openFolder, {
+      shop: number,
+      owner: getHistoryKey(owners[place]),
+      ownerPage: Math.floor(place / HISTORY_OWNERS_PER_PAGE),
+      monthPage: 0,
+      allFoods: false,
+    });
+  }
+
+  function openHistoryFolder(number, ownerKey) {
+    chooseHistoryOwner(number, ownerKey);
+    toggleHistoryShops(false);
+    renderHistoryWindow();
+    openModal("history-modal");
+  }
+
+  function renderHistoryWindow() {
+    const shop = findHistoryShop();
+    const owner = getOpenHistoryOwner();
+    if (!owner) {
+      closeModal("history-modal");
+      return;
+    }
+    renderHistoryTabs(shop, owner);
+    draw("history-agreement", ownerAgreementHtml(owner));
+    draw("history-owner", ownerDetailsHtml(owner, shop.shop_number));
+  }
+
+  function renderHistoryTabs({ shop_number: number, owners }, owner) {
+    const shops = state.shopHistory;
+    const at = shops.findIndex((s) => s.shop_number === number);
+    const lastPage = Math.ceil(owners.length / HISTORY_OWNERS_PER_PAGE) - 1;
+    openFolder.ownerPage = Math.min(openFolder.ownerPage, lastPage);
+    const from = openFolder.ownerPage * HISTORY_OWNERS_PER_PAGE;
+    const turn = (step, label, path) =>
+      `<button type="button" class="is-turn" data-history-owners="${step}" aria-label="${label}">${enquiryIcon(path)}</button>`;
+    const tabs = owners.slice(from, from + HISTORY_OWNERS_PER_PAGE).map((o) => {
+      const time = o.status === "active" ? "now" : o.left ? `left ${formatMonthShort(o.left.slice(0, 7))}` : "left";
+      return `<button type="button" data-history-owner="${escapeHtml(getHistoryKey(o))}" aria-pressed="${o === owner}"><span>${escapeHtml(o.shop_name)}</span><small>${time}</small></button>`;
+    });
+    if (from > 0) tabs.unshift(turn(-1, "Newer owners", ARROW_LEFT));
+    if (openFolder.ownerPage < lastPage) tabs.push(turn(1, "Older owners", ARROW_RIGHT));
+    const canAdd = getEffectivePermissions().shops === "write";
+    draw(
+      "history-tabs",
+      `<div class="hs-tabs" role="group" aria-label="Owners of ${escapeHtml(number)}">${tabs.join("")}${
+        canAdd
+          ? `<button type="button" class="eq-btn eq-round" data-history-add aria-label="Add older owner of ${escapeHtml(number)}" title="Add older owner">${enquiryIcon('<path d="M12 5v14M5 12h14"/>')}</button>`
+          : ""
+      }</div>
+      <div class="hs-step">
+        ${historyArrow("data-history-step", -1, "Shop before", at <= 0)}
+        <button type="button" id="btn-history-shops" class="eq-btn" aria-haspopup="true" aria-expanded="${isHistoryListOpen()}" aria-controls="history-shops">${escapeHtml(number)}${enquiryIcon('<path d="m6 9 6 6 6-6"/>')}</button>
+        ${historyArrow("data-history-step", 1, "Next shop", at >= shops.length - 1)}
+      </div>`
+    );
+  }
+
+  const isHistoryListOpen = () => !document.getElementById("history-shops").classList.contains("hidden");
+
+  // The list of all shop numbers, under the button with the number.
+  function toggleHistoryShops(isOpen) {
+    document.getElementById("history-shops").classList.toggle("hidden", !isOpen);
+    document.getElementById("btn-history-shops")?.setAttribute("aria-expanded", String(isOpen));
+    if (isOpen) {
+      const at = state.shopHistory.findIndex((s) => s.shop_number === openFolder.shop);
+      openFolder.listPage = Math.floor(at / HISTORY_SHOPS_PER_PAGE);
+      renderHistoryShops();
+      document.querySelector('#history-shops [aria-pressed="true"]')?.focus({ preventScroll: true });
+    }
+  }
+
+  function renderHistoryShops() {
+    const shops = state.shopHistory;
+    const lastPage = Math.ceil(shops.length / HISTORY_SHOPS_PER_PAGE) - 1;
+    openFolder.listPage = Math.min(Math.max(0, openFolder.listPage), lastPage);
+    const from = openFolder.listPage * HISTORY_SHOPS_PER_PAGE;
+    const shown = shops.slice(from, from + HISTORY_SHOPS_PER_PAGE);
+    const rows = shown.map(({ shop_number: number, owners }) => {
+      const now = owners.find((o) => o.status === "active");
+      return `
+        <button type="button" data-history-shop="${escapeHtml(number)}" aria-pressed="${number === openFolder.shop}">
+          <b>${escapeHtml(shopNumberOnly(number))}</b>
+          <span>${escapeHtml(now?.shop_name || "Empty now")}<small>${owners.length} ${owners.length === 1 ? "owner" : "owners"} so far</small></span>
+        </button>`;
+    });
+    const nav =
+      lastPage > 0
+        ? `<footer><p>${from + 1} to ${from + shown.length} of ${shops.length} shops</p>${historyArrow("data-history-list", -1, "Shops before", openFolder.listPage === 0)}${historyArrow("data-history-list", 1, "More shops", openFolder.listPage === lastPage)}</footer>`
+        : "";
+    draw("history-shops", rows.join("") + nav);
+  }
+
+  function timeBetween(fromDate, toDate) {
+    const [y1, m1, d1] = fromDate.slice(0, 10).split("-").map(Number);
+    const [y2, m2, d2] = toDate.slice(0, 10).split("-").map(Number);
+    let months = (y2 - y1) * 12 + m2 - m1;
+    let days = d2 - d1;
+    if (days < 0) {
+      months -= 1;
+      days += new Date(y2, m2 - 1, 0).getDate();
+    }
+    const part = (count, noun) => count > 0 && `${count} ${noun}${count === 1 ? "" : "s"}`;
+    const parts = [part(Math.floor(months / 12), "year"), part(months % 12, "month"), part(days, "day")].filter(Boolean);
+    return parts.slice(0, 2).join(", ") || "1 day";
+  }
+
+  // From joining until the end of the agreement. The round mark is today.
+  function ownerTimeHtml(owner) {
+    const { joined, left } = owner;
+    const [status, , look] = getOwnerStatus(owner);
+    const today = getTodayLocalDateStr();
+    const isActive = owner.status === "active";
+    const last = isActive ? today : left;
+    let note = "";
+    if (joined && last) {
+      note = last < joined ? "Not started yet" : isActive ? `${timeBetween(joined, last)} so far` : `after ${timeBetween(joined, last)}`;
+    }
+    const share = !isActive
+      ? 100
+      : joined && left && left > joined
+        ? Math.min(98.5, Math.max(1.5, ((Date.parse(today) - Date.parse(joined)) / (Date.parse(left) - Date.parse(joined))) * 100))
+        : null;
+    const end = (date, label) => `<div><b>${date ? shortDate(date) : "Not given"}</b>${label}</div>`;
+    return `
+      <div class="hs-span${isActive ? "" : " is-past"}">
+        <div class="hs-track" aria-hidden="true">${share === null ? "" : `<i style="width:${share.toFixed(2)}%"></i>`}${isActive && share !== null ? `<s style="left:${share.toFixed(2)}%"></s>` : ""}</div>
+        <div class="hs-ends">${end(joined, "Joined")}<div><b><i class="hs-dot ${look}"></i>${status}</b>${note}</div>${end(left, isActive ? "Agreement ends" : "Last day")}</div>
+      </div>`;
   }
 
   function historyMoney(value) {
-    if (value === null) return "<strong>Not known</strong>";
+    if (value === null || value === undefined) return '<strong class="is-unknown">Not known</strong>';
     const [rupees, paise] = formatCurrency(value).split(".");
     return `<strong>${rupees}${Number(paise) ? `<i>.${paise}</i>` : ""}</strong>`;
   }
 
-  function renderOwnerMoney(owner) {
+  function ownerMoneyHtml(owner) {
     const box = (label, value, note = "") =>
       `<div><dt>${label}</dt><dd>${historyMoney(value)}${note ? `<small>${note}</small>` : ""}</dd></div>`;
     const boxes = [
@@ -8436,29 +8705,29 @@
           : isPaid ? "Advance paid back" : "Advance to pay back";
       boxes.push(box(label, Math.abs(amount), isPaid && paidOn ? `on ${shortDate(paidOn)}` : "after the pending amount"));
     }
-    return `<dl class="history-money" style="--boxes: ${boxes.length}">${boxes.join("")}</dl>`;
+    return `<dl class="hs-money">${boxes.join("")}</dl>`;
   }
 
-  function renderOwnerFoods(owner) {
+  function ownerFoodsHtml(owner) {
     const foods = (owner.menu || "").split(",").map((food) => food.trim()).filter(Boolean);
-    if (!foods.length) return '<p class="history-none">Not given</p>';
-    const shown = state.historyAllFoods ? foods : foods.slice(0, HISTORY_FOODS_SHOWN);
+    if (!foods.length) return '<p class="hs-none">Not given</p>';
     const more = foods.length - HISTORY_FOODS_SHOWN;
-    return `<div class="history-foods">${shown.map((food) => `<span>${escapeHtml(food)}</span>`).join("")}${
+    const shown = openFolder.allFoods ? foods : foods.slice(0, HISTORY_FOODS_SHOWN);
+    const button =
       more > 0
-        ? `<button type="button" data-history-foods>${state.historyAllFoods ? "Show less" : `${more} more`}</button>`
-        : ""
-    }</div>`;
+        ? `<button type="button" data-history-foods>${openFolder.allFoods ? "Show less" : `${more} more`}</button>`
+        : "";
+    return `<ul class="${openFolder.allFoods ? "is-all" : ""}">${shown.map((food) => `<li title="${escapeHtml(food)}">${escapeHtml(food)}</li>`).join("")}</ul>${button}`;
   }
 
-  function renderOwnerMonths(owner) {
-    const none = (text) => `<h4>Payments by month</h4><p class="history-none">${text}</p>`;
+  function ownerMonthsHtml(owner) {
+    const none = (text) => `<h4>Payments by month</h4><p class="hs-none">${text}</p>`;
     if (getEffectivePermissions().billing === "none") return none("You cannot see the payments.");
     if (!owner.months) return none("Only the total is saved for this owner.");
     if (!owner.months.length) return none("No bills yet.");
-    const pageCount = Math.ceil(owner.months.length / HISTORY_MONTHS_PER_PAGE);
-    state.historyMonthPage = Math.min(state.historyMonthPage || 0, pageCount - 1);
-    const from = state.historyMonthPage * HISTORY_MONTHS_PER_PAGE;
+    const lastPage = Math.ceil(owner.months.length / HISTORY_MONTHS_PER_PAGE) - 1;
+    openFolder.monthPage = Math.min(Math.max(0, openFolder.monthPage), lastPage);
+    const from = openFolder.monthPage * HISTORY_MONTHS_PER_PAGE;
     const rows = owner.months
       .slice(from, from + HISTORY_MONTHS_PER_PAGE)
       .map(
@@ -8467,98 +8736,58 @@
       )
       .join("");
     const nav =
-      pageCount > 1 ? `<div class="history-nav">${historyArrows("months", state.historyMonthPage, pageCount, "months")}</div>` : "";
+      lastPage > 0
+        ? `<span>${historyArrow("data-history-months", -1, "Newer months", openFolder.monthPage === 0)}${historyArrow("data-history-months", 1, "Older months", openFolder.monthPage === lastPage)}</span>`
+        : "";
     return `
-      <div class="history-part-head"><h4>Payments by month</h4>${nav}</div>
-      <table class="history-months">
+      <h4>Payments by month${nav}</h4>
+      <table>
         <thead><tr><th scope="col">Month</th><th scope="col">Bill</th><th scope="col">Paid</th><th scope="col">Pending</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>`;
   }
 
-  const HISTORY_ICONS = {
-    bin: '<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/>',
-    download: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
-    upload: '<path d="M12 16V5M7.5 9.5 12 5l4.5 4.5M5 19.5h14"/>',
-    page: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4"/>',
-  };
+  const HISTORY_BIN = enquiryIcon('<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/>');
 
-  function renderOwnerAgreement(owner) {
+  // One line below the details. The real pages have the Aadhaar and PAN, and load only when somebody opens them.
+  function ownerAgreementHtml(owner) {
     const canChange = canApproveEnquiries() && getEffectivePermissions().shops === "write";
-    if (!owner.agreement) {
-      return `
-        <div class="history-no-agreement">${enquiryIcon(HISTORY_ICONS.page)}No agreement in the app for this shop</div>
-        ${
-          canChange
-            ? `<div class="history-actions"><button type="button" data-history-agreement="add">${enquiryIcon(HISTORY_ICONS.upload)}Add signed copy</button></div>`
-            : ""
-        }`;
-    }
-    if (!canApproveEnquiries()) return '<p class="history-none">You cannot open agreements. The MD can allow it in Access.</p>';
+    const line = (text, buttons = "") => `<h4>Agreement</h4><p>${text}</p>${buttons && `<div>${buttons}</div>`}`;
+    const button = (action, name) => `<button type="button" class="eq-btn" data-history-agreement="${action}">${name}</button>`;
+    if (!owner.agreement) return line("Not in the app", canChange ? button("add", "Add signed copy") : "");
+    if (!canApproveEnquiries()) return line("You cannot open agreements. The MD can allow it in Access.");
     const isSigned = owner.agreement === "signed";
-    // A drawing of page 1. The real pages have the Aadhaar and PAN, and load only when somebody opens them.
-    return `
-      <button type="button" class="history-page" data-history-agreement="view" aria-label="Open the agreement of ${escapeHtml(owner.shop_name)}">
-        <span>
-          <b>${isSigned ? "Signed agreement" : "Leave and Licence Agreement"}</b>
-          <em>Chennai Food Town</em><small>and</small><em>${escapeHtml(owner.shop_name)}</em>
-          <u></u><u></u><u></u>
-        </span>
-      </button>
-      <div class="history-actions">
-        <button type="button" class="is-main" data-history-agreement="view">View agreement</button>
-        <button type="button" data-history-agreement="download">${enquiryIcon(HISTORY_ICONS.download)}Download</button>
-        ${
-          isSigned && canChange
-            ? `<button type="button" class="is-icon" data-history-agreement="remove" aria-label="Remove the signed copy">${enquiryIcon(HISTORY_ICONS.bin)}</button>`
-            : ""
-        }
-      </div>`;
+    const remove = `<button type="button" class="eq-btn eq-round" data-history-agreement="remove" aria-label="Remove the signed copy" title="Remove the signed copy">${HISTORY_BIN}</button>`;
+    return line(
+      isSigned ? "Signed copy" : "Made in the app",
+      button("view", "View") + button("download", "Download") + (isSigned && canChange ? remove : "")
+    );
   }
 
   // Everything about one owner of the open shop number.
-  function renderOwnerCard(owner, owners, number) {
-    const [status, when, color] = getOwnerStatus(owner);
+  function ownerDetailsHtml(owner, number) {
     const field = (label, text) =>
       `<div><dt>${label}</dt><dd title="${escapeHtml(text)}">${escapeHtml(text)}</dd></div>`;
     const canDelete = owner.id && getEffectivePermissions().shops === "write";
-    const tabs = owners
-      .map((o) => {
-        const time = o.status === "active" ? "now" : o.left ? `left ${formatMonthShort(o.left.slice(0, 7))}` : "left";
-        return `<button type="button" data-history-owner="${escapeHtml(getHistoryKey(o))}" aria-pressed="${o === owner}">${escapeHtml(o.shop_name)}<small>${time}</small></button>`;
-      })
-      .join("");
     return `
-      <div class="history-tabs" role="group" aria-label="Owners of ${escapeHtml(number)}">${tabs}</div>
-      <div class="history-body">
-        <header>
-          <b>${escapeHtml(number.split(" ").pop())}</b>
-          <div><h3>${escapeHtml(owner.shop_name)}</h3><p>${escapeHtml([owner.owner_name, number].filter(Boolean).join(", "))}</p></div>
-          <p class="history-status ${color}"><strong>${status}</strong><small>${escapeHtml(when)}</small></p>
-          ${
-            canDelete
-              ? `<button type="button" data-history-delete="${escapeHtml(owner.id)}" aria-label="Delete ${escapeHtml(owner.shop_name)} from the history">${enquiryIcon(HISTORY_ICONS.bin)}</button>`
-              : ""
-          }
-        </header>
-        ${renderOwnerMoney(owner)}
-        <dl class="history-facts">
-          ${field("Phone", owner.phone || "Not given")}
-          ${field("Email", owner.email || "Not given")}
-          ${field("Rent", owner.rent === null ? "Not known" : `${formatCurrency(owner.rent).replace(/\.00$/, "")} a month`)}
-          ${field("Joined", owner.joined ? shortDate(owner.joined) : "Not given")}
-          ${field(owner.status === "left" ? "Left" : "Agreement ends", owner.left ? shortDate(owner.left) : "Not given")}
-        </dl>
-        <div class="history-parts">
-          <section><h4>Menu</h4>${renderOwnerFoods(owner)}${renderOwnerMonths(owner)}</section>
-          <section><h4>Agreement</h4>${renderOwnerAgreement(owner)}</section>
-        </div>
+      ${
+        canDelete
+          ? `<button type="button" class="eq-btn eq-round hs-bin" data-history-delete="${escapeHtml(owner.id)}" aria-label="Delete ${escapeHtml(owner.shop_name)} from the history" title="Delete from the history">${HISTORY_BIN}</button>`
+          : ""
+      }
+      <h3 id="history-owner-name" class="${canDelete ? "has-bin" : ""}">${escapeHtml(owner.shop_name)}</h3>
+      <p>${escapeHtml([owner.owner_name, number].filter(Boolean).join(", "))}</p>
+      ${ownerTimeHtml(owner)}
+      ${ownerMoneyHtml(owner)}
+      <dl class="hs-facts">
+        ${field("Phone", owner.phone || "Not given")}
+        ${field("Email", owner.email || "Not given")}
+        ${field("Rent", owner.rent === null || owner.rent === undefined ? "Not known" : `${formatCurrency(owner.rent).replace(/\.00$/, "")} a month`)}
+      </dl>
+      <div class="hs-parts">
+        <section><h4>Menu</h4>${ownerFoodsHtml(owner)}</section>
+        <section>${ownerMonthsHtml(owner)}</section>
       </div>`;
-  }
-
-  function getOpenHistoryOwner() {
-    const shop = state.shopHistory.find((s) => s.shop_number === state.historyShop);
-    return shop.owners.find((o) => getHistoryKey(o) === state.historyOwner);
   }
 
   const getOwnerAgreementUrl = (owner) => `${API_BASE}/shop-history/${encodeURIComponent(getHistoryKey(owner))}/agreement`;
@@ -8600,18 +8829,24 @@
     return texts;
   }
 
-  async function addSignedAgreement(owner, files) {
-    showShopSavedPopup("saving", owner.shop_name, "Saving the agreement");
+  async function addSignedAgreement(owner, number, files) {
+    window.cftSaving.show("signedCopy", {
+      name: owner.shop_name,
+      label: "Shop",
+      value: shopNumberOnly(number),
+      art: { shop: number, name: owner.shop_name },
+    });
     try {
       const body = JSON.stringify({ files: await readAgreementFiles(files) });
       await apiRequest(getOwnerAgreementUrl(owner), { method: "POST", showLoader: false, body });
     } catch (err) {
-      hideShopSavedPopup();
+      window.cftSaving.fail();
       showToast(err.message, "error");
       return;
     }
-    showShopSavedPopup("saved", owner.shop_name, "Agreement saved");
-    await loadShopHistory();
+    const loaded = loadShopHistory();
+    await window.cftSaving.done();
+    await loaded;
   }
 
   async function removeSignedAgreement(owner) {
@@ -8619,9 +8854,10 @@
     if (!(await confirmAction(text, "Remove the signed copy", "Yes, Remove"))) return;
     const key = getHistoryKey(owner);
     const { branch } = state;
+    const getText = () => isHistoryWindowOpen() && openFolder.owner === key && document.querySelector("#history-agreement p");
     await deleteWithUndo({
       label: "Signed copy",
-      sources: [document.querySelector("#history-view .history-page")],
+      sources: [getText()].filter(Boolean),
       hide: {
         shopHistory: (shops) =>
           shops.map((shop) => ({
@@ -8631,7 +8867,7 @@
       },
       render: renderShopHistory,
       reload: loadShopHistory,
-      findBack: () => document.querySelector("#history-view .history-page"),
+      findBack: () => getText() || undefined,
       request: () =>
         apiRequest(getOwnerAgreementUrl(owner), { method: "DELETE", branch, showLoader: false, isPendingDelete: true }),
       onDeleted: loadShopHistory,
@@ -8640,172 +8876,19 @@
 
   function handleAgreementAction(action) {
     const owner = getOpenHistoryOwner();
+    const number = openFolder.shop;
     if (action === "add") {
       const input = document.getElementById("history-agreement-files");
       input.value = "";
-      input.onchange = () => input.files.length && addSignedAgreement(owner, [...input.files]);
+      input.onchange = () => input.files.length && addSignedAgreement(owner, number, [...input.files]);
       input.click();
       return;
     }
-    const task = action === "remove" ? removeSignedAgreement(owner) : openOwnerAgreement(owner, state.historyShop, action === "download");
+    const task = action === "remove" ? removeSignedAgreement(owner) : openOwnerAgreement(owner, number, action === "download");
     task.catch((err) => showToast(err.message, "error"));
   }
 
-  function renderShopHistory() {
-    const people = getHistoryPeople();
-    const past = people.filter((p) => p.status === "left").length;
-    document.getElementById("history-present-count").textContent = people.length - past;
-    document.getElementById("history-past-count").textContent = past;
-    document.getElementById("btn-add-past-owner").classList.toggle("hidden", getEffectivePermissions().shops !== "write");
-
-    const isShop = state.historyView === "shop";
-    document.getElementById("history-view").dataset.view = isShop ? "shop" : "years";
-    // One owner fills the page, so there is nothing to choose.
-    document.querySelector('[data-view-page="shop-history"]').classList.toggle("hidden", isShop);
-    const hasRows = isShop ? renderHistoryShop() : renderHistoryYears(people);
-    document.getElementById("history-view").classList.toggle("is-empty", !hasRows);
-    document.getElementById("history-empty").textContent = !state.shopHistory
-      ? "Loading the shop history."
-      : people.length
-        ? "No shop, owner or menu with this name or number."
-        : "No shops yet.";
-  }
-
-  // The list on the left: years, or shop numbers. Returns the open entry.
-  function renderHistoryList(entries, isOpen, renderEntry, noun) {
-    const pageCount = Math.max(1, Math.ceil(entries.length / HISTORY_SHOPS_PER_PAGE));
-    state.historyPage = Math.min(state.historyPage || 0, pageCount - 1);
-    const from = state.historyPage * HISTORY_SHOPS_PER_PAGE;
-    const shown = entries.slice(from, from + HISTORY_SHOPS_PER_PAGE);
-    const open = shown.find(isOpen) || shown[0];
-    document.getElementById("history-shops").innerHTML = shown.map((entry) => renderEntry(entry, entry === open)).join("");
-    document.getElementById("history-shops-nav").innerHTML =
-      pageCount > 1
-        ? `<p>${from + 1} to ${from + shown.length} of ${entries.length}</p>${historyArrows("page", state.historyPage, pageCount, noun)}`
-        : "";
-    return open;
-  }
-
-  // One page of the right side: the owners of a shop, or the shops of a year.
-  function getHistoryRows(rows, perPage) {
-    const pageCount = Math.ceil(rows.length / perPage);
-    state.historyOwnerPage = Math.min(state.historyOwnerPage || 0, pageCount - 1);
-    const from = state.historyOwnerPage * perPage;
-    document.getElementById("history-owners-nav").innerHTML =
-      pageCount > 1
-        ? `<p>${from + 1} to ${Math.min(rows.length, from + perPage)} of ${rows.length}</p>${historyArrows("owners", state.historyOwnerPage, pageCount, "page")}`
-        : "";
-    return rows.slice(from, from + perPage);
-  }
-
-  function renderHistoryYears(people) {
-    const years = new Map();
-    people
-      .filter((p) => matchesHistorySearch(p.numbers, [p]))
-      .forEach((p) => {
-        const year = p.joined ? p.joined.slice(0, 4) : "No date";
-        if (!years.has(year)) years.set(year, []);
-        years.get(year).push(p);
-      });
-    const open = renderHistoryList(
-      [...years],
-      ([year]) => year === state.historyYear,
-      ([year, joined], isOpen) => `
-        <button type="button" data-history-year="${year}" aria-pressed="${isOpen}">
-          <span><strong>${year}</strong><small>${joined.length} ${joined.length === 1 ? "shop" : "shops"} joined</small></span>
-        </button>`,
-      "years"
-    );
-    state.historyYear = open?.[0];
-    if (!open) return false;
-    const [year, joined] = open;
-    document.getElementById("history-title").textContent =
-      year === "No date" ? "Shops without a joining date" : `Shops that joined in ${year}`;
-    const rows = getHistoryRows(joined, HISTORY_ROWS_PER_PAGE).map(renderHistoryRow).join("");
-    showShops(document.getElementById("history-rows"), "shop-history", rows, false);
-    return true;
-  }
-
-  function renderHistoryRow(person) {
-    const isActive = person.status === "active";
-    const end = person.left ? shortDate(person.left) : "Not given";
-    const label = person.numbers.map((n) => n.split(" ").pop()).join(", ");
-    return `
-      <tr data-card="${escapeHtml(getHistoryKey(person))}">
-        <td>
-          <button type="button" class="history-open" data-history-open="${escapeHtml(person.numbers[0])}" data-history-person="${escapeHtml(getHistoryKey(person))}" aria-label="All details of ${escapeHtml(person.shop_name)}, Shop ${escapeHtml(label)}">
-            <b>${escapeHtml(label)}</b>
-            <span><strong>${escapeHtml(person.shop_name)}</strong><small>Shop ${escapeHtml(label)}</small></span>
-          </button>
-        </td>
-        <td class="history-menu" data-label="Menu"><span title="${escapeHtml(person.menu || "")}">${escapeHtml(person.menu || "Not given")}</span></td>
-        <td data-label="Joined">${person.joined ? escapeHtml(shortDate(person.joined)) : "Not given"}</td>
-        <td data-label="Vacated">${
-          isActive
-            ? `<span class="enquiry-tag is-green">Working now</span><small>until ${escapeHtml(end)}</small>`
-            : escapeHtml(end)
-        }</td>
-      </tr>`;
-  }
-
-  function renderHistoryShop() {
-    const open = renderHistoryList(
-      (state.shopHistory || []).filter((s) => matchesHistorySearch([s.shop_number], s.owners)),
-      (shop) => shop.shop_number === state.historyShop,
-      (shop, isOpen) => {
-        const now = shop.owners.find((o) => o.status === "active");
-        const count = shop.owners.length;
-        return `
-          <button type="button" data-history-shop="${escapeHtml(shop.shop_number)}" aria-pressed="${isOpen}">
-            <b>${escapeHtml(shop.shop_number.split(" ").pop())}</b>
-            <span>${escapeHtml(now?.shop_name || "Empty now")}<small>${count} ${count === 1 ? "owner" : "owners"} so far</small></span>
-          </button>`;
-      },
-      "shops"
-    );
-    state.historyShop = open?.shop_number;
-    if (!open) return false;
-    document.getElementById("history-title").textContent = open.shop_number;
-    const owners = getHistoryRows(open.owners, HISTORY_OWNERS_PER_PAGE);
-    const owner = owners.find((o) => getHistoryKey(o) === state.historyOwner) || owners[0];
-    state.historyOwner = getHistoryKey(owner);
-    document.getElementById("history-owner").innerHTML = renderOwnerCard(owner, owners, open.shop_number);
-    return true;
-  }
-
-  // An owner of the open shop: the lists inside the card start from the beginning again.
-  function chooseHistoryOwner(key) {
-    state.historyOwner = key;
-    state.historyMonthPage = 0;
-    state.historyAllFoods = false;
-  }
-
-  function openHistoryShop(number, ownerKey) {
-    state.historyView = "shop";
-    state.historyShop = number;
-    chooseHistoryOwner(ownerKey);
-    document.getElementById("history-search-input").value = "";
-    state.historyPage = Math.floor(
-      state.shopHistory.findIndex((s) => s.shop_number === number) / HISTORY_SHOPS_PER_PAGE
-    );
-    const { owners } = state.shopHistory.find((s) => s.shop_number === number);
-    const position = owners.findIndex((o) => getHistoryKey(o) === ownerKey);
-    state.historyOwnerPage = Math.max(0, Math.floor(position / HISTORY_OWNERS_PER_PAGE));
-    renderShopHistory();
-    document.getElementById("btn-history-years").focus({ preventScroll: true });
-  }
-
-  function openHistoryYear(year) {
-    state.historyView = "years";
-    state.historyYear = year;
-    const years = [...new Set(getHistoryPeople().map((p) => (p.joined ? p.joined.slice(0, 4) : "No date")))];
-    state.historyPage = Math.max(0, Math.floor(years.indexOf(year) / HISTORY_SHOPS_PER_PAGE));
-    state.historyOwnerPage = 0;
-    renderShopHistory();
-  }
-
-  async function deletePastOwner(btn) {
-    const id = btn.dataset.historyDelete;
+  async function deletePastOwner(id) {
     const owner = state.shopHistory.flatMap((s) => s.owners).find((o) => o.id === id);
     const ok = await confirmAction(
       `${owner.shop_name} and its payments will be taken out of the shop history. ${UNDO_HINT}`,
@@ -8814,26 +8897,24 @@
     );
     if (!ok) return;
     const { branch } = state;
-    const number = state.historyShop;
+    let isOpen = true;
     await deleteWithUndo({
       label: owner.shop_name,
-      sources: [btn.closest(".history-body")],
+      // The whole folder falls into the bin.
+      sources: [document.querySelector("#history-modal .modal-card")],
       hide: {
         shopHistory: (shops) =>
           shops
             .map((shop) => ({ ...shop, owners: shop.owners.filter((o) => o.id !== id) }))
             .filter((shop) => shop.owners.length > 0),
       },
-      render: renderShopHistory,
-      reload: loadShopHistory,
-      findBack: () => {
-        if (state.historyView === "shop") {
-          state.historyShop = number;
-          chooseHistoryOwner(id);
-          renderShopHistory();
-        }
-        return document.querySelector(`[data-history-delete="${CSS.escape(id)}"]`)?.closest(".history-body");
+      render: () => {
+        if (isOpen) closeModal("history-modal");
+        isOpen = false;
+        renderShopHistory();
       },
+      reload: loadShopHistory,
+      findBack: () => document.querySelector(`#history-rows [data-card="${CSS.escape(id)}"]`) || undefined,
       request: () =>
         apiRequest(`${API_BASE}/shop-history/${encodeURIComponent(id)}`, {
           method: "DELETE",
@@ -8850,7 +8931,7 @@
     return [...document.querySelectorAll("#past-owner-form [name]")];
   }
 
-  function openPastOwnerWindow() {
+  function openPastOwnerWindow(number = "") {
     document.getElementById("past-owner-form").reset();
     const today = getTodayLocalDateStr();
     getPastOwnerFields().forEach((el) => {
@@ -8858,11 +8939,11 @@
       if (el.type === "date") el.max = today;
     });
     document.getElementById("past-owner-message").textContent = "";
-    const number = document.getElementById("past-owner-number");
-    // reset() goes back to this value, so the filled number does not count as typed.
-    number.defaultValue = (state.historyView === "shop" && state.historyShop) || "";
+    const field = document.getElementById("past-owner-number");
+    // This is also the value reset() goes back to, so the filled number does not count as typed.
+    field.defaultValue = number;
     openModal("past-owner-modal");
-    (number.value ? document.getElementById("past-owner-shop-name") : number).focus();
+    (number ? document.getElementById("past-owner-shop-name") : field).focus();
   }
 
   function attemptClosePastOwnerModal() {
@@ -8896,7 +8977,13 @@
       return;
     }
     message.textContent = "";
-    showShopSavedPopup("saving", body.shop_name, "Saving the owner");
+    const number = body.shop_number.replace(/^shop\s*/i, "");
+    window.cftSaving.show("pastOwner", {
+      name: body.shop_name,
+      label: `Shop ${number}`,
+      value: `${formatMonthShort(body.joined.slice(0, 7))} to ${formatMonthShort(body.left.slice(0, 7))}`,
+      art: { shop: `Shop ${number}`, name: body.shop_name, menu: body.menu || "" },
+    });
     try {
       await apiRequest(`${API_BASE}/shop-history`, {
         method: "POST",
@@ -8904,90 +8991,102 @@
         body: JSON.stringify(body),
       });
     } catch (err) {
-      hideShopSavedPopup();
+      window.cftSaving.fail();
       message.textContent = err.message;
       return;
     }
     closeModal("past-owner-modal");
-    showShopSavedPopup("saved", body.shop_name, "Owner saved");
     document.getElementById("history-search-input").value = "";
-    await loadShopHistory();
-    if (state.historyView !== "shop") openHistoryYear(body.joined.slice(0, 4));
+    state.historyYear = "";
+    // The page with the new owner opens.
+    const loaded = loadShopHistory().then(() => {
+      const at = getHistoryPeople().findIndex((p) => p.shop_name === body.shop_name && p.joined === body.joined);
+      const perPage = getShopView("shop-history") === "list" ? HISTORY_LINES_PER_PAGE : HISTORY_FOLDERS_PER_PAGE;
+      state.historyPage = Math.floor(Math.max(0, at) / perPage) + 1;
+      renderShopHistory();
+    });
+    await window.cftSaving.done();
+    await loaded;
   }
 
   function initShopHistory() {
-    document.getElementById("history-search-input").addEventListener("input", () => {
-      state.historyPage = 0;
-      state.historyOwnerPage = 0;
+    const byId = (id) => document.getElementById(id);
+    // The clicked button was drawn again: keep the keyboard where it was.
+    const focusAgain = (selector) => document.querySelector(selector)?.focus({ preventScroll: true });
+    // At the last page this arrow is off, so the other one gets the keyboard.
+    const arrowAgain = (name, step) =>
+      focusAgain(document.querySelector(`[${name}="${step}"]:not(:disabled)`) ? `[${name}="${step}"]` : `[${name}]:not(:disabled)`);
+
+    byId("history-search-input").addEventListener("input", () => {
+      state.historyPage = 1;
       renderShopHistory();
     });
-    document.getElementById("history-view").addEventListener("click", (e) => {
+    initHistoryYearMenu();
+    initShopPager("history-pager", "tab-shop-history", (page) => {
+      state.historyPage = page;
+      renderShopHistory();
+    });
+    byId("history-rows").addEventListener("click", (e) => {
+      const card = e.target.closest("[data-history-open]");
+      if (card) openHistoryFolder(card.dataset.historyOpen, card.dataset.card);
+    });
+
+    byId("history-modal").addEventListener("click", (e) => {
       const btn = e.target.closest("button");
+      if (isHistoryListOpen() && !e.target.closest("#history-shops, #btn-history-shops")) toggleHistoryShops(false);
       if (!btn) return;
-      const { historyShop, historyYear, historyPage, historyOwners, historyDelete, historyOpen } = btn.dataset;
-      const { historyPerson, historyOwner, historyMonths, historyFoods, historyAgreement } = btn.dataset;
-      if (historyAgreement) {
+      const { historyOwner, historyOwners, historyAdd, historyStep, historyShop, historyList } = btn.dataset;
+      const { historyMonths, historyFoods, historyAgreement, historyDelete } = btn.dataset;
+      if (btn.id === "btn-history-shops") {
+        toggleHistoryShops(!isHistoryListOpen());
+      } else if (historyAgreement) {
         handleAgreementAction(historyAgreement);
-        return;
-      }
-      if (historyDelete) {
-        deletePastOwner(btn);
-        return;
-      }
-      if (historyOpen) {
-        openHistoryShop(historyOpen, historyPerson);
-        return;
-      }
-      if (btn.id === "btn-history-years") {
-        document.getElementById("history-search-input").value = "";
-        openHistoryYear(state.historyYear);
-        document.querySelector('#history-shops [aria-pressed="true"]')?.focus({ preventScroll: true });
-        return;
-      }
-      if (historyShop || historyYear) {
-        state.historyShop = historyShop || state.historyShop;
-        state.historyYear = historyYear || state.historyYear;
-        state.historyOwnerPage = 0;
-        chooseHistoryOwner(null);
-      } else if (historyPage) {
-        state.historyPage += Number(historyPage);
-        state.historyOwnerPage = 0;
-        chooseHistoryOwner(null);
+      } else if (historyDelete) {
+        deletePastOwner(historyDelete).catch((err) => showToast(err.message, "error"));
+      } else if (historyAdd !== undefined) {
+        openPastOwnerWindow(openFolder.shop);
+      } else if (historyList) {
+        openFolder.listPage += Number(historyList);
+        renderHistoryShops();
+        arrowAgain("data-history-list", historyList);
+      } else if (historyShop) {
+        chooseHistoryOwner(historyShop);
+        toggleHistoryShops(false);
+        renderHistoryWindow();
+        focusAgain("#btn-history-shops");
+      } else if (historyStep) {
+        const at = state.shopHistory.findIndex((s) => s.shop_number === openFolder.shop);
+        chooseHistoryOwner(state.shopHistory[at + Number(historyStep)].shop_number);
+        renderHistoryWindow();
+        arrowAgain("data-history-step", historyStep);
       } else if (historyOwner) {
-        chooseHistoryOwner(historyOwner);
+        chooseHistoryOwner(openFolder.shop, historyOwner);
+        renderHistoryWindow();
+        focusAgain('#history-tabs [aria-pressed="true"]');
+      } else if (historyOwners) {
+        openFolder.ownerPage += Number(historyOwners);
+        renderHistoryWindow();
+        arrowAgain("data-history-owners", historyOwners);
       } else if (historyMonths) {
-        state.historyMonthPage += Number(historyMonths);
+        openFolder.monthPage += Number(historyMonths);
+        renderHistoryWindow();
+        arrowAgain("data-history-months", historyMonths);
       } else if (historyFoods !== undefined) {
-        state.historyAllFoods = !state.historyAllFoods;
-      } else {
-        chooseHistoryOwner(null);
-        state.historyOwnerPage += Number(historyOwners);
+        openFolder.allFoods = !openFolder.allFoods;
+        renderHistoryWindow();
+        focusAgain("[data-history-foods]");
       }
-      renderShopHistory();
-      // The clicked button was drawn again: keep the keyboard where it was.
-      const again =
-        historyShop || historyYear
-          ? '#history-shops [aria-pressed="true"]'
-          : historyPage
-            ? "#history-shops-nav button:not(:disabled)"
-            : historyOwner
-              ? '.history-tabs [aria-pressed="true"]'
-              : historyMonths
-                ? `[data-history-months="${historyMonths}"]:not(:disabled), [data-history-months]:not(:disabled)`
-                : historyFoods !== undefined
-                  ? "[data-history-foods]"
-                  : "#history-owners-nav button:not(:disabled)";
-      document.querySelector(again)?.focus({ preventScroll: true });
     });
-    document.getElementById("btn-add-past-owner").addEventListener("click", openPastOwnerWindow);
-    const form = document.getElementById("past-owner-form");
+
+    byId("btn-add-past-owner").addEventListener("click", () => openPastOwnerWindow());
+    const form = byId("past-owner-form");
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       savePastOwner();
     });
     form.addEventListener("input", (e) => {
       e.target.closest(".shop-win-field")?.classList.remove("is-missing");
-      document.getElementById("past-owner-message").textContent = "";
+      byId("past-owner-message").textContent = "";
     });
   }
 
@@ -13054,7 +13153,7 @@
 
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
-      if (window.cftSaving.dismiss() || dismissBillSavePopup() || dismissShopSavedPopup()) return;
+      if (window.cftSaving.dismiss() || dismissBillSavePopup()) return;
       if (!document.getElementById("bill-delete-modal").classList.contains("hidden")) {
         closeModal("bill-delete-modal");
         return;
@@ -13160,6 +13259,19 @@
       }
       if (!document.getElementById("past-owner-modal").classList.contains("hidden")) {
         attemptClosePastOwnerModal();
+        return;
+      }
+      if (!document.getElementById("user-modal").classList.contains("hidden")) {
+        closeModal("user-modal");
+        return;
+      }
+      if (isHistoryWindowOpen()) {
+        if (isHistoryListOpen()) {
+          toggleHistoryShops(false);
+          document.getElementById("btn-history-shops").focus({ preventScroll: true });
+        } else {
+          closeModal("history-modal");
+        }
         return;
       }
       if (isBillViewOpen()) {
@@ -13718,7 +13830,7 @@
     });
   }
 
-  async function loadAccessControlData() {
+  async function loadAccessControlData(isShown = true) {
     const perms = getEffectivePermissions();
     if (perms.access_control === "none") return;
     try {
@@ -13728,13 +13840,14 @@
       ]);
       state.allRolesPermissions = matrixRes.all_roles_permissions || {};
       state.usersList = withoutDeleted("usersList", usersRes || []);
-      renderAccessPage();
+      if (isShown) renderAccessPage();
     } catch (err) {
       // Ignore if the role has no access
     }
   }
 
   // --- Access page: the people who sign in (Manage users) and what each role can do (Manage roles) ---
+  // The styles are in access.css.
   const accessIcon = (path) =>
     `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
   const LOCK_ICON = accessIcon('<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>');
@@ -13743,8 +13856,9 @@
     ["view", "See only"],
     ["write", "Can change"],
   ];
+  const USERS_PER_PAGE = 8;
   // `draft` holds the changes that are not saved yet: { role: { module: level } }
-  const accessPage = { tab: "users", role: "", draft: {}, isSaving: false };
+  const accessPage = { tab: "users", role: "", draft: {}, isSaving: false, userPage: 1 };
 
   const getAccessRole = () => state.currentUser?.role || "";
 
@@ -13779,122 +13893,200 @@
     });
     document.getElementById("access-users").classList.toggle("hidden", !isUsers);
     document.getElementById("access-roles").classList.toggle("hidden", isUsers);
-    document.getElementById("btn-add-user").classList.toggle("hidden", !isUsers || !canManageAccess());
+    document.getElementById("btn-add-user").classList.toggle("hidden", !canManageAccess());
 
-    const changes = unsaved.reduce((sum, role) => sum + Object.keys(accessPage.draft[role]).length, 0);
-    document.getElementById("role-unsaved").classList.toggle("hidden", isUsers || !changes);
-    document.getElementById("role-unsaved-text").textContent =
-      `Not saved yet. Press Save to apply the ${changes === 1 ? "change" : "changes"}.`;
+    const changes = countRoleChanges();
+    document.getElementById("role-unsaved").classList.toggle("hidden", !changes);
+    document.getElementById("role-unsaved-text").textContent = changes
+      ? `Not saved yet. Press Save to apply the ${changes === 1 ? "change" : "changes"}.`
+      : "";
     const saveBtn = document.getElementById("btn-save-roles");
-    saveBtn.classList.toggle("hidden", isUsers || !canManageAccess());
-    saveBtn.disabled = !changes || accessPage.isSaving;
+    saveBtn.disabled = accessPage.isSaving;
     saveBtn.textContent = accessPage.isSaving ? "Saving" : "Save";
     document.getElementById("btn-undo-roles").disabled = accessPage.isSaving;
     renderUsersList();
     renderRolePermissions();
   }
 
-  // --- Manage users ---
+  const countRoleChanges = () => Object.values(accessPage.draft).reduce((sum, changes) => sum + Object.keys(changes).length, 0);
+
+  // --- Manage users: every person is a small card (Card view) or a line (List view) ---
   // Only the MD sees staff of more than one branch.
   function getUserBranchName(user) {
-    if (!canChangeBranch() || user.role === "Owner") return "";
+    if (!canChangeBranch()) return "";
+    if (user.role === "Owner") return "Both branches";
     return getBranches().find((branch) => branch.id === user.branch)?.name || "No branch";
   }
 
-  function renderUsersList() {
-    const canManage = canManageAccess();
-    const rows = state.usersList.map((user) => {
-      const isOwner = user.role === "Owner";
-      const isMe = user.id === state.currentUser.id;
-      const name = formatActorDisplayName(user.name, user.role);
-      const safeName = escapeHtml(name);
-      const role =
-        isOwner || isMe || !canManage || !canManageRole(user.role)
-          ? `<b>${escapeHtml(formatRoleLabel(user.role))}</b>`
-          : `<select data-user-role aria-label="Role of ${safeName}">${RBAC_ROLES.filter((r) => r !== "Owner" && canManageRole(r))
-              .map((r) => `<option${r === user.role ? " selected" : ""}>${escapeHtml(r)}</option>`)
-              .join("")}</select>`;
-      const signIn = isOwner
-        ? "<small>Always</small>"
-        : `<button type="button" class="access-switch" role="switch" data-user-switch aria-checked="${Boolean(user.is_active)}"
-             aria-label="${safeName} can sign in"${canManage && !isMe && canManageRole(user.role) ? "" : " disabled"}><i></i></button>`;
-      const canEdit = canManage && canManageRole(user.role);
-      const edit = `<button type="button" data-user-edit aria-label="Edit ${safeName}">${accessIcon('<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>')}Edit</button>`;
-      const remove = `<button type="button" class="is-remove" data-user-remove aria-label="Remove ${safeName}">${accessIcon('<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/>')}Remove</button>`;
-      return `
-        <li class="access-user${user.is_active ? "" : " is-off"}" data-user-id="${escapeHtml(user.id)}">
-          <span class="access-person"><b aria-hidden="true">${enquiryInitial(name)}</b><span><strong>${safeName}</strong><small>${escapeHtml([user.email, getUserBranchName(user)].filter(Boolean).join(" \u00b7 "))}</small></span></span>
-          <span class="access-role">${role}</span>
-          <span class="access-signin"><em>Can sign in</em>${signIn}</span>
-          <span class="access-user-buttons">${canEdit ? edit : ""}${canEdit && !isOwner && !isMe ? remove : ""}</span>
-        </li>`;
+  const getUserName = (user) => formatActorDisplayName(user.name, user.role);
+
+  function getFoundUsers() {
+    const words = document.getElementById("user-search-input").value.toLowerCase().split(/\s+/).filter(Boolean);
+    return state.usersList.filter((user) => {
+      const text = [getUserName(user), user.email, formatRoleLabel(user.role), getUserBranchName(user)].join(" ").toLowerCase();
+      return words.every((word) => text.includes(word));
     });
-    document.getElementById("access-user-list").innerHTML = rows.join("") || '<li class="access-empty">No users yet.</li>';
+  }
+
+  const userInitialHtml = (name, role) => `<b class="ac-initial${role === "Owner" ? " is-md" : ""}" aria-hidden="true">${name ? enquiryInitial(name) : "?"}</b>`;
+  // What this user may do with that person: the role, the switch and the two buttons.
+  function getUserParts(user) {
+    const isOwner = user.role === "Owner";
+    const isMe = user.id === state.currentUser.id;
+    const isFree = canManageAccess() && canManageRole(user.role);
+    const safeName = escapeHtml(getUserName(user));
+    const role =
+      isOwner || isMe || !isFree
+        ? `<span class="ac-role">${escapeHtml(formatRoleLabel(user.role))}</span>`
+        : `<select class="ac-role" data-user-role aria-label="Role of ${safeName}">${RBAC_ROLES.filter((r) => r !== "Owner" && canManageRole(r))
+            .map((r) => `<option${r === user.role ? " selected" : ""}>${escapeHtml(r)}</option>`)
+            .join("")}</select>`;
+    const signIn = isOwner
+      ? ""
+      : `<button type="button" class="ac-switch" role="switch" data-user-switch aria-checked="${Boolean(user.is_active)}"
+           aria-label="${safeName} can sign in"${isFree && !isMe ? "" : " disabled"}><i></i></button>`;
+    const edit = `<button type="button" data-user-edit aria-label="Edit ${safeName}" title="Edit">${accessIcon('<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/>')}</button>`;
+    const remove = `<button type="button" data-user-remove aria-label="Remove ${safeName}" title="Remove">${accessIcon('<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/>')}</button>`;
+    const buttons = `<span class="ac-buttons">${isFree ? edit : ""}${isFree && !isOwner && !isMe ? remove : ""}</span>`;
+    return { role, signIn, buttons };
+  }
+
+  function userCardHtml(user) {
+    const { role, signIn, buttons } = getUserParts(user);
+    const name = getUserName(user);
+    const signInText = user.role === "Owner" ? "Can always sign in" : user.is_active ? "Can sign in" : "Cannot sign in";
+    return `
+      <li class="ac-card${user.is_active ? "" : " is-off"}" data-user-id="${escapeHtml(user.id)}">
+        ${userInitialHtml(name, user.role)}
+        <span class="ac-person"><strong title="${escapeHtml(name)}">${escapeHtml(name)}</strong><small title="${escapeHtml(user.email)}">${escapeHtml(user.email)}</small></span>
+        <div class="ac-card-role">${role}${canChangeBranch() ? `<small>${escapeHtml(getUserBranchName(user))}</small>` : ""}</div>
+        <footer>${signIn}<span>${signInText}</span>${buttons}</footer>
+      </li>`;
+  }
+
+  function userLineHtml(user) {
+    const { role, signIn, buttons } = getUserParts(user);
+    const name = getUserName(user);
+    return `
+      <li class="ac-line${user.is_active ? "" : " is-off"}" data-user-id="${escapeHtml(user.id)}">
+        ${userInitialHtml(name, user.role)}
+        <span class="ac-person"><strong>${escapeHtml(name)}</strong><small>${escapeHtml(user.email)}</small></span>
+        ${role}
+        ${canChangeBranch() ? `<span class="ac-line-branch">${escapeHtml(getUserBranchName(user))}</span>` : ""}
+        <span class="ac-line-signin">${signIn}${user.role === "Owner" ? "Always" : user.is_active ? "Yes" : "No"}</span>
+        ${buttons}
+      </li>`;
+  }
+
+  function renderUsersList() {
+    const users = getFoundUsers();
+    const pageCount = Math.max(1, Math.ceil(users.length / USERS_PER_PAGE));
+    accessPage.userPage = Math.min(Math.max(1, accessPage.userPage), pageCount);
+    const from = (accessPage.userPage - 1) * USERS_PER_PAGE;
+    const shown = users.slice(from, from + USERS_PER_PAGE);
+    const isLoaded = Object.keys(state.allRolesPermissions || {}).length > 0;
+    document.getElementById("user-empty").textContent = users.length
+      ? ""
+      : !isLoaded
+        ? "Loading the users."
+        : state.usersList.length
+          ? "No user with this name or role."
+          : "No users yet.";
+    const isList = getShopView("access") === "list";
+    const head = `<li class="ac-line is-head" aria-hidden="true"><span></span><span>Name</span><span>Role</span>${canChangeBranch() ? "<span>Branch</span>" : ""}<span>Can sign in</span><span></span></li>`;
+    const box = document.getElementById("access-user-list");
+    box.classList.toggle("has-branch", canChangeBranch());
+    showShops(box, "access", isList && shown.length ? head + shown.map(userLineHtml).join("") : shown.map(userCardHtml).join(""), shown.length > 0);
+
+    document.getElementById("user-pager").classList.toggle("hidden", !users.length);
+    const range = pageCount < 2 ? "" : `${shown.length === 1 ? from + 1 : `${from + 1} to ${from + shown.length}`} of `;
+    document.getElementById("user-pager-text").textContent = `${range}${users.length} ${users.length === 1 ? "user" : "users"}`;
+    renderPageNumbers("user-pager-nav", accessPage.userPage, pageCount);
   }
 
   const findUser = (el) => state.usersList.find((user) => user.id === el.closest("[data-user-id]")?.dataset.userId);
 
-  async function updateUser(user, change, message) {
-    try {
-      await apiRequest(`/api/users/${encodeURIComponent(user.id)}`, { method: "PUT", body: JSON.stringify(change) });
-      showToast(message);
-    } catch (err) {
-      showToast(err.message, "error");
-    }
-    await loadAccessControlData();
+  const sendUserChange = (user, change) =>
+    apiRequest(`/api/users/${encodeURIComponent(user.id)}`, { method: "PUT", body: JSON.stringify(change), showLoader: false });
+  const reloadAccess = (isShown = true) => quietly(() => loadAccessControlData(isShown));
+
+  function showUserSaving(kind, { name, role, branch, email }) {
+    window.cftSaving.show(kind, {
+      name,
+      label: formatRoleLabel(role),
+      value: branch || email || "",
+      art: { name, role: formatRoleLabel(role) },
+    });
   }
 
   async function changeUserRole(select) {
     const user = findUser(select);
     const role = select.value;
-    if (await confirmAction(`Change the role of ${user.name} from ${user.role} to ${role}?`, "Change role", "Change")) {
-      await updateUser(user, { role }, `${user.name} is now ${role}.`);
-    } else {
+    if (!(await confirmAction(`Change the role of ${user.name} from ${user.role} to ${role}?`, "Change role", "Change"))) {
       renderUsersList();
+      return;
     }
+    showUserSaving("staffSaved", { name: user.name, role, branch: getUserBranchName(user), email: user.email });
+    try {
+      await sendUserChange(user, { role });
+      window.cftSaving.done();
+    } catch (err) {
+      window.cftSaving.fail();
+      showToast(err.message, "error");
+    }
+    await reloadAccess();
   }
 
   async function switchUserSignIn(user) {
     const isActive = !user.is_active;
     const question = `${user.name} is signed out and cannot sign in until you switch it on again.`;
     if (!isActive && !(await confirmAction(question, "Stop signing in?", "Stop"))) return;
-    await updateUser(user, { is_active: isActive }, `${user.name} ${isActive ? "can sign in again" : "cannot sign in any more"}.`);
+    try {
+      await sendUserChange(user, { is_active: isActive });
+      showToast(`${user.name} ${isActive ? "can sign in again" : "cannot sign in any more"}.`);
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+    await reloadAccess();
   }
 
   async function removeUser(user) {
     if (!(await confirmAction(`${user.name} is removed and cannot sign in any more. ${UNDO_HINT}`, "Remove user?", "Remove"))) return;
-    const row = document.querySelector(`#access-user-list [data-user-id="${CSS.escape(user.id)}"]`);
+    const findRow = () => document.querySelector(`#access-user-list [data-user-id="${CSS.escape(user.id)}"]`);
     await deleteWithUndo({
       label: user.name,
-      sources: [row],
+      sources: [findRow()],
       hide: { usersList: (users) => users.filter((u) => u.id !== user.id) },
       render: renderAccessPage,
       reload: loadAccessControlData,
-      findBack: () => document.querySelector(`#access-user-list [data-user-id="${CSS.escape(user.id)}"]`),
+      findBack: findRow,
       request: () =>
         apiRequest(`/api/users/${encodeURIComponent(user.id)}`, { method: "DELETE", showLoader: false, isPendingDelete: true }),
       onDeleted: async () => {
         showToast(`${user.name} was removed.`);
-        await loadAccessControlData();
+        await reloadAccess();
       },
     });
   }
 
-  // --- The window to add or edit a user ---
+  // --- The window to add or edit a user: the card at the left fills while you type ---
   let editedUser = null;
 
   function renderUserPreview() {
     const { elements } = document.getElementById("user-form");
     const name = elements.name.value.trim();
-    document.getElementById("user-preview-initial").innerHTML = name ? enquiryInitial(name) : "?";
-    document.getElementById("user-preview-name").textContent = name || "Name";
-    document.getElementById("user-preview-email").textContent = elements.email.value.trim() || "Email";
-    document.getElementById("user-preview-role").textContent =
-      editedUser?.role === "Owner"
-        ? "MD"
-        : [elements.role.value || "Choose a role", getBranches().find((b) => b.id === elements.branch?.value)?.name]
-            .filter(Boolean)
-            .join(", ");
+    const role = editedUser?.role === "Owner" ? "Owner" : elements.role.value;
+    const branch = canChangeBranch()
+      ? role === "Owner"
+        ? "Both branches"
+        : getBranches().find((b) => b.id === elements.branch?.value)?.name || ""
+      : "";
+    document.getElementById("user-badge").innerHTML = `
+      <div class="ac-preview">
+        ${userInitialHtml(name, role)}
+        <strong>${escapeHtml(name || "Name")}</strong><small>${escapeHtml(elements.email.value.trim() || "Email")}</small>
+        <span class="ac-role">${escapeHtml(role ? formatRoleLabel(role) : "Role")}</span><small>${escapeHtml(branch)}</small>
+      </div>`;
   }
 
   function setPasswordShown(isShown) {
@@ -13917,7 +14109,7 @@
       )
       .join("");
     const { name, email, password, role, shops } = form.elements;
-    name.value = user ? formatActorDisplayName(user.name, user.role) : "";
+    name.value = user ? getUserName(user) : "";
     email.value = user?.email || "";
     role.value = user?.role || "";
     shops.value = (user?.assigned_shops || []).join(", ");
@@ -13979,99 +14171,64 @@
       user.role = role.value;
       if (canChangeBranch()) user.branch = form.querySelector('[name="branch"]:checked').value;
     }
+    const isNew = !editedUser;
+    const shownRole = user.role || "Owner";
+    const branch = getUserBranchName({ role: shownRole, branch: user.branch });
+    showUserSaving(isNew ? "staff" : "staffSaved", { name: user.name, role: shownRole, branch, email: user.email });
     const saveBtn = document.getElementById("btn-save-user");
     saveBtn.disabled = true;
+    let saved;
     try {
-      const saved = await apiRequest(editedUser ? `/api/users/${encodeURIComponent(editedUser.id)}` : "/api/users", {
-        method: editedUser ? "PUT" : "POST",
+      saved = await apiRequest(isNew ? "/api/users" : `/api/users/${encodeURIComponent(editedUser.id)}`, {
+        method: isNew ? "POST" : "PUT",
         body: JSON.stringify(user),
+        showLoader: false,
       });
-      if (saved.id === state.currentUser.id) {
-        Object.assign(state.currentUser, { name: saved.name, email: saved.email });
-        document.getElementById("session-user-name").textContent = formatActorDisplayName(saved.name, saved.role);
-      }
-      closeModal("user-modal");
-      showToast(`${saved.name} was ${editedUser ? "saved" : "added"}.`);
-      await loadAccessControlData();
     } catch (err) {
+      window.cftSaving.fail();
       message.textContent = err.message;
+      return;
     } finally {
       saveBtn.disabled = false;
     }
+    if (saved.id === state.currentUser.id) {
+      Object.assign(state.currentUser, { name: saved.name, email: saved.email });
+      document.getElementById("session-user-name").textContent = getUserName(saved);
+    }
+    closeModal("user-modal");
+    window.cftSaving.done();
+    await reloadAccess(!isNew);
+    if (!isNew) return;
+    // Opens the page where the new user stands.
+    document.getElementById("user-search-input").value = "";
+    const place = state.usersList.findIndex((u) => u.id === saved.id);
+    accessPage.userPage = Math.floor(Math.max(0, place) / USERS_PER_PAGE) + 1;
+    renderAccessPage();
   }
 
-  // --- Manage roles ---
-  function renderRolePermissions() {
-    const roles = RBAC_ROLES;
-    if (!roles.includes(accessPage.role)) accessPage.role = roles.find(canEditRole) || roles[0];
-    const role = accessPage.role;
-    const canEdit = canEditRole(role) && !accessPage.isSaving;
-    document.getElementById("access-role-tabs").innerHTML = roles
-      .map(
-        (name) =>
-          `<button type="button" role="tab" data-role="${escapeHtml(name)}" aria-selected="${name === role}" tabindex="${name === role ? 0 : -1}">${escapeHtml(
-            formatRoleLabel(name)
-          )}${accessPage.draft[name] ? '<i title="Not saved yet"><span class="sr-only">, not saved yet</span></i>' : ""}</button>`
-      )
-      .join("");
-    document.getElementById("access-role-title").textContent = 
-      `What can the ${formatRoleLabel(role)} do${canChangeBranch() ? ` in ${getBranches().find((b) => b.id === state.branch)?.name}` : ""}?`;
-    let note = "";
-    if (role === "Owner") note = "The MD always has full access.";
-    else if (canManageAccess() && !canEditRole(role)) note = "The MD changes this role.";
-    document.getElementById("access-role-note").textContent = note;
+  // --- Manage roles: the roles at the top, below them one list with all pages ---
+  const BILL_PAYMENTS = [
+    "payment_details",
+    "Bill and how it was paid",
+    '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9.5 8h5M9.5 12h5"/>',
+    "\u201cCan change\u201d also edits bills",
+  ];
+  // The pages in their order. The line for the payments stands below Monthly Bills.
+  const ROLE_PAGES = RBAC_MODULES.flatMap((item) => (item[0] === "billing" ? [item, BILL_PAYMENTS] : [item]));
 
-    const rows = RBAC_MODULES.map(([moduleKey, label, icon]) => {
-      const level = getRoleLevel(role, moduleKey);
-      const isChanged = accessPage.draft[role]?.[moduleKey] !== undefined;
-      const isFree = canEdit && canEditLine(moduleKey);
-      const levels = ROLE_LEVELS.map(
-        ([key, text]) =>
-          `<button type="button" role="radio" data-module="${moduleKey}" data-level="${key}" aria-checked="${key === level}" tabindex="${key === level ? 0 : -1}"${isFree ? "" : " disabled"}>${text}</button>`
-      ).join("");
-      return `
-        <div class="access-row${isChanged ? " is-changed" : ""}">
-          ${accessIcon(icon)}<strong>${escapeHtml(label)}</strong>
-          ${isChanged ? `<small>Before: ${levelLabel(getSavedLevel(role, moduleKey))}</small>` : getLineNote(canEdit, moduleKey)}
-          <div class="access-levels" role="radiogroup" aria-label="${escapeHtml(label)}">${levels}</div>
-        </div>`;
-    });
-    const switches = ROLE_SWITCHES.map((item) => renderRoleSwitch(role, canEdit, item));
-    document.getElementById("access-role-rows").innerHTML = [...rows, ...switches, renderBillPaymentsRow(role, canEdit)].join("");
-  }
+  // Who sees how a bill was paid needs the Monthly Bills page for it.
+  const isPageUsable = (role, moduleKey) => moduleKey !== "payment_details" || getRoleLevel(role, "billing") !== "none";
+  const getPageLevel = (role, moduleKey) => (isPageUsable(role, moduleKey) ? getRoleLevel(role, moduleKey) : "none");
 
   // The MD gives these to any role. Other people who may edit a role see them, but cannot change them.
   const MD_LINES = [
     "access_control", "send_enquiry_link", "approve_enquiries", "settlement", "all_collections", "alerts", "payment_details",
   ];
   const canEditLine = (moduleKey) => getAccessRole() === "Owner" || !MD_LINES.includes(moduleKey);
-  const getLineNote = (canEdit, moduleKey) =>
-    canEdit && !canEditLine(moduleKey) ? `<span class="access-locked">${LOCK_ICON}The MD decides this</span>` : "";
-
-  // Who sees how a bill was paid, and who edits bills.
-  function renderBillPaymentsRow(role, canEditThisRole) {
-    const hasBills = getRoleLevel(role, "billing") !== "none";
-    const level = hasBills ? getRoleLevel(role, "payment_details") : "none";
-    const isChanged = accessPage.draft[role]?.payment_details !== undefined;
-    const canEdit = canEditThisRole && hasBills && canEditLine("payment_details");
-    const levels = ROLE_LEVELS.map(
-      ([key, text]) =>
-        `<button type="button" role="radio" data-module="payment_details" data-level="${key}" aria-checked="${key === level}" tabindex="${key === level ? 0 : -1}"${canEdit ? "" : " disabled"}>${text}</button>`
-    ).join("");
-    const note = hasBills
-      ? getLineNote(canEditThisRole, "payment_details")
-      : '<span class="access-locked">Needs access to Monthly Bills</span>';
-    return `
-      <div class="access-row is-approve${isChanged ? " is-changed" : ""}">
-        ${accessIcon('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9.5 8h5M9.5 12h5"/>')}<strong>Bill and how it was paid<em>Payment way, date, time and who took the money. "Can change" also edits bills.</em></strong>
-        ${isChanged ? `<small>Before: ${levelLabel(getSavedLevel(role, "payment_details"))}</small>` : note}
-        <div class="access-levels" role="radiogroup" aria-label="Bill and how it was paid">${levels}</div>
-      </div>`;
-  }
 
   // What a role can do or not. `needs` is the page that the role must see for it.
   const ROLE_SWITCHES = [
-    { key: "send_enquiry_link", label: "Generate enquiry link", icon: '<path d="M20.5 3.5 10.5 13.5M20.5 3.5l-6.3 17-3.7-7-7-3.7z"/>', needs: "enquiries" },
+    { key: "send_enquiry_link", label: "Generate enquiry link", icon: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>', needs: "enquiries" },
     { key: "approve_enquiries", label: "Approve enquiries", icon: '<circle cx="12" cy="12" r="9"/><path d="M8.5 12.3l2.4 2.4 4.8-5"/>', needs: "enquiries" },
     { key: "settlement", label: "See and pay Settlement", icon: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.2V12l3.2 2"/>' },
     { key: "all_collections", label: "See the money log", hint: "Who collected each payment, and the month total of each person", icon: '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.7"/>', needs: "billing" },
@@ -14079,18 +14236,89 @@
   ];
   const NEEDED_PAGES = { enquiries: "Enquiries", billing: "Monthly Bills" };
 
-  function renderRoleSwitch(role, canEdit, { key, label, hint, icon, needs }) {
+  // The small text beside a page or a switch: what was before, or why it cannot be changed.
+  function accessNoteHtml(role, moduleKey, { canEdit, before, needs, hint = "" }) {
+    if (accessPage.draft[role]?.[moduleKey] !== undefined) return `<small>Before: ${before}</small>`;
+    if (needs) return `<small>Needs access to ${needs}</small>`;
+    if (canEdit && !canEditLine(moduleKey)) return `<small class="is-locked">${LOCK_ICON}The MD decides this</small>`;
+    return hint ? `<small>${hint}</small>` : "";
+  }
+
+  function renderRolePermissions() {
+    if (!RBAC_ROLES.includes(accessPage.role)) accessPage.role = RBAC_ROLES.find(canEditRole) || RBAC_ROLES[0];
+    const role = accessPage.role;
+    const isOwner = role === "Owner";
+    const canEdit = canEditRole(role) && !accessPage.isSaving;
+    renderKeyCards(role);
+    document.getElementById("access-role-title").textContent = isOwner
+      ? "The MD can always do everything"
+      : `What can the ${formatRoleLabel(role)} do${canChangeBranch() ? ` in ${getBranches().find((b) => b.id === state.branch)?.name}` : ""}?`;
+    document.getElementById("access-role-note").textContent =
+      !isOwner && canManageAccess() && !canEditRole(role) ? "The MD changes this role." : "";
+
+    document.getElementById("access-pages").innerHTML = ROLE_PAGES.map(([key, label, icon, hint]) => {
+      const level = getPageLevel(role, key);
+      const isUsable = isPageUsable(role, key);
+      const isFree = canEdit && isUsable && canEditLine(key);
+      const levels = ROLE_LEVELS.map(
+        ([name, text]) =>
+          `<button type="button" role="radio" data-module="${key}" data-level="${name}" aria-checked="${name === level}" tabindex="${name === level ? 0 : -1}" title="${text}"${isFree ? "" : " disabled"}><span>${text}</span></button>`
+      ).join("");
+      const note = accessNoteHtml(role, key, {
+        canEdit,
+        before: levelLabel(getSavedLevel(role, key)),
+        needs: isUsable ? "" : NEEDED_PAGES.billing,
+        hint,
+      });
+      return `
+        <div class="ac-row${accessPage.draft[role]?.[key] !== undefined ? " is-changed" : ""}" data-page="${key}">
+          ${accessIcon(icon)}<span>${escapeHtml(label)}${note}</span>
+          <div class="ac-levels" role="radiogroup" aria-label="${escapeHtml(label)}">${levels}</div>
+        </div>`;
+    }).join("");
+
+    document.getElementById("access-switches").innerHTML = ROLE_SWITCHES.map((item) => roleSwitchHtml(role, canEdit, item)).join("");
+  }
+
+  function renderKeyCards(role) {
+    const box = document.getElementById("access-role-tabs");
+    const wasAt = box.scrollLeft;
+    box.innerHTML = RBAC_ROLES.map((name) => {
+      const people = state.usersList.filter((user) => user.role === name).length;
+      // A manager does not get the MD in the list of users.
+      const count = name === "Owner" && !people ? "" : `${people} ${people === 1 ? "person" : "people"}`;
+      const isChosen = name === role;
+      const unsaved = accessPage.draft[name] ? '<i title="Not saved yet"><span class="sr-only">, not saved yet</span></i>' : "";
+      return `
+        <button type="button" role="tab" class="ac-key" data-role="${escapeHtml(name)}" aria-selected="${isChosen}" tabindex="${isChosen ? 0 : -1}">
+          <strong>${escapeHtml(formatRoleLabel(name))}${unsaved}</strong>
+          <small>${count}</small>
+        </button>`;
+    }).join("");
+    // On a phone the cards move sideways. The chosen one stays on the screen.
+    const card = box.querySelector('[aria-selected="true"]');
+    const room = 16;
+    const least = card.offsetLeft + card.offsetWidth + room - box.clientWidth;
+    box.scrollLeft = Math.min(card.offsetLeft - room, Math.max(least, wasAt));
+  }
+
+  function roleSwitchHtml(role, canEdit, { key, label, hint, icon, needs }) {
     const isChanged = accessPage.draft[role]?.[key] !== undefined;
     const canSee = !needs || getRoleLevel(role, needs) !== "none";
     const isOn = canSee && getRoleLevel(role, key) === "write";
     const isLocked = !canEdit || !canSee || !canEditLine(key);
-    const before = getSavedLevel(role, key) === "write" ? "Yes" : "No";
+    const note = accessNoteHtml(role, key, {
+      canEdit,
+      before: getSavedLevel(role, key) === "write" ? "Yes" : "No",
+      needs: canSee ? "" : NEEDED_PAGES[needs],
+    });
+    const button =
+      role === "Owner"
+        ? `<span class="ac-always" role="img" aria-label="Always">${LOCK_ICON}</span>`
+        : `<button type="button" class="ac-switch" role="switch" data-role-switch="${key}" aria-checked="${isOn}" aria-label="${label}"${isLocked ? " disabled" : ""}><i></i></button>`;
     return `
-      <div class="access-row is-approve${isChanged ? " is-changed" : ""}">
-        ${accessIcon(icon)}<strong>${label}${hint ? `<em>${hint}</em>` : ""}</strong>
-        ${isChanged ? `<small>Before: ${before}</small>` : getLineNote(canEdit, key)}
-        <span class="access-yes${isOn ? " is-on" : ""}">${canSee ? (isOn ? "Yes" : "No") : `Needs access to ${NEEDED_PAGES[needs]}`}</span>
-        <button type="button" class="access-switch" role="switch" data-role-switch="${key}" aria-checked="${isOn}" aria-label="${label}"${isLocked ? " disabled" : ""}><i></i></button>
+      <div class="ac-row ac-also${isChanged ? " is-changed" : ""}"${hint ? ` title="${hint}"` : ""}>
+        ${accessIcon(icon)}<span>${label}${note}</span>${button}
       </div>`;
   }
 
@@ -14110,6 +14338,10 @@
     const changes = accessPage.draft;
     const roles = Object.keys(changes);
     if (!roles.length || accessPage.isSaving) return;
+    const name = roles.length === 1 ? formatRoleLabel(roles[0]) : `${roles.length} roles`;
+    const [firstKey] = Object.keys(changes[roles[0]]);
+    const icon = ROLE_PAGES.find(([key]) => key === firstKey)?.[2] || ROLE_SWITCHES.find(({ key }) => key === firstKey)?.icon || "";
+    window.cftSaving.show("roleSaved", { name, label: "Changes", value: String(countRoleChanges()), art: { role: name, icon } });
     accessPage.isSaving = true;
     renderAccessPage();
     try {
@@ -14121,8 +14353,9 @@
       state.allRolesPermissions = data.all_roles_permissions || {};
       state.permissions = state.allRolesPermissions[state.currentUser?.role] || state.permissions;
       accessPage.draft = {};
-      showSavedNote(roles.length === 1 ? `${roles[0]} role has been saved` : `${roles.length} roles have been saved`);
+      window.cftSaving.done();
     } catch (err) {
+      window.cftSaving.fail();
       showToast(`The role is not saved. ${err.message}`, "error");
     } finally {
       accessPage.isSaving = false;
@@ -14142,18 +14375,18 @@
     refocusAccess(next);
   }
 
-  // The rows are drawn again after each click, so the focus goes to the new copy of the button.
+  // The page is drawn again after each click, so the focus goes to the new copy of the button.
   function refocusAccess(btn) {
-    const key = ["module", "level", "role", "accessTab", "roleSwitch"]
+    const key = ["module", "level", "role", "accessTab", "roleSwitch", "shopPage"]
       .filter((name) => btn.dataset[name] !== undefined)
       .map((name) => `[data-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${btn.dataset[name]}"]`)
       .join("");
-    if (key) document.querySelector(`#tab-access button${key}`)?.focus();
+    if (key) document.querySelector(`:is(#tab-access, #access-tabs) button${key}`)?.focus({ preventScroll: true });
   }
 
   function initAccessPage() {
     const page = document.getElementById("tab-access");
-    page.addEventListener("click", (e) => {
+    const onClick = (e) => {
       const btn = e.target.closest("button");
       if (!btn || btn.disabled) return;
       if (btn.dataset.accessTab) {
@@ -14172,12 +14405,23 @@
         openUserWindow(findUser(btn));
       } else if (btn.dataset.userRemove !== undefined) {
         removeUser(findUser(btn));
+      } else if (btn.dataset.shopPage) {
+        accessPage.userPage = Number(btn.dataset.shopPage);
+        renderUsersList();
       }
       if (!btn.isConnected) refocusAccess(btn);
+    };
+    // The two tabs stand in the top bar.
+    [page, document.getElementById("access-tabs")].forEach((el) => {
+      el.addEventListener("click", onClick);
+      el.addEventListener("keydown", moveWithArrows);
     });
-    page.addEventListener("keydown", moveWithArrows);
     page.addEventListener("change", (e) => {
       if (e.target.matches("[data-user-role]")) changeUserRole(e.target);
+    });
+    document.getElementById("user-search-input").addEventListener("input", () => {
+      accessPage.userPage = 1;
+      renderUsersList();
     });
     document.getElementById("btn-add-user").addEventListener("click", () => openUserWindow());
     document.getElementById("btn-save-roles").addEventListener("click", saveRoles);
@@ -14306,93 +14550,6 @@
         amount: wholeMoney(amount),
       },
     });
-  }
-
-  // --- The small message at the bottom right: it slides in, stays 2.5 seconds and melts away like water ---
-  const SAVED_NOTE_SHOWN_MS = 3000; // With the half second it needs to slide in.
-  const SAVED_NOTE_MELT_MS = 1500;
-
-  function showSavedNote(text) {
-    const note = document.createElement("div");
-    note.className = "saved-note";
-    note.setAttribute("role", "status");
-    note.innerHTML = `
-      <svg class="saved-note-water" aria-hidden="true"></svg>
-      <div class="saved-note-card"><b>${enquiryIcon('<path d="M6 12.5l4 4 8-9"/>')}</b><strong>${escapeHtml(text)}</strong></div>`;
-    document.getElementById("toast-container").appendChild(note);
-    setTimeout(() => {
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        note.remove();
-        return;
-      }
-      const start = performance.now();
-      const draw = (now) => {
-        const progress = Math.max(0, now - start) / SAVED_NOTE_MELT_MS;
-        if (progress >= 1) note.remove();
-        else {
-          drawMelting(note, progress);
-          requestAnimationFrame(draw);
-        }
-      };
-      requestAnimationFrame(draw);
-    }, SAVED_NOTE_SHOWN_MS);
-  }
-
-  // One picture of the melting message, `progress` from 0 to 1. The right side melts first.
-  function drawMelting(note, progress) {
-    const card = note.querySelector(".saved-note-card");
-    const width = note.offsetWidth;
-    const height = note.offsetHeight;
-    const part = (start, length) => Math.min(1, Math.max(0, (progress - start) / length));
-    const ease = (x) => (x < 0.5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2);
-    const time = (progress * SAVED_NOTE_MELT_MS) / 1000;
-
-    // The surface sinks in waves.
-    const surface = (x) => {
-      const melted = part(0.42 * (1 - x / width), 0.52);
-      const waves = 5 * Math.sin(x * 0.045 + time * 7) + 2.5 * Math.sin(x * 0.09 - time * 5);
-      return ease(melted) * (height + 2) + Math.sin(Math.PI * Math.min(1, melted * 1.1)) * waves;
-    };
-    const corner = (x) => {
-      const edge = Math.min(x, width - x);
-      return edge < 18 ? 18 - Math.sqrt(324 - (18 - edge) ** 2) : 0;
-    };
-    const top = [];
-    const bottom = [];
-    const visible = [];
-    for (let step = 0; step <= 80; step += 1) {
-      const x = (width * step) / 80;
-      top.push(`${x} ${Math.min(height - corner(x), surface(x) + corner(x))}`);
-      bottom.unshift(`${x} ${height - corner(x)}`);
-      visible.push(`${x}px ${surface(x)}px`);
-    }
-
-    // Drops run off the bottom and make rings.
-    let drops = "";
-    let rings = "";
-    [0.87, 0.69, 0.52, 0.33, 0.15].forEach((place, i) => {
-      const x = width * place;
-      const start = 0.12 + i * 0.1;
-      const size = i % 2 ? 7.2 : 6.2;
-      const fall = part(start, 0.32);
-      if (fall > 0 && fall < 1) {
-        const long = 1 + 0.5 * Math.sin(Math.PI * fall);
-        drops += `<ellipse cx="${x}" cy="${height - 8 + fall ** 2 * 24}" rx="${size * (1 - 0.35 * fall)}" ry="${size * long}"/>`;
-      }
-      const ring = part(start + 0.29, 0.22);
-      if (ring > 0 && ring < 1) {
-        const wide = 1 - (1 - ring) ** 3;
-        rings += `<ellipse cx="${x}" cy="${height + 13}" rx="${5 + wide * 30}" ry="${1.5 + wide * 4}" opacity="${0.9 * (1 - ring)}"/>`;
-      }
-    });
-    note.classList.add("is-melting");
-    note.querySelector(".saved-note-water").innerHTML = `
-      <path class="is-white" d="M${top.join("L")}L${bottom.join("L")}Z" opacity="${part(0, 0.3) < 1 ? 1 : 0}"/>
-      <g filter="url(#water-drops)" fill="url(#water-fill)" opacity="${Math.min(part(0, 0.3), 1 - part(0.9, 0.1))}"><path d="M${top.join("L")}L${bottom.join("L")}Z"/>${drops}</g>
-      <g class="saved-note-rings">${rings}</g>`;
-    card.style.clipPath = `polygon(${visible.join()}, 100% 100%, 0 100%)`;
-    const gone = 100 - part(0, 0.5) * 150;
-    card.style.maskImage = `linear-gradient(90deg, #000 ${gone}%, transparent ${gone + 50}%)`;
   }
 
   async function showAuthenticatedApp() {
@@ -15171,7 +15328,7 @@
     const button = document.querySelector('[data-role-switch="all_collections"]');
     // From the top, so that the roles stay on the screen too.
     window.scrollTo(0, 0);
-    button?.closest(".access-row").scrollIntoView({ block: "nearest" });
+    button?.closest(".ac-also").scrollIntoView({ block: "nearest" });
     button?.focus({ preventScroll: true });
   }
 
@@ -15500,6 +15657,10 @@
       const dtVal = document.getElementById("col-datetime-input")?.value || getCurrentLocalDateTimeStr();
       const ym = state.billingMonth || dtVal.slice(0, 7);
 
+      // Pressing Enter twice must not save the same money twice.
+      if (state.isSavingCollection) return;
+      state.isSavingCollection = true;
+
       let returnedBill = null;
       const clientRef =
         window.crypto && typeof window.crypto.randomUUID === "function"
@@ -15536,6 +15697,8 @@
         // Never keep a browser-only record: it would show as collected without reducing the balance.
         showToast(`Payment NOT saved: ${apiErr.message || "the server did not accept it."}`, "error");
         return;
+      } finally {
+        state.isSavingCollection = false;
       }
 
       if (returnedBill && returnedBill.id) {

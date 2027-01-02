@@ -1,0 +1,816 @@
+/* The Access page: the people (Manage users), the roles and what they may do (Manage roles), and the window of a user.
+   Buttons, search, page numbers and windows come from enquiries.css. Names that begin with ac- are used only here. */
+#tab-access,
+#user-badge {
+  color: #171717;
+  font-family: Inter, sans-serif;
+}
+#tab-access.active {
+  display: block;
+  padding: 0 0 20px;
+}
+#tab-access .hidden,
+#app-main-shell:not(.is-access) #access-tabs,
+#app-main-shell.is-access #enquiry-tabs {
+  display: none !important;
+}
+:where(#tab-access, #user-badge, #user-form) :is(h2, h3, p, ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#tab-access :is(button, select, input) {
+  font-family: Inter, sans-serif;
+}
+:is(#tab-access, #user-form) :is(button, select):focus-visible {
+  outline: 2px solid #171717;
+  outline-offset: 2px;
+}
+#access-tabs .is-unsaved::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #171717;
+}
+#app-main-shell .eq-btn.ac-dark {
+  background: linear-gradient(168deg, #6b6c71 0%, #1b1b1d 46%, #060607 100%);
+  box-shadow: 0 0 0 0.75px #000000, 0 7px 11px -6px rgba(0, 0, 0, 0.6);
+  color: #ffffff;
+}
+#app-main-shell .eq-btn.ac-dark:hover:not(:disabled) {
+  background: linear-gradient(168deg, #7c7d83 0%, #2b2b2e 46%, #141416 100%);
+}
+
+/* ---------- Search and buttons ---------- */
+#tab-access .eq-tools {
+  margin: 2px 0 14px;
+}
+#tab-access .eq-find input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+  color: #171717;
+  font: 400 13.5px Inter, sans-serif;
+}
+#tab-access .shop-filter-toggle {
+  gap: 8px;
+  height: 36px;
+  padding: 0 16px;
+  font: 500 13.5px Inter, sans-serif;
+}
+#tab-access .shop-filter-toggle svg {
+  width: 15px;
+  height: 15px;
+}
+#tab-access .shop-view-menu {
+  padding: 6px;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 0 0 0.75px rgba(0, 0, 0, 0.16), 0 22px 44px -14px rgba(0, 0, 0, 0.4);
+}
+#tab-access .shop-view-menu button {
+  border-radius: 9px;
+  font: 400 13.5px Inter, sans-serif;
+}
+.ac-empty:empty {
+  display: none;
+}
+#tab-access .ac-empty {
+  padding: 60px 0;
+  color: #66666c;
+  font-size: 14px;
+  text-align: center;
+}
+
+/* ---------- The people ---------- */
+.ac-users[data-shop-view="cards"] {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.ac-card {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 13px;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 18px 18px 0;
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px #e3e3e6;
+}
+.ac-card .ac-initial {
+  width: 46px;
+  height: 46px;
+  font-size: 18px;
+}
+.ac-card-role {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 16px;
+}
+.ac-card-role small {
+  overflow: hidden;
+  color: #66666c;
+  font: 400 12.5px/17px Inter, sans-serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ac-initial {
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: #ececef;
+  color: #171717;
+  font-weight: 600;
+}
+.ac-initial.is-md {
+  background: #171717;
+  color: #ffffff;
+}
+
+.ac-role {
+  display: inline-flex;
+  align-items: center;
+  max-width: calc(100% - 20px);
+  height: 32px;
+  margin: 0;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 999px;
+  background: #efeff1;
+  box-shadow: none;
+  color: #171717;
+  font: 500 13px Inter, sans-serif;
+  white-space: nowrap;
+}
+#tab-access select.ac-role {
+  width: auto;
+  field-sizing: content;
+  padding: 0 31px 0 15px;
+  appearance: none;
+  background: #efeff1 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23171717' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") right 12px center / 13px no-repeat;
+  cursor: pointer;
+}
+#tab-access select.ac-role:hover {
+  background-color: #e6e6e9;
+}
+.ac-card > footer {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 50px;
+  grid-column: 1 / -1;
+  margin-top: 16px;
+  padding: 0;
+  border-top: 1px solid #ededf0;
+  color: #3f4045;
+  font: 400 12.5px Inter, sans-serif;
+}
+.ac-buttons {
+  display: flex;
+  margin: 0 -8px 0 auto;
+}
+.ac-buttons button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #3f4045;
+  cursor: pointer;
+}
+.ac-buttons button:hover {
+  background: #e9e9ec;
+  color: #171717;
+}
+.ac-buttons svg {
+  width: 16px;
+  height: 16px;
+}
+.ac-switch {
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #c9cad0;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+.ac-switch i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #ffffff, #e9eaed);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+.ac-switch[aria-checked="true"] {
+  background: linear-gradient(180deg, #3c3d41, #111111);
+}
+.ac-switch[aria-checked="true"] i {
+  left: 18px;
+}
+.ac-switch:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Cannot sign in */
+.ac-card.is-off {
+  background: #f4f4f5;
+  box-shadow: none;
+}
+.is-off :is(strong, .ac-initial, .ac-role) {
+  color: #66666c;
+}
+.is-off .ac-initial {
+  background: #e4e4e7;
+}
+
+/* ---------- List view ---------- */
+.ac-line {
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1.5fr) minmax(0, 1fr) 120px 74px;
+  align-items: center;
+  gap: 16px;
+  height: 62px;
+  padding: 0 8px;
+  border-bottom: 1px solid #ededf0;
+  font: 400 13.5px Inter, sans-serif;
+}
+.has-branch .ac-line {
+  grid-template-columns: 40px minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 0.9fr) 120px 74px;
+}
+.ac-line.is-head {
+  height: 34px;
+  color: #66666c;
+  font-size: 12.5px;
+}
+.ac-line .ac-initial {
+  width: 38px;
+  height: 38px;
+  font-size: 15px;
+}
+.ac-person > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ac-person strong {
+  font: 600 14.5px/20px Inter, sans-serif;
+}
+.ac-person small {
+  color: #66666c;
+  font: 400 12.5px/17px Inter, sans-serif;
+}
+.ac-line .ac-role {
+  justify-self: start;
+  margin: 0;
+}
+.ac-line-signin {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+/* ---------- The roles ---------- */
+.ac-keys {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin: 2px 0 22px;
+}
+.ac-key {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 52px;
+  margin: 0;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 14px;
+  background: #f4f4f5;
+  color: #171717;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ac-key:not([aria-selected="true"]):hover {
+  background: #ebebed;
+}
+.ac-key[aria-selected="true"] {
+  background: #171717;
+  color: #ffffff;
+}
+.ac-key strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 14.5px/20px Inter, sans-serif;
+}
+.ac-key strong i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.ac-key small {
+  color: #66666c;
+  font: 400 12.5px/17px Inter, sans-serif;
+}
+.ac-key[aria-selected="true"] small {
+  color: #c9c9ce;
+}
+
+/* ---------- The title with "Not saved yet" ---------- */
+.ac-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  min-height: 40px;
+  margin-bottom: 10px;
+}
+.ac-head h2 {
+  color: #171717;
+  font: 600 19px/26px Inter, sans-serif;
+  letter-spacing: -0.02em;
+}
+.ac-head p {
+  color: #55565b;
+  font: 400 13px/18px Inter, sans-serif;
+}
+.ac-unsaved {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font: 500 13.5px Inter, sans-serif;
+}
+.ac-undo {
+  margin: 0;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: #171717;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+#app-main-shell #btn-save-roles {
+  height: 38px;
+  padding: 0 24px;
+}
+
+/* ---------- One list with the pages, one with the switches ---------- */
+.ac-sheets {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 40px;
+}
+#tab-access .ac-sheet h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  border-bottom: 1px solid #d9d9dd;
+  color: #66666c;
+  font: 500 13px/18px Inter, sans-serif;
+}
+.ac-sheet h3 small {
+  display: grid;
+  grid-template-columns: repeat(3, 104px);
+  font-size: 13px;
+  text-align: center;
+}
+.ac-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  box-sizing: border-box;
+  min-height: 48px;
+  border-bottom: 1px solid #ededf0;
+  font: 500 14px/19px Inter, sans-serif;
+  scroll-margin-bottom: 20px;
+}
+.ac-row > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: #55565b;
+}
+.ac-row > span:not(.ac-always) {
+  flex: 1;
+  min-width: 0;
+}
+.ac-row small {
+  margin-left: 10px;
+  color: #66666c;
+  font: 400 12.5px/17px Inter, sans-serif;
+}
+.ac-also small {
+  display: block;
+  margin: 0;
+}
+.ac-row small.is-locked svg {
+  width: 12px;
+  height: 12px;
+  margin-right: 5px;
+  vertical-align: -1px;
+}
+.ac-row.is-changed {
+  box-shadow: inset 3px 0 0 #171717;
+  margin-left: -14px;
+  padding-left: 14px;
+}
+.ac-row.is-changed small {
+  color: #171717;
+  font-weight: 500;
+}
+.ac-always svg {
+  display: block;
+  width: 17px;
+  height: 17px;
+}
+/* The chosen one shows its word, the other two are only a small ring under their heading. */
+.ac-levels {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, 104px);
+}
+.ac-levels button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #171717;
+  cursor: pointer;
+}
+.ac-levels button > span {
+  display: none;
+  place-items: center;
+  width: 92px;
+  height: 30px;
+  border-radius: 999px;
+  background: #ececef;
+  font: 500 12.5px Inter, sans-serif;
+}
+.ac-levels button[aria-checked="true"] > span {
+  display: grid;
+}
+.ac-levels button[data-level="write"] > span {
+  background: #171717;
+  color: #ffffff;
+}
+.ac-levels button[data-level="none"] > span {
+  background: none;
+  box-shadow: inset 0 0 0 1px #d4d4d8;
+  color: #55565b;
+}
+.ac-levels button[aria-checked="false"]::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid #b9b9bf;
+  border-radius: 50%;
+}
+.ac-levels button[aria-checked="false"]:hover:not(:disabled)::before {
+  border-color: #171717;
+  background: #171717;
+}
+.ac-levels button:disabled {
+  cursor: default;
+}
+.ac-levels button[aria-checked="false"]:disabled::before {
+  opacity: 0.45;
+}
+
+/* ---------- The window to add or edit a user ---------- */
+#user-modal .eq-stage {
+  min-height: 500px;
+  background: #f4f4f5;
+  box-shadow: none;
+}
+#user-modal .eq-stage > .eq-waves {
+  display: none;
+}
+#user-badge {
+  width: 236px;
+}
+.ac-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.ac-preview .ac-initial {
+  width: 76px;
+  height: 76px;
+  background: #ffffff;
+  font-size: 28px;
+}
+.ac-preview .ac-initial.is-md {
+  background: #171717;
+}
+.ac-preview :is(strong, small) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ac-preview strong {
+  margin-top: 16px;
+  font: 600 18px/24px Inter, sans-serif;
+  letter-spacing: -0.015em;
+}
+.ac-preview small {
+  min-height: 18px;
+  color: #66666c;
+  font: 400 13px/18px Inter, sans-serif;
+}
+.ac-preview .ac-role {
+  margin: 14px 0 8px;
+  background: #ffffff;
+}
+#user-form .eq-fields {
+  margin-top: 16px;
+}
+#user-form em {
+  color: inherit;
+  font-style: normal;
+}
+#user-form .ac-password {
+  position: relative;
+  grid-column: 1 / -1;
+}
+#user-form .ac-password input {
+  padding-right: 64px;
+}
+#btn-show-user-password {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  height: 30px;
+  margin: 0;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: #171717;
+  font: 500 13px Inter, sans-serif;
+  cursor: pointer;
+}
+.ac-pick {
+  min-width: 0;
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+}
+.ac-pick legend {
+  padding: 0 0 7px;
+  color: #171717;
+  font: 600 14px/19px Inter, sans-serif;
+}
+.ac-pick > div {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.ac-pick.is-two > div {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ac-pick label {
+  position: relative;
+  display: block;
+  margin: 0;
+}
+.ac-pick input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.ac-pick label > span {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  border-radius: 12px;
+  background: #f4f4f5;
+  color: #171717;
+  font: 500 13px Inter, sans-serif;
+  white-space: nowrap;
+}
+.ac-pick input:hover + span {
+  background: #ebebed;
+}
+.ac-pick input:checked + span {
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1.75px #171717;
+  font-weight: 600;
+}
+.ac-pick input:focus-visible + span {
+  outline: 2px solid #171717;
+  outline-offset: 2px;
+}
+.ac-pick.is-missing label > span {
+  box-shadow: inset 0 0 0 1.5px #b3261e;
+}
+#user-modal#user-modal .ac-shops {
+  margin-top: 16px;
+}
+#user-form .eq-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+#user-form .eq-main {
+  min-width: 110px;
+}
+
+/* ---------- Smaller screens ---------- */
+@media (max-width: 1480px) {
+  .ac-card {
+    padding-inline: 14px;
+  }
+  #tab-access .ac-card select.ac-role {
+    padding: 0 26px 0 12px;
+    background-position: right 9px center;
+  }
+  .ac-card-role {
+    gap: 6px;
+  }
+  .ac-card-role small {
+    font-size: 12px;
+    letter-spacing: -0.01em;
+  }
+  .ac-sheet:first-child .ac-row small {
+    display: block;
+    margin: 0;
+  }
+}
+@media (max-width: 1320px) {
+  .ac-sheets {
+    gap: 28px;
+  }
+  .ac-sheet h3 small,
+  .ac-levels {
+    grid-template-columns: repeat(3, 92px);
+  }
+  .ac-levels button > span {
+    width: 86px;
+  }
+}
+@media (max-width: 1240px) {
+  .ac-users[data-shop-view="cards"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ac-keys {
+    display: flex;
+    margin: 2px -16px 18px;
+    padding: 0 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ac-keys::-webkit-scrollbar {
+    display: none;
+  }
+  .ac-key {
+    flex: 0 0 auto;
+    min-width: 176px;
+  }
+}
+@media (max-width: 1080px) {
+  .ac-users[data-shop-view="cards"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ac-sheets {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ac-head {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 768px) {
+  .ac-users[data-shop-view="cards"] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .ac-sheet h3 small {
+    display: none;
+  }
+  .ac-sheet:first-child .ac-row {
+    flex-wrap: wrap;
+    gap: 10px 13px;
+    padding-block: 13px;
+  }
+  .ac-sheet:first-child .ac-row > span {
+    flex: 1 0 calc(100% - 50px);
+  }
+  .ac-row {
+    min-height: 54px;
+  }
+  /* A finger needs to see all three words. */
+  .ac-levels {
+    flex: 1 0 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 3px;
+    border-radius: 999px;
+    background: #f1f1f3;
+  }
+  .ac-levels button > span,
+  .ac-levels button[aria-checked="false"] > span {
+    display: grid;
+    width: 100%;
+    height: 36px;
+    background: none;
+    box-shadow: none;
+    color: #55565b;
+  }
+  .ac-levels button[aria-checked="true"]:not([data-level="write"]) > span {
+    background: #ffffff;
+    box-shadow: 0 0 0 1px #d4d4d8;
+    color: #171717;
+  }
+  .ac-levels button[data-level="write"][aria-checked="true"] > span {
+    background: #171717;
+    color: #ffffff;
+  }
+  .ac-levels button[aria-checked="false"]::before {
+    content: none;
+  }
+  .ac-unsaved {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+  .ac-unsaved > span {
+    flex: 1 0 100%;
+  }
+  .ac-line,
+  .has-branch .ac-line {
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    gap: 8px 12px;
+    height: auto;
+    padding: 12px 0;
+  }
+  .ac-line.is-head,
+  .ac-line-branch {
+    display: none;
+  }
+  .ac-line > .ac-buttons {
+    grid-row: 1;
+    grid-column: 3;
+  }
+  .ac-line > .ac-role {
+    grid-row: 2;
+    grid-column: 2;
+  }
+  .ac-line > .ac-line-signin {
+    grid-row: 2;
+    grid-column: 3;
+  }
+  .ac-pick > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

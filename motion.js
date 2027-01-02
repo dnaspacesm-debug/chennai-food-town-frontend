@@ -69,8 +69,6 @@ window.cftMotion = (() => {
     ".desk-seg": '[aria-pressed="true"]',
     ".money-range": '[aria-pressed="true"]',
     ".desk-tabs": '[aria-selected="true"]',
-    ".access-tabs": '[aria-selected="true"]',
-    ".access-role-tabs": '[aria-selected="true"]',
     ".bw-seg": '[aria-selected="true"]',
   };
 
@@ -241,7 +239,8 @@ window.cftMotion = (() => {
         glide(el, `${box.id}/${card.dataset.card}/${part}`, Number(value), (now) => PARTS[part](el, now), { fromZero: isNew, begin });
       });
       // A card without any number comes up softly instead.
-      if (!isNew || parts.length || card.querySelector("[data-count]")) return;
+      // The Shop History stands still (the user's wish).
+      if (box.id === "history-rows" || !isNew || parts.length || card.querySelector("[data-count]")) return;
       card.animate([{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], {
         duration: 420,
         delay: 40 * place++,
@@ -323,7 +322,7 @@ window.cftMotion = (() => {
   // --- Spotlight: a soft light follows the mouse on the card under it ---
   const LIT_CARDS =
     ".dash-box, .dash-shop-card, .shop-card-plain, .dash-row, .shop-tile, .eb-dial-card, .collect-card, .bill-card, .settle-row, .shop-line, " +
-    "#history-rows tr[data-card], #enquiry-rows > button, #approval-list button, #enquiry-shops .eq-slot, .eq-pick > button, .money-row:not(.money-row-head), .access-user:not(.is-head), [data-spotlight]";
+    "#enquiry-rows > button, #approval-list button, #enquiry-shops .eq-slot, .eq-pick > button, .money-row:not(.money-row-head), [data-spotlight]";
   let litCard = null;
 
   // A table row can only hold cells, so there the light lies in the first cell and still covers the whole row.
@@ -362,7 +361,7 @@ window.cftMotion = (() => {
 
   // --- Expanding card: the clicked card grows into its window ---
   const GROWING =
-    ".shop-tile, .eb-dial-card, .collect-card, .bill-card, .dash-shop-card, .dash-row, .settle-row, .shop-line, #tab-enquiries tbody tr, .money-row, [data-open-enquiry], #enquiry-shops .eq-slot, .plus-action";
+    ".shop-tile, .eb-dial-card, .collect-card, .bill-card, .dash-shop-card, .dash-row, .settle-row, .shop-line, #tab-enquiries tbody tr, .money-row, .hs-rows [data-card], [data-open-enquiry], #enquiry-shops .eq-slot, .plus-action";
   const GROW_MS = 480;
   let clicked = null;
   const openWindows = new Map();

@@ -25,6 +25,9 @@
   const PAPER = "url(#save-paper)";
   const SHADOW = 'filter="url(#save-shadow)"';
 
+  const stillFolder = ({ shop = "", name = "", menu = "" }) =>
+    `<g ${SHADOW}><path d="M64 46a10 10 0 0 1 10-10H124a10 10 0 0 1 10 10V62H254a10 10 0 0 1 10 10V150a10 10 0 0 1-10 10H74a10 10 0 0 1-10-10Z" fill="#fff"/></g>${text(80, 54, cut(shop, 8), 'font-size="12.5" font-weight="600"')}${text(80, 92, cut(name, 20), 'font-size="16" font-weight="600"')}${text(80, 112, cut(menu, 26), 'font-size="12" fill="#66666b"')}`;
+
   // Every picture is drawn for one moment: s = seconds since the start, finished at SCENE_S. The box is 328 x 196.
   const SCENES = {
     // Dashboard: the maintenance piece of the pie grows while the wrench turns
@@ -272,7 +275,31 @@
           ${isBack ? text(0, -2, "Free", `font-size="22" font-weight="600" ${MID}`) + text(0, 19, cut(sign, 18), `font-size="12.500" fill="#5e5e63" ${MID}`) : text(0, -1, cut(name, 15), `font-size="18" font-weight="600" fill="#fff" ${MID}`) + text(0, 19, cut(sign, 18), `font-size="12.500" fill="#d3d4d9" ${MID}`)}</g></g></g>`;
       },
     },
+    // Shop History: one still folder. Only the ring turns and the tick comes.
+    pastOwner: { saving: "Saving the owner", saved: "Owner saved", draw: (s, info) => stillFolder(info) },
+    signedCopy: { saving: "Saving the agreement", saved: "Agreement saved", draw: (s, info) => stillFolder({ ...info, menu: "Signed agreement" }) },
+    // Access: the card of the person. Calm on purpose: it only comes up softly.
+    staff: {
+      saving: "Adding the user",
+      saved: "User added",
+      draw(s, { name = "", role = "" }) {
+        return `<g opacity="${part(s, 0, 0.3)}"><g ${SHADOW}><rect x="62" y="48" width="204" height="78" rx="14" fill="${PAPER}"/></g>
+          <circle cx="101" cy="87" r="22" fill="${BLACK}"/>${text(101, 94, cut([...name][0]?.toUpperCase(), 1), `font-size="19" font-weight="600" fill="#fff" ${MID}`)}
+          ${text(136, 84, cut(name, 14), 'font-size="15.5" font-weight="600"')}${text(136, 103, cut(role, 18), 'font-size="12.5" fill="#5e5e63"')}</g>`;
+      },
+    },
+    // Access: the card of the role
+    roleSaved: {
+      saving: "Saving the role",
+      saved: "Role saved",
+      draw(s, { role = "", icon = "" }) {
+        return `<g opacity="${part(s, 0, 0.3)}"><g ${SHADOW}><rect x="62" y="48" width="204" height="78" rx="14" fill="${BLACK}"/></g>
+          <g transform="translate(86 75)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</g>${text(126, 92.5, cut(role, 15), 'font-size="15.5" font-weight="600" fill="#fff"')}</g>`;
+      },
+    },
   };
+  // A person that was there before: the same badge, other words.
+  SCENES.staffSaved = { ...SCENES.staff, saving: "Saving the user", saved: "User saved" };
 
   const gradient = (id, stops, direction = 'x2="0" y2="1"') =>
     `<linearGradient id="save-${id}" ${direction}>${stops.map(([at, colour, opacity = 1]) => `<stop offset="${at}" stop-color="${colour}" stop-opacity="${opacity}"/>`).join("")}</linearGradient>`;

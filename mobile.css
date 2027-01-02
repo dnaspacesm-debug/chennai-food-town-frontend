@@ -1,0 +1,488 @@
+/* Phone view only. This file is loaded last and every rule stands inside the one
+   block below, so nothing here can change the computer view. */
+@media (max-width: 768px) {
+  /* ---------- Top bar: logo and page name left, bell and menu button right ---------- */
+  /* The bar and the menu button are one piece: both leave while reading down the page
+     and both come back with the first move up (mobile.js). */
+  #app-main-shell .exec-top-header.exec-top-header {
+    position: sticky;
+    top: 0;
+    z-index: 90;
+    background: #ffffff;
+    transition: transform 0.28s ease, visibility 0s;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    min-height: 64px;
+    padding: 10px 16px;
+  }
+  #app-main-shell .exec-top-header .exec-top-left {
+    display: flex;
+    flex: 1 1 100%;
+    align-items: center;
+    gap: 10px;
+    width: auto;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 104px 0 0;
+  }
+  #app-main-shell .exec-top-header .exec-page-title {
+    overflow: hidden;
+    margin: 0;
+    font-size: 20px;
+    line-height: 1.25;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #app-main-shell .phone-logo {
+    display: block;
+    flex: none;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+  /* The menu opens only with the button at the top right. */
+  #app-main-shell .floating-sidebar-logo-btn,
+  #app-main-shell .btn-mobile-sidebar {
+    display: none;
+  }
+  #app-main-shell .exec-top-header .exec-top-right {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    width: auto;
+    margin: 0;
+  }
+  #app-main-shell .exec-top-header .vacate-notice-wrap {
+    position: absolute;
+    top: 14px;
+    right: 70px;
+  }
+  #app-main-shell .exec-top-header .vacate-notice-btn.vacate-notice-btn {
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: 50%;
+    background: #fafafb;
+    box-shadow: var(--glass-lift);
+  }
+  #app-main-shell .exec-top-header .vacate-notice-btn::after {
+    border-radius: 50%;
+    background: var(--glass-button) !important;
+    box-shadow: var(--glass-rim) !important;
+  }
+  /* Pages without a month or tabs need no second line. */
+  #app-main-shell.is-history .exec-top-header .exec-top-right {
+    display: contents;
+  }
+  #app-main-shell .report-month-stepper-wrap {
+    min-width: 0;
+  }
+  #app-main-shell .report-month-popover {
+    right: auto;
+    left: 0;
+    width: min(290px, calc(100vw - 32px));
+  }
+  .popover-year-row .report-stepper-btn {
+    width: 40px;
+    height: 40px;
+  }
+  #app-main-shell .popover-month-btn {
+    min-height: 40px;
+  }
+  #app-main-shell #settlement-months {
+    right: auto;
+    left: 0;
+  }
+  #app-main-shell :is(#enquiry-tabs, #access-tabs) {
+    flex: 1;
+  }
+  #approval-views {
+    display: flex;
+    width: 100%;
+  }
+  #approval-views.hidden {
+    display: none;
+  }
+  #enquiry-tabs > button,
+  #access-tabs > button,
+  #approval-views > button {
+    flex: 1;
+    justify-content: center;
+    min-height: 38px;
+    text-align: center;
+  }
+
+  /* ---------- The menu button and the menu, both on the right ---------- */
+  #app-main-shell .sidebar-toggle-btn.sidebar-toggle-btn[aria-expanded] {
+    top: 12px;
+    right: 16px;
+    left: auto;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    color: #171717;
+    transition: transform 0.28s ease, visibility 0s;
+  }
+  #app-main-shell .sidebar-toggle-btn[aria-expanded]::after {
+    border-radius: 50%;
+  }
+  #app-main-shell .sidebar-toggle-btn[aria-expanded] svg {
+    width: 20px;
+    height: 20px;
+    transform: none;
+  }
+  .sidebar-toggle-btn[aria-expanded="true"] .menu-lines,
+  .sidebar-toggle-btn[aria-expanded="false"] .menu-arrow {
+    display: none;
+  }
+  .sidebar-toggle-btn .menu-lines {
+    display: block;
+  }
+  /* The menu goes away to the right, so the arrow points there. */
+  #app-main-shell .sidebar-toggle-btn[aria-expanded="true"] .menu-arrow {
+    transform: rotate(180deg);
+  }
+  #app-main-shell.is-reading .exec-top-header.exec-top-header {
+    visibility: hidden;
+    transform: translateY(-100%);
+    transition: transform 0.28s ease, visibility 0s 0.28s;
+  }
+  #app-main-shell.is-reading .sidebar-toggle-btn.sidebar-toggle-btn[aria-expanded="false"] {
+    visibility: hidden;
+    transform: translateY(-72px);
+    transition: transform 0.28s ease, visibility 0s 0.28s;
+  }
+  /* A list that the page jumps to stops below the bar. */
+  html {
+    scroll-padding-top: 120px;
+  }
+  #app-main-shell .exec-sidebar {
+    top: 0;
+    right: 0;
+    left: auto;
+    width: min(300px, calc(100vw - 52px));
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
+    border-radius: 26px 0 0 26px;
+    transform-origin: right center;
+  }
+  #app-main-shell .exec-sidebar:not(.sidebar-open) {
+    --side-turn: 0deg;
+    --side-shift: 105%;
+    --side-item-turn: 0deg;
+    --side-item-shift: 16px;
+    --side-fade: 1;
+  }
+  #app-main-shell .exec-sidebar .exec-sidebar-brand {
+    padding-right: 52px;
+  }
+  #app-main-shell .exec-sidebar .exec-sidebar-nav {
+    min-height: 0;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+  }
+  #app-main-shell .exec-sidebar .exec-nav-link {
+    min-height: 46px;
+    font-size: 15.5px;
+  }
+  #app-main-shell #app-sidebar .exec-account .exec-user-chip {
+    height: 52px;
+  }
+  #btn-branch-switch {
+    min-height: 28px;
+  }
+
+  /* ---------- Typing ---------- */
+  /* An iPhone zooms the whole page when a field has letters smaller than 16px. */
+  body :is(#app-main-shell, .modal, .vacate-notice-drawer, #login-screen) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea) {
+    font-size: 16px !important;
+  }
+  /* The role on a badge is a narrow list that opens by itself; the whole name must fit. */
+  body #app-main-shell .ac-users .ac-card select {
+    font-size: 13px !important;
+  }
+  #app-main-shell :is(.bill-search, .eq-find, .dash-search) {
+    box-sizing: border-box;
+    height: 44px;
+  }
+  #app-main-shell .dash-search input {
+    align-self: stretch;
+    height: auto;
+  }
+  .modal :is(.field, .form-grid) :is(input:not([type="checkbox"], [type="radio"]), select) {
+    min-height: 42px;
+  }
+  .modal .modal-close {
+    display: grid;
+    flex: none;
+    place-items: center;
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  /* ---------- Rows of buttons above the lists ---------- */
+  #app-main-shell.is-dashboard .exec-content :is(.shop-filter-toggle, .settle-pill, .eq-tools .eq-btn, .bill-actions > button) {
+    height: 42px;
+  }
+  .shop-filter-menu label,
+  #view-menu-settlement button {
+    min-height: 40px;
+  }
+  .shop-filter-menu :is(input[type="checkbox"], input[type="radio"]) {
+    width: 19px;
+    height: 19px;
+  }
+  :is(.bill-mail-all) input[type="checkbox"] {
+    width: 24px;
+    height: 24px;
+  }
+  #app-main-shell #tab-billing .bill-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  #tab-billing .bill-actions.hidden {
+    display: none;
+  }
+  #tab-billing .bill-actions > * {
+    width: 100%;
+    white-space: nowrap;
+  }
+  #tab-billing .bill-actions > #btn-generate-bills {
+    grid-column: 1 / -1;
+  }
+  #settle-list .shop-overview-header > #settlement-unsettled {
+    flex: 1 1 100%;
+  }
+  #settle-list #btn-settlement-unsettled {
+    justify-content: center;
+    width: 100%;
+  }
+  #settle-list #settlement-filter {
+    flex: 1;
+  }
+  #tab-enquiries .eq-tools > :is(.view-menu, .eq-filter),
+  #tab-shop-history .eq-tools > .view-menu,
+  #tab-shop-history .eq-tools > .eq-btn {
+    flex: 1 1 calc(50% - 8px);
+  }
+  #tab-enquiries .eq-tools :is(.view-menu, .eq-filter) > button,
+  #tab-shop-history .eq-tools .view-menu > button {
+    justify-content: center;
+    width: 100%;
+  }
+  #tab-shop-history .eq-tools > .eq-btn {
+    padding-inline: 8px;
+    white-space: nowrap;
+  }
+  #tab-access .eq-tools > :is(.view-menu, #btn-add-user) {
+    flex: 1 1 calc(50% - 8px);
+  }
+  #tab-access .eq-tools > .view-menu > button {
+    justify-content: center;
+    width: 100%;
+  }
+  #tab-access .ac-levels {
+    height: auto;
+  }
+  #tab-access .ac-levels button {
+    min-height: 36px;
+  }
+  #tab-access .ac-switch {
+    position: relative;
+  }
+  #tab-access .ac-switch::before {
+    content: "";
+    position: absolute;
+    inset: -10px -6px;
+  }
+  #tab-overview #shop-graph-pager-nav button {
+    min-width: 38px;
+    height: 38px;
+  }
+  #tab-collections .day-step :is(.money-day-arrow, #btn-money-day),
+  #btn-money-who {
+    min-width: 36px;
+    height: 36px;
+  }
+  /* The last card can be scrolled above the round plus button. */
+  #app-main-shell .exec-content {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+
+  /* ---------- EB window: one block for each meter instead of a wide table ---------- */
+  #eb-meter-editor-modal .eb-meter-table,
+  #eb-meter-editor-modal .eb-meter-table tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  #eb-meter-editor-modal .eb-meter-table thead {
+    display: none;
+  }
+  #eb-meter-editor-modal .eb-meter-table tr[data-meter-id] {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 12px 10px;
+    padding: 14px 0;
+    border-top: 1px solid #ededed;
+  }
+  #eb-meter-editor-modal .eb-meter-table tr[data-meter-id] td {
+    display: block;
+    grid-column: span 2;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: left;
+    white-space: normal;
+  }
+  #eb-meter-editor-modal .eb-meter-table tr[data-meter-id] td:is(:nth-child(2), :nth-child(3)) {
+    grid-column: span 3;
+  }
+  #eb-meter-editor-modal .eb-meter-table tr[data-meter-id] td:first-child {
+    grid-column: 1 / span 5;
+    grid-row: 1;
+  }
+  #eb-meter-editor-modal .eb-meter-table tr[data-meter-id] td:last-child {
+    grid-column: 6;
+    grid-row: 1;
+    text-align: right;
+  }
+  #eb-meter-editor-modal .eb-meter-table td::before {
+    display: block;
+    margin-bottom: 4px;
+    color: #6b6b6b;
+    font-size: 12.5px;
+  }
+  #eb-meter-editor-modal .eb-meter-table tr[data-meter-id] td:nth-child(2)::before {
+    content: "Previous reading";
+  }
+  #eb-meter-editor-modal .eb-meter-table tr[data-meter-id] td:nth-child(3)::before {
+    content: "Current reading";
+  }
+  #eb-meter-editor-modal .eb-meter-table tr[data-meter-id] td:nth-child(4)::before {
+    content: "Units";
+  }
+  #eb-meter-editor-modal .eb-meter-table tr[data-meter-id] td:nth-child(5)::before {
+    content: "Rate per unit";
+  }
+  #eb-meter-editor-modal .eb-meter-table tr[data-meter-id] td:nth-child(6)::before {
+    content: "Amount";
+  }
+  #eb-meter-editor-modal .eb-meter-table .inline-input {
+    box-sizing: border-box;
+    width: 100%;
+    height: 42px;
+    text-align: left;
+  }
+  #eb-meter-editor-modal .eb-meter-table .inline-input[readonly] {
+    height: 24px;
+  }
+  #eb-meter-editor-modal .eb-clean-table-card {
+    overflow: visible;
+  }
+
+  /* ---------- Bill, Collect and shop windows ---------- */
+  .collect-win .cw-upload {
+    flex: none;
+    min-height: 44px;
+  }
+  .cw-line .cw-tick {
+    position: relative;
+  }
+  .cw-line .cw-tick::before {
+    content: "";
+    position: absolute;
+    inset: -11px -8px;
+  }
+  .bw-seg .sdb-mode-seg-btn {
+    min-height: 36px;
+  }
+  #shop-billing-modal .bw-row .bw-input {
+    height: 38px;
+  }
+  #shop-modal .shop-win-field :is(input, select) {
+    min-height: 40px;
+  }
+  #shop-modal :is(input, select)[readonly],
+  #shop-modal :is(input, select):disabled {
+    min-height: 30px;
+  }
+
+  /* The name stays at the top of the slip, so no amount runs under the close button. */
+  #settlement-modal .slip-win-up {
+    padding-top: 0;
+  }
+  #settlement-modal .settle-win #settlement-shop {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 24px 52px 8px 0;
+    background: #ffffff;
+  }
+  .bill-card-foot .mail-btn,
+  #billing-cards-grid .is-act .mail-btn {
+    min-height: 36px;
+  }
+
+  /* ---------- Coming shops, enquiry links, people ---------- */
+  #coming-win #coming-list button {
+    grid-template-columns: 48px minmax(0, 1fr);
+    gap: 10px 12px;
+    padding: 14px;
+  }
+  #coming-win .coming-name :is(strong, small) {
+    overflow: visible;
+    white-space: normal;
+  }
+  #coming-win #coming-list em {
+    grid-column: 2;
+    justify-self: start;
+    padding-left: 0;
+  }
+  #coming-months [data-coming-month] {
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  #sent-links-list li > div {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  #sent-links-list li > div > strong {
+    flex: 1 1 100%;
+    white-space: normal;
+  }
+  .person-facts dd,
+  #person-modal dd,
+  #history-owner dd {
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+/* Very narrow phones: the big amounts stay inside their boxes. */
+@media (max-width: 345px) {
+  #tab-overview .dash-box .dash-money {
+    font-size: 16px;
+  }
+  #collect-month .bill-boxes .dash-money {
+    font-size: 19px;
+  }
+}
+/* On the computer the button has only its arrow, and the logo stands in the menu. */
+@media (min-width: 769px) {
+  .phone-logo,
+  .sidebar-toggle-btn .menu-lines {
+    display: none;
+  }
+}

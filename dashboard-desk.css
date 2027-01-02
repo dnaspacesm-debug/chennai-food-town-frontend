@@ -1469,10 +1469,10 @@
 }
 /* The place for the layer. Buttons with a place of their own keep it. */
 :where(.btn, #btn-login-submit, .sidebar-toggle-btn, .btn-mobile-sidebar, .popover-current-btn, .desk-refresh, .settle-pill,
-  .vacate-notice-btn, .dash-show-all, .shop-filter-toggle, .shop-graph-report, .shops-tool, .desk-button, .eb-outline-btn, #btn-history-years,
-  #shop-selection-controls button, .mail-btn, .bill-generate-btn, .mail-type-toggle, .bill-mail-cancel, .access-save, .access-role-tabs button,
-  .access-tabs [aria-selected="true"], .desk-tabs [aria-selected="true"], .money-range [aria-pressed="true"], .desk-seg [aria-pressed="true"],
-  .dash-pager nav button, .history-nav > button, .plus-action, .plus-main, .notice-drawer-close, .eb-win-close, .shop-pop-close, .wallet-modal-close,
+  .vacate-notice-btn, .dash-show-all, .shop-filter-toggle, .shop-graph-report, .shops-tool, .desk-button, .eb-outline-btn,
+  #shop-selection-controls button, .mail-btn, .bill-generate-btn, .mail-type-toggle, .bill-mail-cancel,
+  .desk-tabs [aria-selected="true"], .money-range [aria-pressed="true"], .desk-seg [aria-pressed="true"],
+  .dash-pager nav button, .plus-action, .plus-main, .notice-drawer-close, .eb-win-close, .shop-pop-close, .wallet-modal-close,
   .food-new-back, .food-new-save, .shop-win-actions button, .sdb-dock-btn, .eb-shop-pick-toggle, .eb-meter-del-icon-btn, .sdb-mode-seg-btn.active,
   .apple-confirm-btn, .apple-unsaved-btn, .apple-unsaved-primary, .bill-save-cancel, .bill-save-ok, .shop-pop-foot button, .graph-day-month > button,
   .graph-day-foot > button, .menu-photo > button, #btn-menu-photo-change, .booking-type-row > button, .booking-type-new > button, .settle-pay button,
@@ -1482,10 +1482,10 @@
   position: relative;
 }
 :is(.btn, #btn-login-submit, .sidebar-toggle-btn, .btn-mobile-sidebar, .popover-current-btn, .desk-refresh, .settle-pill,
-  .vacate-notice-btn, .dash-show-all, .shop-filter-toggle, .shop-graph-report, .shops-tool, .desk-button, .eb-outline-btn, #btn-history-years,
-  #shop-selection-controls button, .mail-btn, .bill-generate-btn, .mail-type-toggle, .bill-mail-cancel, .access-save, .access-role-tabs button,
-  .access-tabs [aria-selected="true"], .desk-tabs [aria-selected="true"], .money-range [aria-pressed="true"], .desk-seg [aria-pressed="true"],
-  .dash-pager nav button, .history-nav > button, .plus-action, .plus-main, .notice-drawer-close, .eb-win-close, .shop-pop-close, .wallet-modal-close,
+  .vacate-notice-btn, .dash-show-all, .shop-filter-toggle, .shop-graph-report, .shops-tool, .desk-button, .eb-outline-btn,
+  #shop-selection-controls button, .mail-btn, .bill-generate-btn, .mail-type-toggle, .bill-mail-cancel,
+  .desk-tabs [aria-selected="true"], .money-range [aria-pressed="true"], .desk-seg [aria-pressed="true"],
+  .dash-pager nav button, .plus-action, .plus-main, .notice-drawer-close, .eb-win-close, .shop-pop-close, .wallet-modal-close,
   .food-new-back, .food-new-save, .shop-win-actions button, .sdb-dock-btn, .eb-shop-pick-toggle, .eb-meter-del-icon-btn, .sdb-mode-seg-btn.active,
   .apple-confirm-btn, .apple-unsaved-btn, .apple-unsaved-primary, .bill-save-cancel, .bill-save-ok, .shop-pop-foot button, .graph-day-month > button,
   .graph-day-foot > button, .menu-photo > button, #btn-menu-photo-change, .booking-type-row > button, .booking-type-new > button, .settle-pay button,
@@ -1495,10 +1495,10 @@
   isolation: isolate;
 }
 :is(.btn, #btn-login-submit, .sidebar-toggle-btn, .btn-mobile-sidebar, .popover-current-btn, .desk-refresh, .settle-pill,
-  .vacate-notice-btn, .dash-show-all, .shop-filter-toggle, .shop-graph-report, .shops-tool, .desk-button, .eb-outline-btn, #btn-history-years,
-  #shop-selection-controls button, .mail-btn, .bill-generate-btn, .mail-type-toggle, .bill-mail-cancel, .access-save, .access-role-tabs button,
-  .access-tabs [aria-selected="true"], .desk-tabs [aria-selected="true"], .money-range [aria-pressed="true"], .desk-seg [aria-pressed="true"],
-  .dash-pager nav button, .history-nav > button, .plus-action, .plus-main, .notice-drawer-close, .eb-win-close, .shop-pop-close, .wallet-modal-close,
+  .vacate-notice-btn, .dash-show-all, .shop-filter-toggle, .shop-graph-report, .shops-tool, .desk-button, .eb-outline-btn,
+  #shop-selection-controls button, .mail-btn, .bill-generate-btn, .mail-type-toggle, .bill-mail-cancel,
+  .desk-tabs [aria-selected="true"], .money-range [aria-pressed="true"], .desk-seg [aria-pressed="true"],
+  .dash-pager nav button, .plus-action, .plus-main, .notice-drawer-close, .eb-win-close, .shop-pop-close, .wallet-modal-close,
   .food-new-back, .food-new-save, .shop-win-actions button, .sdb-dock-btn, .eb-shop-pick-toggle, .eb-meter-del-icon-btn, .sdb-mode-seg-btn.active,
   .apple-confirm-btn, .apple-unsaved-btn, .apple-unsaved-primary, .bill-save-cancel, .bill-save-ok, .shop-pop-foot button, .graph-day-month > button,
   .graph-day-foot > button, .menu-photo > button, #btn-menu-photo-change, .booking-type-row > button, .booking-type-new > button, .settle-pay button,
@@ -1515,8 +1515,8 @@
   pointer-events: none;
 }
 :is(.btn-primary, .btn-danger, #btn-login-submit, .shop-graph-report, .shops-tool.is-main, .desk-button.is-main, #shop-selection-controls .is-delete:not(:disabled),
-  .bill-generate-btn, #btn-send-selected-mails, .mail-btn--main, .access-save:not(:disabled), .access-role-tabs [aria-selected="true"], .plus-main, .food-new-save,
-  .shop-win-actions :is(.is-main, [type="submit"], #btn-save-shop, #btn-save-user), .apple-confirm-btn--ok, .apple-mail-exit-btn--dark, .apple-unsaved-primary,
+  .bill-generate-btn, #btn-send-selected-mails, .mail-btn--main, .plus-main, .food-new-save,
+  .shop-win-actions :is(.is-main, [type="submit"], #btn-save-shop), .apple-confirm-btn--ok, .apple-mail-exit-btn--dark, .apple-unsaved-primary,
   .bill-save-ok, #btn-graph-day-show, #btn-type-save, #btn-settlement-paid, .col-save-btn, .sic-apply-btn, .desk-tabs [aria-selected="true"],
   #person-actions .is-main, .desk-person footer > .is-main, .line-buttons .is-main, .open-btn.is-red:not(:disabled), .sdb-dock-btn--save-active, .mail-orb-face)::after {
   background: var(--gloss-solid);
@@ -2202,14 +2202,9 @@ body:has(#app-main-shell.is-billing) .bin-item-mini i:first-child {
 .shop-line:hover,
 .settle-row:hover,
 [data-shop-view="cards"] .settle-row:hover,
-.history-table tbody tr:hover td,
-#history-rows[data-shop-view="cards"] tr:hover,
 #tab-enquiries #enquiry-rows > button:hover,
 #tab-enquiries #approval-list button:not([aria-pressed="true"]):hover {
   background: #f8f8f8;
-}
-#history-rows[data-shop-view="cards"] tr:hover td {
-  background: none;
 }
 .collect-card:hover {
   box-shadow: 0 16px 30px -16px rgba(20, 20, 24, 0.34);
